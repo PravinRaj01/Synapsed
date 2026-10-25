@@ -13,7 +13,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.common import require_campaign
+from app.api.common import require_campaign, require_campaign_manager, require_manager
 from app.core import storage
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
@@ -214,9 +214,8 @@ def update_workspace(workspace_id: UUID, body: WorkspacePatch, user: AuthUser = 
         raise HTTPException(422, "name, company and industry cannot be empty")
     sets = ", ".join(f"{column} = %s" for column in changes)  # column names come from the model, never from the client
     with user_tx(user.id) as conn:
-        row = conn.execute(f"update workspaces set {sets} where id = %s returning id", (*changes.values(), workspace_id)).fetchone()
-        if row is None:
-            raise HTTPException(404, "Workspace not found")
+        require_manager(conn, workspace_id, user.id, "edit the business profile")
+        conn.execute(f"update workspaces set {sets} where id = %s", (*changes.values(), workspace_id))
         return conn.execute(WORKSPACE_SELECT + " where w.id = %s", (user.id, workspace_id)).fetchone()
 
 
@@ -268,13 +267,11 @@ def update_campaign(campaign_id: UUID, body: CampaignPatch, user: AuthUser = Dep
     if "name" in changes and changes["name"] is None:
         raise HTTPException(422, "name cannot be empty")
     with user_tx(user.id) as conn:
-        row = conn.execute(
-            "update campaigns set name = coalesce(%s, name), goal = case when %s then %s else goal end "
-            "where id = %s returning id",
+        require_campaign_manager(conn, campaign_id, user.id, "edit the campaign")
+        conn.execute(
+            "update campaigns set name = coalesce(%s, name), goal = case when %s then %s else goal end where id = %s",
             (changes.get("name"), "goal" in changes, changes.get("goal"), campaign_id),
-        ).fetchone()
-        if row is None:
-            raise HTTPException(404, "Campaign not found")
+        )
         return conn.execute(CAMPAIGN_SELECT + " where c.id = %s", (campaign_id,)).fetchone()
 
 
@@ -295,8 +292,8 @@ def list_segments(campaign_id: UUID, user: AuthUser = Depends(current_user)):
 
 @router.post("/campaigns/{campaign_id}/segments", status_code=201, response_model=SegmentOut)
 def create_segment(campaign_id: UUID, body: SegmentIn, user: AuthUser = Depends(current_user)):
-    require_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
+        require_campaign_manager(conn, campaign_id, user.id, "change customer segments")
         count = conn.execute("select count(*) as n from segments where campaign_id = %s", (campaign_id,)).fetchone()["n"]
         if count >= MAX_SEGMENTS:
             raise HTTPException(409, f"A campaign can have at most {MAX_SEGMENTS} segments")
@@ -314,6 +311,7 @@ def update_segment(segment_id: UUID, body: SegmentPatch, user: AuthUser = Depend
         current = conn.execute("select campaign_id, name from segments where id = %s", (segment_id,)).fetchone()
         if current is None:
             raise HTTPException(404, "Segment not found")
+        require_campaign_manager(conn, current["campaign_id"], user.id, "change customer segments")
         if "name" in changes and conn.execute(
             "select 1 from segments where campaign_id = %s and lower(name) = lower(%s) and id <> %s",
             (current["campaign_id"], changes["name"], segment_id),
@@ -330,9 +328,11 @@ def update_segment(segment_id: UUID, body: SegmentPatch, user: AuthUser = Depend
 def delete_segment(segment_id: UUID, user: AuthUser = Depends(current_user)) -> None:
     """Resources and insights tagged with the segment keep existing; they just lose the tag."""
     with user_tx(user.id) as conn:
-        row = conn.execute("delete from segments where id = %s returning id", (segment_id,)).fetchone()
-    if row is None:
-        raise HTTPException(404, "Segment not found")
+        current = conn.execute("select campaign_id from segments where id = %s", (segment_id,)).fetchone()
+        if current is None:
+            raise HTTPException(404, "Segment not found")
+        require_campaign_manager(conn, current["campaign_id"], user.id, "change customer segments")
+        conn.execute("delete from segments where id = %s", (segment_id,))
 
 
 # ---------------------------------------------------------------- deletion

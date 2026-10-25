@@ -71,10 +71,12 @@ class FakeLlm:
             return Completion(json.dumps({"themes": [
                 {"id": t["id"], "label": f"Theme: {t['pain_points'][0][:30]}", "description": "Customers struggle here."} for t in themes
             ]}), "gemini", "flash-lite", 200, 60, 700)
-        if messages[0]["content"].startswith("You estimate how easy"):  # roadmap ease
+        if messages[0]["content"].startswith("You plan roadmap items"):  # roadmap cards: title, description and ease
             self.theme_calls += 1
-            return Completion(json.dumps({"items": [{"id": t["id"], "ease": 7} for t in json.loads(text)["themes"]]}),
-                              "gemini", "flash-lite", 200, 40, 600)
+            self.planned_with = json.loads(text)["product"]
+            return Completion(json.dumps({"items": [
+                {"id": t["id"], "title": f"Fix: {t['theme'][:30]}", "description": "The product would handle this.", "ease": 7}
+                for t in json.loads(text)["themes"]]}), "gemini", "flash-lite", 200, 40, 600)
         self.calls.append(language)
         for needle in self.fail_on:
             if needle in text:
@@ -354,8 +356,9 @@ def test_run_creates_one_named_theme_with_scores_and_a_roadmap_item(world):
     # impact 10; confidence 4 = 0.8 (one source) + 0.6 (two mentions) + 3.0 (identical vectors); ease 7 from the model
     assert (item["theme_id"], item["horizon"], item["impact_score"], item["confidence_score"], item["ease_score"]) == (
         theme["id"], "now", 10, 4, 7)
-    assert item["ice_score"] == 280 and item["title"] == theme["label"]
-    assert llm.theme_calls == 2  # one naming call and one ease call, however many themes
+    assert item["ice_score"] == 280
+    assert item["title"] == "Fix: Theme: Monthly reports need ma" and item["description"] == "The product would handle this."  # product framed, not the theme label
+    assert llm.theme_calls == 2  # one naming call and one planning call, however many themes
 
 
 def test_grey_zone_goes_to_the_agent_and_unrelated_pain_goes_to_a_new_theme(world):
@@ -397,14 +400,15 @@ def test_naming_failure_keeps_a_readable_label_and_the_run_completes(world):
     base = FakeLlm()
 
     def llm(messages, language):
-        if messages[0]["content"].startswith(("You name themes", "You estimate")):
+        if messages[0]["content"].startswith(("You name themes", "You plan roadmap items")):
             raise AllProvidersFailed(["gemini: HTTP 429"])
         return base(messages, language)
 
     state = run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
     assert state["errors"] == []
     assert q(world.user, "select label from themes")[0]["label"] == "Monthly reports need manual CSV merging"
-    assert q(world.user, "select ease_score from roadmap_items")[0]["ease_score"] == 5  # the default estimate
+    card = q(world.user, "select ease_score, title from roadmap_items")[0]
+    assert card["ease_score"] == 5 and card["title"] == "Monthly reports need manual CSV merging"  # the default estimate and the theme's own label
 
 
 def test_a_later_run_adds_to_existing_themes_and_keeps_the_pms_card_where_it_is(world):

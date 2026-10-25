@@ -59,6 +59,12 @@ export function prdFilename(title: string): string {
   return `${slug || 'prd'}-prd.md`
 }
 
+/** Cards still named after their theme: nobody has edited them and they say the problem, not the work. */
+export const untouchedCards = (items: RoadmapItem[]): RoadmapItem[] => items.filter((i) => i.theme != null && i.title === i.theme)
+
+/** "1 piece" / "3 pieces". */
+export const pieces = (n: number): string => `${n} ${n === 1 ? 'piece' : 'pieces'}`
+
 /** The evidence the PRD cites, by its number, so [3] in a user story can be shown with its quote. */
 export function evidenceByNumber(prd: Prd): Map<number, Evidence> {
   return new Map(prd.content.evidence.map((e) => [e.n, e]))

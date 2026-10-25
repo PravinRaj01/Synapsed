@@ -1,4 +1,11 @@
-import { evidenceByNumber, storyEvidence, type Prd } from '@/lib/board'
+import { evidenceByNumber, pieces, storyEvidence, type Prd } from '@/lib/board'
+
+/** Scroll the evidence entry into view and flash it, so a reference in a story leads to the words behind it. */
+function showEvidence(n: number) {
+  const el = document.getElementById(`prd-evidence-${n}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el?.animate?.([{ backgroundColor: 'var(--accent-tint)' }, { backgroundColor: 'transparent' }], { duration: 1200 })
+}
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null
@@ -14,7 +21,7 @@ function List({ title, items }: { title: string; items: string[] }) {
   )
 }
 
-/** A PRD laid out to read: the problem, goals, user stories with the customer quotes behind them, and how success is judged. */
+/** A PRD laid out to read: the problem, goals, user stories that point to the evidence behind them, and how success is judged. */
 export function PrdDocument({ prd }: { prd: Prd }) {
   const body = prd.content.prd
   const evidence = evidenceByNumber(prd)
@@ -22,7 +29,7 @@ export function PrdDocument({ prd }: { prd: Prd }) {
     <article className="space-y-6">
       <header>
         <h2 className="text-xl font-semibold tracking-tight text-ink">{body.title}</h2>
-        <p className="mt-1 text-xs text-muted">Written {new Date(prd.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} from {prd.content.evidence.length} pieces of customer evidence</p>
+        <p className="mt-1 text-xs text-muted">Written {new Date(prd.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} from {pieces(prd.content.evidence.length)} of customer evidence</p>
       </header>
       <section>
         <h3 className="mb-1.5 text-sm font-semibold text-ink">Context</h3>
@@ -45,14 +52,17 @@ export function PrdDocument({ prd }: { prd: Prd }) {
                     As <strong>{s.as_a}</strong>, I want <strong>{s.i_want}</strong> so that <strong>{s.so_that}</strong>.
                   </p>
                   {quotes.length > 0 && (
-                    <ul className="mt-2 space-y-1">
+                    <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted print:hidden">
+                      Evidence
                       {quotes.map((q) => (
-                        <li key={q.n} className="text-xs text-muted">
-                          <span className="font-medium text-ink">[{q.n}]</span> <span className="italic">“{q.quote}”</span> <span>· {q.resource_title}</span>
-                        </li>
+                        <button key={q.n} type="button" onClick={() => showEvidence(q.n)} aria-label={`Evidence ${q.n}: ${q.summary}`} title={q.summary}
+                          className="rounded-full bg-card px-2 py-0.5 font-medium text-accent hover:underline">
+                          [{q.n}]
+                        </button>
                       ))}
-                    </ul>
+                    </p>
                   )}
+                  {quotes.length > 0 && <p className="mt-2 hidden text-xs text-muted print:block">Evidence {quotes.map((q) => `[${q.n}]`).join(' ')}</p>}
                 </li>
               )
             })}
@@ -67,7 +77,7 @@ export function PrdDocument({ prd }: { prd: Prd }) {
           <h3 className="mb-2 text-sm font-semibold text-ink">Evidence</h3>
           <ol className="space-y-2">
             {prd.content.evidence.map((e) => (
-              <li key={e.n} className="text-xs text-muted">
+              <li key={e.n} id={`prd-evidence-${e.n}`} className="rounded-inner px-1 text-xs text-muted">
                 <span className="font-medium text-ink">[{e.n}] {e.summary}</span>
                 <span className="block italic">“{e.quote}”</span>
                 <span>

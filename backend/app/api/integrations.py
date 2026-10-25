@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from app.api.common import require_manager
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
 from app.core.database import user_tx
@@ -84,8 +85,7 @@ def _role(conn, workspace_id: UUID, user_id: UUID) -> str:
 
 
 def _manager(conn, workspace_id: UUID, user_id: UUID) -> None:
-    if _role(conn, workspace_id, user_id) not in ("owner", "pm"):
-        raise HTTPException(403, "Only an owner or PM can change the Jira connection")
+    require_manager(conn, workspace_id, user_id, "change the Jira connection")
 
 
 def _out(row: dict | None, role: str) -> dict:

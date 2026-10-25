@@ -55,6 +55,18 @@ export function useUpdateItem(campaignId: string) {
   })
 }
 
+/** Rewrite cards still named after their theme as work on the user's own product. The answer replaces the board. */
+export function useRewordCards(campaignId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/campaigns/{campaign_id}/roadmap/reword', { params: { path: { campaign_id: campaignId } } })),
+    onSuccess: (items) => {
+      queryClient.setQueryData<RoadmapItem[]>(roadmapKey(campaignId), items)
+      void refreshAround(queryClient)
+    },
+  })
+}
+
 // ---------------------------------------------------------------- PRDs
 
 export function usePrdVersions(itemId: string | null) {

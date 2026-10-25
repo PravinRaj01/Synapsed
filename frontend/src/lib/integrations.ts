@@ -1,19 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
-import { useCampaign } from '@/stores/campaign'
 import { api, unwrap, unwrapEmpty } from './api'
-import { useCampaigns } from './campaigns'
-import { useWorkspaces } from './workspaces'
 
 export type JiraConnection = components['schemas']['JiraConnectionOut']
-
-/** The workspace the user is looking at: the active campaign's, else their first. */
-export function useActiveWorkspaceId(): string | null {
-  const campaignId = useCampaign((s) => s.campaignId)
-  const campaigns = useCampaigns()
-  const workspaces = useWorkspaces()
-  return campaigns.data?.find((c) => c.id === campaignId)?.workspace_id ?? workspaces.data?.[0]?.id ?? null
-}
 
 const key = (workspaceId: string | null) => ['integrations', workspaceId] as const
 const path = (workspaceId: string) => ({ params: { path: { workspace_id: workspaceId } } })

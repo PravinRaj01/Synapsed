@@ -5,8 +5,9 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { BoardSkeleton, FadeIn, Loading } from '@/components/ui/Skeleton'
-import { horizonLabel, type Horizon } from '@/lib/board'
-import { useMoveItem, useRoadmap } from '@/lib/roadmap'
+import { horizonLabel, untouchedCards, type Horizon } from '@/lib/board'
+import { useMoveItem, useRewordCards, useRoadmap } from '@/lib/roadmap'
+import { useActiveWorkspaceId, useCanManage, useWorkspaces } from '@/lib/workspaces'
 import { useWide } from '@/lib/useWide'
 import { Board } from './Board'
 import { ItemDrawer } from './ItemDrawer'
@@ -15,6 +16,10 @@ import { ItemDrawer } from './ItemDrawer'
 export default function BoardTab({ campaignId }: { campaignId: string }) {
   const roadmap = useRoadmap(campaignId)
   const move = useMoveItem(campaignId)
+  const reword = useRewordCards(campaignId)
+  const canManage = useCanManage()
+  const activeId = useActiveWorkspaceId()
+  const product = useWorkspaces().data?.find((w) => w.id === activeId)?.domain
   const wide = useWide()
   const [openId, setOpenId] = useState<string | null>(null)
   const items = roadmap.data ?? []
@@ -27,6 +32,15 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
       toast.success(`Moved to ${horizonLabel(horizon)}.`)
     } catch (e) {
       toast.error(`${item ? `"${item.title}" stayed in ${horizonLabel(item.horizon)}. ` : ''}${e instanceof Error ? e.message : 'The move was not saved.'}`)
+    }
+  }
+
+  async function rewordAll() {
+    try {
+      await reword.mutateAsync()
+      toast.success('Cards reworded.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'The cards could not be reworded.')
     }
   }
 
@@ -55,6 +69,14 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
         {items.length} {items.length === 1 ? 'item' : 'items'}, highest ICE first in each column.{' '}
         {wide ? 'Drag a card to another column, or open it to edit it and write its PRD.' : 'Open a card to edit it and write its PRD; use its menu to move it.'}
       </p>
+      {canManage && untouchedCards(items).length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-inner bg-inner px-4 py-3">
+          <p className="text-sm text-ink">
+            {untouchedCards(items).length === 1 ? 'One card is' : `${untouchedCards(items).length} cards are`} named after the customer problem. Reword {untouchedCards(items).length === 1 ? 'it' : 'them'} as work on {product ? <strong>{product}</strong> : 'your product'}? Scores and columns stay as they are.
+          </p>
+          <Button size="sm" variant="secondary" loading={reword.isPending} onClick={rewordAll}>Reword cards</Button>
+        </div>
+      )}
       <Board items={items} draggable={wide} onMove={onMove} onOpen={(i) => setOpenId(i.id)} />
       <ItemDrawer item={open} campaignId={campaignId} onClose={() => setOpenId(null)} />
     </FadeIn>

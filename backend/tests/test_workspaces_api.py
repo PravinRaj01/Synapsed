@@ -3,6 +3,7 @@
 Skipped unless DATABASE_URL and DATABASE_URL_ADMIN are set. Test workspaces are deleted afterwards.
 """
 
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -299,3 +300,99 @@ def test_deleting_a_workspace_removes_its_campaigns_and_files_and_needs_the_owne
     assert sorted(set(stored_files)) == ["c/a/one.txt", "c/b/two.txt"]
     assert world.get("/api/v1/workspaces").json() == [] and world.get("/api/v1/campaigns").json() == []
     assert world.delete(f"/api/v1/workspaces/{ws['id']}").status_code == 404
+
+
+def test_only_owners_and_pms_may_edit_the_setup(world):
+    ws = workspace(world)
+    c = campaign(world, ws, segments=[{"name": "Enterprise", "tier": "enterprise", "weight": 3}])
+    sid = c["segments"][0]["id"]
+    owner, researcher, pm = world.who.id, uuid4(), uuid4()
+    add_member(ws["id"], researcher, "researcher")
+    add_member(ws["id"], pm, "pm")
+
+    world.who.id = researcher
+    assert world.patch(f"/api/v1/workspaces/{ws['id']}", json={"domain": "x"}).status_code == 403
+    assert world.patch(f"/api/v1/campaigns/{c['id']}", json={"goal": "x"}).status_code == 403
+    assert world.post(f"/api/v1/campaigns/{c['id']}/segments", json={"name": "Free"}).status_code == 403
+    assert world.patch(f"/api/v1/segments/{sid}", json={"weight": 5}).status_code == 403
+    assert world.delete(f"/api/v1/segments/{sid}").status_code == 403
+    world.who.id = owner
+    assert world.get(f"/api/v1/campaigns/{c['id']}").json()["segments"][0]["weight"] == 3.0  # nothing changed
+
+    world.who.id = pm
+    assert world.patch(f"/api/v1/workspaces/{ws['id']}", json={"domain": "Compost bin"}).json()["domain"] == "Compost bin"
+    assert world.patch(f"/api/v1/campaigns/{c['id']}", json={"goal": "Will it launch well?"}).json()["goal"] == "Will it launch well?"
+    assert world.patch(f"/api/v1/segments/{sid}", json={"weight": 5}).json()["weight"] == 5.0
+    assert world.delete(f"/api/v1/segments/{sid}").status_code == 204
+
+
+def seed_cards(world, c):
+    """Two themed cards: one still named after its theme, one a person has retitled."""
+    with database.user_tx(world.who.id) as conn:
+        ids = {}
+        for label, title in (("Animal disturbance of trash", "Animal disturbance of trash"), ("Slow pickup", "Faster pickup (edited by a PM)")):
+            theme = conn.execute("insert into themes (campaign_id, label, description, color_code) values (%s, %s, %s, '#000') returning id",
+                                 (c["id"], label, f"About {label}")).fetchone()["id"]
+            ids[label] = conn.execute(
+                "insert into roadmap_items (campaign_id, theme_id, title, description, horizon, impact_score, confidence_score, ease_score) "
+                "values (%s, %s, %s, 'old text', 'next', 6, 5, 4) returning id", (c["id"], theme, title)).fetchone()["id"]
+    return ids
+
+
+def test_reword_rewrites_only_cards_still_named_after_their_theme(world, monkeypatch):
+    from ai_pipeline.providers import Completion
+    from app.api import report
+
+    ws = workspace(world)
+    world.patch(f"/api/v1/workspaces/{ws['id']}", json={"domain": "Smart compost bin and app", "target_audience": "Small restaurants"})
+    c = campaign(world, ws, goal="Will it launch well?")
+    ids = seed_cards(world, c)
+    seen = {}
+    calls = []
+
+    def llm(messages, language=None):
+        calls.append(1)
+        seen["user"] = json.loads(messages[-1]["content"])
+        return Completion(json.dumps({"items": [{"id": t["id"], "title": "Animal-proof lid for the bin", "description": "The bin locks overnight.", "ease": 8}
+                                                for t in seen["user"]["themes"]]}), "gemini", "flash", 100, 20, 300)
+
+    monkeypatch.setattr(report, "call_llm", llm)
+    r = world.post(f"/api/v1/campaigns/{c['id']}/roadmap/reword")
+    assert r.status_code == 200, r.text
+    cards = {i["id"]: i for i in r.json()}
+    reworded = cards[str(ids["Animal disturbance of trash"])]
+    assert reworded["title"] == "Animal-proof lid for the bin" and reworded["description"] == "The bin locks overnight."
+    assert (reworded["horizon"], reworded["ease_score"], reworded["impact_score"]) == ("next", 4, 6)  # scores and column untouched
+    edited = cards[str(ids["Slow pickup"])]
+    assert edited["title"] == "Faster pickup (edited by a PM)" and edited["description"] == "old text"
+    assert [t["theme"] for t in seen["user"]["themes"]] == ["Animal disturbance of trash"]  # the edited card is not even sent
+    product = seen["user"]["product"]
+    assert "Smart compost bin and app" in product and "Small restaurants" in product and "Will it launch well?" in product
+
+    again = world.post(f"/api/v1/campaigns/{c['id']}/roadmap/reword")  # nothing untouched is left, so no model call
+    assert again.status_code == 200 and len(again.json()) == 2 and len(calls) == 1
+
+
+def test_reword_roles_and_failures(world, monkeypatch):
+    from ai_pipeline.providers import AllProvidersFailed
+    from app.api import report
+
+    ws = workspace(world)
+    c = campaign(world, ws)
+    seed_cards(world, c)
+    owner, viewer = world.who.id, uuid4()
+    add_member(ws["id"], viewer, "viewer")
+
+    def down(messages, language=None):
+        raise AllProvidersFailed(["gemini: HTTP 429"])
+
+    monkeypatch.setattr(report, "call_llm", down)
+    world.who.id = viewer
+    assert world.post(f"/api/v1/campaigns/{c['id']}/roadmap/reword").status_code == 403
+    world.who.id = uuid4()
+    assert world.post(f"/api/v1/campaigns/{c['id']}/roadmap/reword").status_code == 404
+    world.who.id = owner
+    r = world.post(f"/api/v1/campaigns/{c['id']}/roadmap/reword")
+    assert r.status_code == 502 and "unavailable" in r.json()["detail"]
+    titles = {i["title"] for i in world.get(f"/api/v1/campaigns/{c['id']}/roadmap").json()}
+    assert "Animal disturbance of trash" in titles  # a failure changes nothing
