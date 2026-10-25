@@ -729,6 +729,29 @@ export interface paths {
         patch: operations["update_roadmap_item_api_v1_roadmap__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/roadmap/reword": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reword Roadmap
+         * @description Rewrite the title and description of cards still named after their theme, as work on the user's own product.
+         *
+         *     A card whose title differs from its theme's label was edited by a person (or already reworded), so it is left
+         *     alone; scores and columns never change. Owners and PMs only.
+         */
+        post: operations["reword_roadmap_api_v1_campaigns__campaign_id__roadmap_reword_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/overview": {
         parameters: {
             query?: never;
@@ -4065,6 +4088,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoadmapItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reword_roadmap_api_v1_campaigns__campaign_id__roadmap_reword_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapItemOut"][];
                 };
             };
             /** @description Validation Error */

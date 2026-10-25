@@ -2,12 +2,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { useCampaign } from '@/stores/campaign'
 import { api, unwrap } from './api'
+import { useCampaigns } from './campaigns'
 import type { Overview, SetupValues } from './onboarding'
 
 export type Workspace = components['schemas']['WorkspaceOut']
 
 export function useWorkspaces() {
   return useQuery({ queryKey: ['workspaces'], queryFn: () => unwrap(api.GET('/api/v1/workspaces', {})) })
+}
+
+/** The workspace the user is looking at: the active campaign's, else their first. */
+export function useActiveWorkspaceId(): string | null {
+  const campaignId = useCampaign((s) => s.campaignId)
+  const campaigns = useCampaigns()
+  const workspaces = useWorkspaces()
+  return campaigns.data?.find((c) => c.id === campaignId)?.workspace_id ?? workspaces.data?.[0]?.id ?? null
+}
+
+/** Whether the user is an owner or PM of the workspace they are looking at (they may change setup, Jira and card wording). */
+export function useCanManage(): boolean {
+  const id = useActiveWorkspaceId()
+  const role = useWorkspaces().data?.find((w) => w.id === id)?.role
+  return role === 'owner' || role === 'pm'
 }
 
 /** Everything the dashboard shows for a campaign, in one call. */

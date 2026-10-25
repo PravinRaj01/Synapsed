@@ -8,7 +8,8 @@ import { DocumentSkeleton, FadeIn, Loading, RowsSkeleton } from '@/components/ui
 import { elapsed, prdFilename, versionLabel, type RoadmapItem } from '@/lib/board'
 import { downloadText } from '@/lib/download'
 import { printSection } from '@/lib/print'
-import { useActiveWorkspaceId, useIntegrations } from '@/lib/integrations'
+import { useIntegrations } from '@/lib/integrations'
+import { useActiveWorkspaceId } from '@/lib/workspaces'
 import { useDeletePrd, useGeneratePrd, usePrd, usePrdVersions, useSendToJira } from '@/lib/roadmap'
 import { PrdDocument } from './PrdDocument'
 

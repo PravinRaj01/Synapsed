@@ -27,11 +27,11 @@ const base = { available: true, status: 'not_connected', can_manage: true, site_
 const connected = { ...base, status: 'connected', site_name: 'Acme', site_url: 'https://acme.atlassian.net', project_key: 'SYN', project_name: 'Synapsed', issue_type: 'Task' }
 let jira: Record<string, unknown>
 
-function setup(state: Record<string, unknown> | null, url = '/settings') {
+function setup(state: Record<string, unknown> | null, url = '/settings?tab=integrations') {
   jira = state as never
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [{ id: 'c1', workspace_id: 'w1', name: 'Research' }] }
-    if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Acme' }] }
+    if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', domain: null, target_audience: null, owner_role: null, role: 'owner', campaigns: 1 }] }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations') return jira ? { data: { jira } } : { error: { detail: 'The server is waking up' } }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/sites') return { data: [{ id: 's1', name: 'Acme', url: 'https://acme.atlassian.net' }, { id: 's2', name: 'Beta', url: 'https://beta.atlassian.net' }] }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/projects') return { data: [{ key: 'SYN', name: 'Synapsed' }, { key: 'OPS', name: 'Ops' }] }

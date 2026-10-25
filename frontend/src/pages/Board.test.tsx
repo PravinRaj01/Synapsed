@@ -47,13 +47,14 @@ const prdBody = (title = 'Reliable report exports') => ({
   },
 })
 
-type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; jira?: boolean; fail?: boolean }
+type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; jira?: boolean; fail?: boolean; role?: string }
 let state: World & { items: ReturnType<typeof initial> }
 
 function setup(over: World = {}) {
   state = { items: initial(), versions: [], jira: false, ...over } as never
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [campaign] }
+    if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Jiivi', company: 'Jiivi', industry: 'Composting', domain: 'Smart compost bin', target_audience: null, owner_role: null, role: state.role ?? 'owner', campaigns: 1 }] }
     if (path === '/api/v1/campaigns/{campaign_id}/themes') return { data: [theme('t1', 'Exports')] }
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [] }
     if (path === '/api/v1/campaigns/{campaign_id}/roadmap') return state.fail ? { error: { detail: 'The server is waking up' } } : { data: state.items }
@@ -236,7 +237,15 @@ describe('PRD studio', () => {
     expect(await within(dialog).findByText('Reliable report exports', { selector: 'h2' })).toBeInTheDocument()
     expect(within(dialog).getByText('Large exports time out, so people split and stitch files by hand.')).toBeInTheDocument()
     expect(within(dialog).getByText('A 10,000-row export completes')).toBeInTheDocument()
-    expect(within(dialog).getAllByText(/it times out for our biggest entity/).length).toBeGreaterThanOrEqual(1)
+    expect(within(dialog).getAllByText(/it times out for our biggest entity/)).toHaveLength(1) // the quote is shown once, in Evidence
+    expect(within(dialog).getByText(/from 1 piece of customer evidence/)).toBeInTheDocument()
+    const ref = within(dialog).getByRole('button', { name: 'Evidence 1: Export times out' }) // the story points at it; 9 does not exist and is skipped
+    expect(within(dialog).queryByRole('button', { name: /Evidence 9/ })).not.toBeInTheDocument()
+    const scrolled = vi.fn()
+    const entry = dialog.querySelector('#prd-evidence-1') as HTMLElement
+    entry.scrollIntoView = scrolled
+    await userEvent.setup().click(ref)
+    expect(scrolled).toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledWith('PRD written.')
   })
 
@@ -306,5 +315,30 @@ describe('PRD studio', () => {
     const dialog = await openCard(user)
     expect(await within(dialog).findByRole('link', { name: 'Connect Jira in Settings' })).toHaveAttribute('href', '/settings')
     expect(within(dialog).queryByRole('button', { name: 'Create Jira issue' })).not.toBeInTheDocument()
+  })
+
+  it('offers to reword cards still named after their theme, as work on the product', async () => {
+    const named = [item('a', 'Theme a', 'now', 480, { theme: 'Theme a' }), item('b', 'Make bank matching reliable', 'now', 288)]
+    http.POST.mockImplementation(async () => ({ data: named.map((i) => (i.id === 'a' ? { ...i, title: 'Animal-proof lid for the bin' } : i)) }))
+    const user = setup({ items: named })
+    expect(await screen.findByText(/One card is/)).toBeInTheDocument()
+    expect(screen.getByText('Smart compost bin')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reword cards' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cards reworded.'))
+    expect(http.POST.mock.calls[0][0]).toBe('/api/v1/campaigns/{campaign_id}/roadmap/reword')
+    expect(await screen.findByRole('button', { name: 'Open Animal-proof lid for the bin' })).toBeInTheDocument()
+    expect(screen.queryByText(/One card is/)).not.toBeInTheDocument() // nothing is left to reword
+  })
+
+  it('does not offer it when no card is named after its theme, or to members who cannot manage', async () => {
+    setup()
+    await screen.findByRole('region', { name: /^Now:/ })
+    expect(screen.queryByRole('button', { name: 'Reword cards' })).not.toBeInTheDocument()
+  })
+
+  it('hides the reword offer from researchers', async () => {
+    setup({ items: [item('a', 'Theme a', 'now', 480, { theme: 'Theme a' })], role: 'researcher' })
+    await screen.findByRole('region', { name: /^Now:/ })
+    expect(screen.queryByRole('button', { name: 'Reword cards' })).not.toBeInTheDocument()
   })
 })
