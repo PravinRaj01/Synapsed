@@ -1,0 +1,12 @@
+# Never put secrets, local environments or test data into the image.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+.git/
+Dockerfile*

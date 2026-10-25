@@ -1,0 +1,16 @@
+# Caddy gets and renews the HTTPS certificate by itself (Let's Encrypt) for the host in API_HOST.
+{$API_HOST} {
+	# No compression and no buffering: the analysis streams its progress (server-sent events) and must arrive as it happens.
+	reverse_proxy api:8000 {
+		flush_interval -1
+		transport http {
+			response_header_timeout 15m
+			dial_timeout 10s
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}

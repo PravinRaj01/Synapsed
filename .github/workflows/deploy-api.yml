@@ -1,0 +1,83 @@
+name: Deploy the API
+
+# On every merge to main that changes the API (or its server files): build the image on GitHub's free arm64 runner,
+# store it in the GitHub container registry, and tell the Oracle server to run it. No secrets are in the image.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "deploy/oracle/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/pravinraj01/synapsed-api
+
+jobs:
+  deploy:
+    # Off until the server exists: set the repository variable API_HOST (Settings, Secrets and variables, Variables) to turn it on.
+    if: ${{ vars.API_HOST != '' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Prepare SSH
+        env:
+          KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          HOST_KEY: ${{ secrets.ORACLE_HOST_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+
+      - name: Copy the server files and deploy
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          scp -i ~/.ssh/deploy deploy/oracle/compose.yml deploy/oracle/Caddyfile deploy/oracle/deploy.sh "ubuntu@${HOST}:/opt/synapsed/"
+          printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy "ubuntu@${HOST}" "docker login ghcr.io -u '${ACTOR}' --password-stdin"
+          ssh -i ~/.ssh/deploy "ubuntu@${HOST}" "cd /opt/synapsed && IMAGE_TAG=${SHA} bash deploy.sh"
+
+      - name: Check from outside
+        env:
+          API_HOST: ${{ vars.API_HOST }}
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "https://${API_HOST}/health" | grep -q '"database":true'; then echo "live"; exit 0; fi
+            sleep 6
+          done
+          echo "the API did not answer from outside" >&2
+          exit 1
