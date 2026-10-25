@@ -18,6 +18,7 @@ import { BoardSkeleton, ChartCardSkeleton, ListCardSkeleton, Loading } from '@/c
 // The chart library is large, so the Insights Studio is only fetched when its tab is opened.
 const InsightsStudio = lazy(() => import('@/components/insights/InsightsStudio'))
 const BoardTab = lazy(() => import('@/components/board/BoardTab')) // and the drag library with it
+const PersonasTab = lazy(() => import('@/components/personas/PersonasTab'))
 
 /** What the studio looks like before it has arrived: a wide chart and a grid of smaller ones. */
 function StudioSkeleton() {
@@ -32,13 +33,13 @@ function StudioSkeleton() {
   )
 }
 
-type Tab = 'report' | 'insights' | 'board'
-const TABS: { value: Tab; label: string }[] = [{ value: 'report', label: 'Problem space' }, { value: 'insights', label: 'Insights Studio' }, { value: 'board', label: 'Roadmap board' }]
+type Tab = 'report' | 'insights' | 'board' | 'personas'
+const TABS: { value: Tab; label: string }[] = [{ value: 'report', label: 'Problem space' }, { value: 'insights', label: 'Insights Studio' }, { value: 'board', label: 'Roadmap board' }, { value: 'personas', label: 'Personas' }]
 
 export default function Roadmap() {
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  const tab: Tab = asked === 'insights' || asked === 'board' ? asked : 'report' // the tab is in the address, so it survives a reload and can be shared
+  const tab: Tab = asked === 'insights' || asked === 'board' || asked === 'personas' ? asked : 'report' // the tab is in the address, so it survives a reload and can be shared
   const setTab = (next: Tab) => setParams(next === 'report' ? {} : { tab: next }, { replace: true })
   const campaigns = useCampaigns()
   const { campaignId } = useCampaign()
@@ -53,7 +54,7 @@ export default function Roadmap() {
   const header = (
     <PageHeader
       title="Roadmap"
-      subtitle="The problem space report, insights studio and a Now / Next / Later board."
+      subtitle="The problem space report, insights studio, a Now / Next / Later board and who your customers are."
       actions={campaign && sorted.length > 0 && tab === 'report' ? <ExportBar campaign={campaign.name} themes={sorted} /> : undefined}
     />
   )
@@ -66,7 +67,7 @@ export default function Roadmap() {
       <>
         {header}
         {tabs}
-        {tab === 'insights' ? <StudioSkeleton /> : tab === 'board' ? <Loading label="Loading the board"><BoardSkeleton /></Loading> : <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}
+        {tab === 'insights' ? <StudioSkeleton /> : tab === 'board' ? <Loading label="Loading the board"><BoardSkeleton /></Loading> : tab === 'personas' ? <Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading> : <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}
       </>
     )
   }
@@ -131,6 +132,10 @@ export default function Roadmap() {
       ) : tab === 'board' ? (
         <Suspense fallback={<Loading label="Loading the board"><BoardSkeleton /></Loading>}>
           <BoardTab campaignId={campaign.id} />
+        </Suspense>
+      ) : tab === 'personas' ? (
+        <Suspense fallback={<Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading>}>
+          <PersonasTab campaignId={campaign.id} segments={segments.data ?? []} onOpenSource={setOpenSource} />
         </Suspense>
       ) : (
         report
