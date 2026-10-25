@@ -25,7 +25,7 @@ vi.mock('@xyflow/react', () => ({
   ReactFlow: ({ nodes, nodeTypes }: { nodes: { id: string; type: string; data: unknown }[]; nodeTypes: Record<string, ComponentType<{ id: string; data: unknown }>> }) => (
     <div data-testid="flow">{nodes.map((n) => { const Node = nodeTypes[n.type]; return <Node key={n.id} id={n.id} data={n.data} /> })}</div>
   ),
-  Background: () => null, Controls: () => null, MiniMap: () => null, Handle: () => null,
+  Background: () => null, Controls: () => null, Handle: () => null,
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' }, MarkerType: { ArrowClosed: 'arrowclosed' }, BackgroundVariant: { Dots: 'dots' },
 }))
 
@@ -280,8 +280,8 @@ describe('the scenario tab', () => {
   })
 
   it('shows the history and the reason when there are too few weeks to forecast', async () => {
-    scenarioSetup(forecast({ forecast: null, trend: null, weekly_change: null, narrative: null, note: 'A forecast needs at least 3 complete weeks of data; there are 1 so far.' }))
-    expect(await screen.findByText(/needs at least 3 complete weeks/)).toBeInTheDocument()
+    scenarioSetup(forecast({ forecast: null, trend: null, weekly_change: null, narrative: null, note: 'A forecast needs at least 4 complete weeks of data; there are 1 so far.' }))
+    expect(await screen.findByText(/needs at least 4 complete weeks/)).toBeInTheDocument()
     expect(screen.queryByText(/Rising|Falling|Flat/)).not.toBeInTheDocument()
   })
 

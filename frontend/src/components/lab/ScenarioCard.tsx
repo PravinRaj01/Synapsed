@@ -136,10 +136,9 @@ export function ScenarioCard({ campaignId }: { campaignId: string }) {
               const moved = Number(value) !== Number(s.weight)
               return (
                 <li key={s.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[10rem_1fr_5rem]">
-                  <span className="text-sm text-ink">{s.name} <span className="text-xs text-muted">now {formatValue(Number(s.weight))}</span></span>
+                  <span className="text-sm text-ink">{s.name} <span className="text-xs text-muted">now {formatValue(Number(s.weight))}</span>{moved && <span className="ml-1.5 text-xs font-medium text-accent">changed</span>}</span>
                   <input type="number" aria-label={`${s.name} weight`} min={0.1} max={20} step={0.5} value={value} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className={`${inputClass} h-10 sm:order-3`} />
                   <input type="range" aria-label={`${s.name} weight slider`} min={0.1} max={20} step={0.5} value={Number(value) || 0.1} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className="col-span-2 w-full accent-[var(--accent)] sm:col-span-1 sm:order-2" />
-                  {moved && <span className="col-span-2 text-xs text-accent sm:col-span-3">Changed</span>}
                 </li>
               )
             })}

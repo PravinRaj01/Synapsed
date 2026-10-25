@@ -103,9 +103,9 @@ export function ForecastCard({ campaignId }: { campaignId: string }) {
                 <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip content={<Tip />} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area dataKey="range" name="80% range" stroke="none" fill="var(--series-2)" fillOpacity={0.18} isAnimationActive={false} legendType="square" />
+                {f.forecast && <Area dataKey="range" name="80% range" stroke="none" fill="var(--series-2)" fillOpacity={0.18} isAnimationActive={false} legendType="square" />}
                 <Line dataKey="actual" name="Actual" stroke="var(--series-1)" strokeWidth={2} dot={<ActualDot />} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls />
-                <Line dataKey="forecast" name="Forecast" stroke="var(--series-2)" strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />
+                {f.forecast && <Line dataKey="forecast" name="Forecast" stroke="var(--series-2)" strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>

@@ -57,7 +57,7 @@ export function frameText(event: StepEvent | undefined, labels: Record<string, s
 }
 
 export type Placed = { id: string; x: number; y: number }
-export const GRID = { stepX: 230, stepY: 130 }
+export const GRID = { stepX: 200, stepY: 118 }
 
 /** Left to right in pipeline order; a step inside another (the agent in clustering) sits directly below its parent. */
 export function layoutNodes(nodes: PipelineNode[]): Placed[] {

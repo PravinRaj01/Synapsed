@@ -60,7 +60,7 @@ test.describe('laboratory', () => {
     // The forecast always says what it is, and says why when there are too few weeks.
     await expect(page.getByRole('heading', { name: 'Forecast' })).toBeVisible()
     await expect(page.getByText('Estimate').first()).toBeVisible()
-    await expect(page.getByText(/An estimate from past weekly counts only|needs at least 3 complete weeks/)).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText(/An estimate from past weekly counts only|needs at least \d+ complete weeks/)).toBeVisible({ timeout: 60_000 })
     await page.getByRole('tab', { name: 'Table' }).first().click()
     await expect(page.getByRole('table', { name: /by week/ })).toBeVisible()
     await page.getByRole('tab', { name: 'Chart' }).first().click()

@@ -36,7 +36,7 @@ const hidden = '!size-1 !border-0 !bg-transparent'
 export function StepNode({ data }: NodeProps<StepFlowNode>) {
   const { step, state, onOpen, current } = data
   return (
-    <div className={cn('w-52 rounded-card border bg-card p-3 text-left shadow-card', STATUS_STYLE[state.status], current && 'outline outline-2 outline-offset-2 outline-ink')}>
+    <div className={cn('w-44 rounded-card border bg-card p-3 text-left shadow-card', STATUS_STYLE[state.status], current && 'outline outline-2 outline-offset-2 outline-ink')}>
       <Handle type="target" position={Position.Left} id="in" isConnectable={false} className={hidden} />
       <Handle type="source" position={Position.Right} id="out" isConnectable={false} className={hidden} />
       <Handle type="target" position={Position.Top} id="top" isConnectable={false} className={hidden} />

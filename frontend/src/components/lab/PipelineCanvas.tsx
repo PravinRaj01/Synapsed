@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, MarkerType, MiniMap, ReactFlow, type Edge } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, type Edge } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useMemo } from 'react'
 import { layoutNodes, type Pipeline, type StepState } from '@/lib/lab'
@@ -48,14 +48,14 @@ export default function PipelineCanvas({ pipeline, states, current, onOpen }: { 
   }, [pipeline.edges, states])
 
   return (
-    <div className="h-[26rem] w-full overflow-hidden rounded-card border border-line bg-card" role="group" aria-label="Pipeline canvas">
+    <div className="h-[22rem] w-full overflow-hidden rounded-card border border-line bg-card" role="group" aria-label="Pipeline canvas">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         colorMode={theme === 'dark' ? 'dark' : 'light'}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
+        fitViewOptions={{ padding: 0.06 }}
         minZoom={0.3}
         maxZoom={1.5}
         nodesDraggable={false}
@@ -65,7 +65,6 @@ export default function PipelineCanvas({ pipeline, states, current, onOpen }: { 
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
         <Controls showInteractive={false} />
-        <MiniMap pannable zoomable className="!hidden lg:!block" />
       </ReactFlow>
     </div>
   )
