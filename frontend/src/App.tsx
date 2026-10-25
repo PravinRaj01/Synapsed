@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
@@ -13,8 +13,9 @@ import Vault from '@/pages/Vault'
 import Chat from '@/pages/Chat'
 import Roadmap from '@/pages/Roadmap'
 import Settings from '@/pages/Settings'
-import { LaboratoryStub } from '@/pages/Stubs'
 import { useTheme } from '@/stores/theme'
+
+const Laboratory = lazy(() => import('@/pages/Laboratory')) // React Flow and the charts load only when the laboratory opens
 
 export default function App() {
   const navigate = useNavigate()
@@ -45,7 +46,7 @@ export default function App() {
           <Route path="/vault" element={<Vault />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/roadmap" element={<Roadmap />} />
-          <Route path="/laboratory" element={<LaboratoryStub />} />
+          <Route path="/laboratory" element={<Suspense fallback={null}><Laboratory /></Suspense>} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/onboarding" element={<Onboarding />} />
         </Route>
