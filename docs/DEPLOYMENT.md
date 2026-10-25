@@ -44,6 +44,17 @@ Synapsed registers one Atlassian app; each workspace's owner or PM then signs in
 
 Tokens are stored encrypted. Atlassian refresh tokens rotate on every use, so a refresh holds a row lock; a connection unused for 90 days expires and shows "Reconnect Jira".
 
+## Publishing Google sign-in
+
+Google sign-in works for everyone once the OAuth consent screen is **published**. Until then only the listed test users can use it. The app uses only the basic `openid`, `email` and `profile` permissions, so no sensitive-scope review is needed.
+
+1. **Search Console.** Add the property `https://synapsed-web.vercel.app/` (URL prefix), choose the *HTML tag* method, and put the `content` value of the tag in `frontend/index.html` as `<meta name="google-site-verification" content="...">`. Deploy, then click Verify. Google requires ownership of the domain you list as authorized.
+2. **Google Cloud, Branding** (APIs and Services, OAuth consent screen). App name `Synapsed`, a user support email, developer contact email. **Do not upload a logo** (a logo or app name on a published app triggers brand verification). Home page `https://synapsed-web.vercel.app/`, privacy policy `https://synapsed-web.vercel.app/privacy`, terms `https://synapsed-web.vercel.app/terms`. Authorized domain `synapsed-web.vercel.app`. Save.
+3. **Audience.** Choose **Publish app** (In production). Basic scopes do not need verification.
+4. Check with a Google account that is not on the test-user list.
+
+The home page must be public, describe the app and link the privacy policy, and the policy must be on the same domain; the landing page (`/`), `/privacy` and `/terms` are built for that. Google's consent screen may show a Neon address (`...neonauth...neon.tech`) because the sign-in runs on Neon Auth and its redirect address is Neon's; that address cannot be replaced.
+
 ## After the first deploy
 
 1. `GET /health` should answer `{"status": "healthy", "database": true}`. A `503` with `"database": false` means `DATABASE_URL` is missing or wrong.

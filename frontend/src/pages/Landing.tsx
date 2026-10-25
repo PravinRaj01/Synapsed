@@ -1,0 +1,147 @@
+import { motion, useReducedMotion } from 'motion/react'
+import { ArrowRight, FileText, Layers, Lock, MapIcon, Quote, ScanSearch, Send, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
+import { buttonVariants } from '@/components/ui/buttonVariants'
+import { useSession } from '@/lib/session'
+
+const STEPS = [
+  { icon: FileText, title: 'Add what customers said', text: 'Upload interviews, support tickets, surveys, PDFs, audio or web pages. Names, emails and phone numbers are removed before anything is analysed.' },
+  { icon: ScanSearch, title: 'Find the real problems', text: 'Synapsed pulls out each pain point with the customer’s own words, checks every quote against the source, and groups them into themes weighted by who said it.' },
+  { icon: MapIcon, title: 'Decide what comes first', text: 'Themes become roadmap cards scored by impact, confidence and ease, sorted into Now, Next and Later, and written as work on your own product.' },
+  { icon: Send, title: 'Hand it to your team', text: 'Write a PRD from the evidence in one click, download it, or send it to your own Jira as an issue.' },
+] as const
+
+const FEATURES = [
+  { id: 'dashboard', title: 'See what matters at a glance', text: 'How many problems were found, which themes weigh most, and how customers sounded about them, so you know where to look first.', image: 'dashboard' },
+  { id: 'report', title: 'A report that shows its work', text: 'Every theme is ranked by customer weight times severity, split by customer segment, and opens to the exact quotes and the source they came from.', image: 'problem-space' },
+  { id: 'insights', title: 'Ask for a chart in plain words', text: 'The opportunity matrix and ready-made charts, plus a box that turns a request like “severity by segment” into a chart you can check as a table.', image: 'insights' },
+  { id: 'board', title: 'A board your team can act on', text: 'Drag cards between Now, Next and Later, edit the scores, and open a card to write its PRD. Personas for each customer group sit beside it.', image: 'board' },
+] as const
+
+const MORE = [
+  { icon: Sparkles, title: 'Chat with your research', text: 'Ask a question and get an answer built only from your sources, with clickable footnotes. If the evidence is not there, it says so.' },
+  { icon: Layers, title: 'Laboratory', text: 'Watch the analysis pipeline step by step, replay any run, and test what-if scenarios on customer weights and trends.' },
+  { icon: Quote, title: 'Evidence on every claim', text: 'Quotes are checked to exist in the source text, so a decision always points back to something a customer really said.' },
+] as const
+
+function Reveal({ children, className }: { children: ReactNode; className?: string }) {
+  const reduced = useReducedMotion()
+  return (
+    <motion.div className={className} initial={reduced ? false : { opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.4 }}>
+      {children}
+    </motion.div>
+  )
+}
+
+/** The public home page: what Synapsed is, how it works, and what happens to your data. Also the home page Google sign-in points to. */
+export default function Landing() {
+  const { data: user } = useSession()
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash])
+
+  return (
+    <>
+      <section className="mx-auto max-w-6xl px-4 pt-14 pb-10 sm:px-6 sm:pt-20">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
+            <Sparkles className="size-3.5" aria-hidden /> Product discovery, backed by evidence
+          </p>
+          <h1 className="mt-5 text-4xl font-semibold tracking-tight text-ink sm:text-6xl">From a pile of customer feedback to a roadmap you can defend.</h1>
+          <p className="mx-auto mt-5 max-w-2xl text-base text-muted sm:text-lg">
+            Synapsed reads your interviews, tickets and surveys, finds what customers struggle with, and ranks it by impact, with the customer&apos;s own words behind every decision.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link to={user ? '/dashboard' : '/login'} className={buttonVariants({ size: 'lg', variant: 'accent' })}>
+              {user ? 'Open your dashboard' : 'Get started free'} <ArrowRight className="size-4" aria-hidden />
+            </Link>
+            <Link to={{ pathname: '/', hash: '#how' }} className={buttonVariants({ size: 'lg', variant: 'secondary' })}>See how it works</Link>
+          </div>
+          <p className="mt-3 text-xs text-muted">Sign in with email or Google. Try it with the built-in demo data.</p>
+        </div>
+        <Reveal className="mt-12">
+          <img src="/landing/dashboard.jpg" alt="The Synapsed dashboard: insights found, top themes by business impact and the tone of what customers said" width={1440} height={900} className="mx-auto w-full max-w-5xl rounded-card border border-line shadow-lift" />
+        </Reveal>
+      </section>
+
+      <section id="how" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6">
+        <h2 className="text-center text-2xl font-semibold tracking-tight text-ink sm:text-3xl">How it works</h2>
+        <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map((s, i) => (
+            <li key={s.title}>
+              <Reveal className="h-full rounded-card border border-line bg-card p-5 shadow-card">
+                <span className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span className="grid size-8 place-items-center rounded-full bg-accent-tint text-accent"><s.icon className="size-4" aria-hidden /></span>
+                  Step {i + 1}
+                </span>
+                <h3 className="mt-3 text-base font-semibold text-ink">{s.title}</h3>
+                <p className="mt-1.5 text-sm text-muted">{s.text}</p>
+              </Reveal>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section id="features" className="mx-auto max-w-6xl scroll-mt-20 space-y-16 px-4 py-10 sm:px-6">
+        {FEATURES.map((f, i) => (
+          <Reveal key={f.id} className={`grid items-center gap-8 lg:grid-cols-2 ${i % 2 ? 'lg:[&>div:first-child]:order-2' : ''}`}>
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight text-ink">{f.title}</h2>
+              <p className="mt-3 text-base text-muted">{f.text}</p>
+            </div>
+            <div className="overflow-hidden rounded-card border border-line shadow-card">
+              <img src={`/landing/${f.image}.jpg`} alt={f.title} width={1440} height={900} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
+            </div>
+          </Reveal>
+        ))}
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {MORE.map((m) => (
+            <Reveal key={m.title} className="rounded-card border border-line bg-card p-5 shadow-card">
+              <span className="grid size-9 place-items-center rounded-full bg-accent-tint text-accent"><m.icon className="size-4" aria-hidden /></span>
+              <h3 className="mt-3 text-base font-semibold text-ink">{m.title}</h3>
+              <p className="mt-1.5 text-sm text-muted">{m.text}</p>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      <section id="trust" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-10 sm:px-6">
+        <Reveal className="rounded-card border border-line bg-card p-6 shadow-card sm:p-10">
+          <div className="grid gap-8 lg:grid-cols-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink"><ShieldCheck className="size-6 text-accent" aria-hidden /> Your research stays yours</h2>
+              <p className="mt-3 text-base text-muted">Customer research is sensitive. Synapsed is built so you can see exactly what is kept and who handles it.</p>
+            </div>
+            <ul className="space-y-3 text-sm text-ink">
+              {[
+                'Names, emails and phone numbers are replaced with placeholders before text is stored or sent to an AI model.',
+                'Each workspace is walled off: the database only returns rows from workspaces you belong to.',
+                'Sign in with Google shares only your name, email and picture. Synapsed never reads your Gmail or Drive.',
+                'Connect your own Jira with Atlassian sign-in; tokens are encrypted and you can disconnect at any time.',
+                'Delete a campaign or a whole workspace and its files go with it.',
+              ].map((t) => (
+                <li key={t} className="flex gap-2"><Lock className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />{t}</li>
+              ))}
+            </ul>
+          </div>
+          <p className="mt-6 text-sm text-muted">Read the full <Link to="/privacy" className="text-accent hover:underline">privacy policy</Link> and <Link to="/terms" className="text-accent hover:underline">terms</Link>.</p>
+        </Reveal>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pt-8 pb-20 sm:px-6">
+        <Reveal className="rounded-card bg-accent-gradient p-8 text-center text-white shadow-lift sm:p-12">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">See what your customers are really telling you.</h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-white/85">Start with the demo sandbox, or upload your own interviews and tickets.</p>
+          <Link to={user ? '/dashboard' : '/login'} className={`${buttonVariants({ size: 'lg' })} mt-6 !bg-white !text-black hover:!bg-white/90`}>
+            {user ? 'Open your dashboard' : 'Get started free'}
+          </Link>
+        </Reveal>
+      </section>
+    </>
+  )
+}

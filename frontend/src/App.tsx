@@ -4,8 +4,11 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
 import { RequireAuth } from '@/components/layout/RequireAuth'
+import { PublicLayout } from '@/components/public/PublicLayout'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { authClient } from '@/lib/auth'
+import Landing from '@/pages/Landing'
+import { Privacy, Terms } from '@/pages/Legal'
 import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
 import Onboarding from '@/pages/Onboarding'
@@ -39,9 +42,13 @@ export default function App() {
     <>
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<Landing />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+      </Route>
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/vault" element={<Vault />} />
           <Route path="/chat" element={<Chat />} />
