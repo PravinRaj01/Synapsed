@@ -120,7 +120,7 @@ export default function PipelineTab({ campaignId }: { campaignId: string }) {
         <StepList pipeline={pipeline.data} states={states} onOpen={onOpen} />
       )}
 
-      {!live && runId && <Replay frames={frames} labels={labels} replay={replay} />}
+      {!live && runId && (detail.data ? <Replay frames={frames} labels={labels} replay={replay} /> : detail.isLoading ? <p role="status" className="text-xs text-muted">Loading the run…</p> : null)}
       {detail.isError && <p role="alert" className="text-sm text-negative">{detail.error.message}</p>}
 
       <NodePanel step={step} state={step ? (states.get(step.id) ?? null) : null} events={forStep} hasRun={!!live || !!runId} onClose={() => setOpen(null)} />
