@@ -12,6 +12,7 @@ import Onboarding from '@/pages/Onboarding'
 import Vault from '@/pages/Vault'
 import Chat from '@/pages/Chat'
 import Roadmap from '@/pages/Roadmap'
+import Settings from '@/pages/Settings'
 import { LaboratoryStub } from '@/pages/Stubs'
 import { useTheme } from '@/stores/theme'
 
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="/chat" element={<Chat />} />
           <Route path="/roadmap" element={<Roadmap />} />
           <Route path="/laboratory" element={<LaboratoryStub />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/onboarding" element={<Onboarding />} />
         </Route>
       </Route>

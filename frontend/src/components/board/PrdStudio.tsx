@@ -1,13 +1,15 @@
 import { Download, ExternalLink, FileText, Printer, Send, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { DocumentSkeleton, FadeIn, Loading, RowsSkeleton } from '@/components/ui/Skeleton'
 import { elapsed, prdFilename, versionLabel, type RoadmapItem } from '@/lib/board'
 import { downloadText } from '@/lib/download'
 import { printSection } from '@/lib/print'
-import { useDeletePrd, useGeneratePrd, useIntegrations, usePrd, usePrdVersions, useSendToJira } from '@/lib/roadmap'
+import { useActiveWorkspaceId, useIntegrations } from '@/lib/integrations'
+import { useDeletePrd, useGeneratePrd, usePrd, usePrdVersions, useSendToJira } from '@/lib/roadmap'
 import { PrdDocument } from './PrdDocument'
 
 /** Counts seconds while `running`, from zero each time it starts. */
@@ -31,7 +33,8 @@ export function PrdStudio({ item }: { item: RoadmapItem }) {
   const generate = useGeneratePrd(item.id)
   const remove = useDeletePrd(item.id)
   const jira = useSendToJira(item.id)
-  const integrations = useIntegrations()
+  const integrations = useIntegrations(useActiveWorkspaceId())
+  const jiraStatus = integrations.data?.jira
   const [picked, setPicked] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [issueUrl, setIssueUrl] = useState<string | null>(null)
@@ -118,10 +121,15 @@ export function PrdStudio({ item }: { item: RoadmapItem }) {
                 <Button variant="secondary" size="sm" onClick={() => printSection('prd')}>
                   <Printer className="size-3.5" aria-hidden /> Print or PDF
                 </Button>
-                {integrations.data?.jira.configured && !prd.data.jira_issue_key && (
+                {jiraStatus?.status === 'connected' && !prd.data.jira_issue_key && (
                   <Button variant="secondary" size="sm" loading={jira.isPending} onClick={() => sendToJira(prd.data.id)}>
                     <Send className="size-3.5" aria-hidden /> Create Jira issue
                   </Button>
+                )}
+                {jiraStatus?.available && jiraStatus.status !== 'connected' && !prd.data.jira_issue_key && (
+                  <Link to="/settings" className="text-xs font-medium text-accent hover:underline">
+                    {jiraStatus.status === 'reconnect' ? 'Reconnect Jira in Settings' : jiraStatus.status === 'not_connected' ? 'Connect Jira in Settings' : 'Finish setting up Jira in Settings'}
+                  </Link>
                 )}
                 {prd.data.jira_issue_key && (
                   <span className="flex items-center gap-1.5 text-xs text-muted">

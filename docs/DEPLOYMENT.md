@@ -25,11 +25,24 @@ Set these in the Vercel project (Production). Values live in your own `.env`; ne
 | `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_ACCESS_KEY`, `NEON_STORAGE_SECRET_KEY`, `NEON_STORAGE_BUCKET` | Neon Object Storage |
 | `GROQ_API_KEY`, `GOOGLE_API_KEY`, `SEALION_API_KEY` | Model providers |
 | `FRONTEND_ORIGIN` | The deployed frontend's origin(s), for CORS: no trailing slash, several separated by commas (the project's short and long Vercel addresses both work) |
-| `JIRA_*` | Optional; the Jira button is hidden when they are blank |
+| `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI`, `INTEGRATIONS_SECRET_KEY` | Optional; Jira per workspace (see below). Settings says Jira is not set up while any is blank |
 
 **Do not set `DATABASE_URL_ADMIN`.** It is the database owner's connection string, used only for migrations and tests. The server never needs it, and a leaked owner credential bypasses row-level security.
 
 Model names, provider order, upload size and rate limits have working defaults (see `backend/.env.example`); set them only to change them.
+
+## Jira (each workspace connects its own)
+
+Synapsed registers one Atlassian app; each workspace's owner or PM then signs in with Atlassian from **Settings** and picks a site, project and issue type. Nobody pastes an API token.
+
+1. Open [developer.atlassian.com/console/myapps](https://developer.atlassian.com/console/myapps), **Create** an **OAuth 2.0 integration**.
+2. **Authorization**: add the callback URL `https://<your-api>/api/v1/integrations/jira/callback` (a second one for `http://localhost:8000/...` if you develop locally).
+3. **Permissions**: add the **Jira API** and grant `read:jira-work` and `write:jira-work` (the `offline_access` scope is requested at sign-in and needs no setting).
+4. **Distribution**: set the status to **Sharing** so accounts other than yours can sign in. Until Atlassian approves the app, users see an "unapproved app" notice on the consent screen.
+5. Put the **Client ID** and **Secret** in the API project as `ATLASSIAN_CLIENT_ID` and `ATLASSIAN_CLIENT_SECRET`, the callback URL as `ATLASSIAN_REDIRECT_URI`, and a new Fernet key as `INTEGRATIONS_SECRET_KEY` (command in `backend/.env.example`). Changing that key makes stored connections unreadable, and workspaces must connect again.
+6. Run the `jira_connections` section of `schema.sql` on the database (section 17).
+
+Tokens are stored encrypted. Atlassian refresh tokens rotate on every use, so a refresh holds a row lock; a connection unused for 90 days expires and shows "Reconnect Jira".
 
 ## After the first deploy
 

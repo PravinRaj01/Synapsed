@@ -202,6 +202,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Integrations */
+        get: operations["integrations_api_v1_workspaces__workspace_id__integrations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description The Atlassian page to send the browser to. The page comes back through /integrations/jira/callback.
+         */
+        post: operations["connect_api_v1_workspaces__workspace_id__integrations_jira_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sites */
+        get: operations["sites_api_v1_workspaces__workspace_id__integrations_jira_sites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose Site */
+        put: operations["choose_site_api_v1_workspaces__workspace_id__integrations_jira_site_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects */
+        get: operations["projects_api_v1_workspaces__workspace_id__integrations_jira_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/projects/{project_key}/issue-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue Types */
+        get: operations["issue_types_api_v1_workspaces__workspace_id__integrations_jira_projects__project_key__issue_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Target
+         * @description Choose where PRDs go. The project and issue type are checked against Jira before they are saved.
+         */
+        put: operations["set_target_api_v1_workspaces__workspace_id__integrations_jira_target_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Forget the connection and its tokens. The grant itself is removed in the Atlassian account's connected apps.
+         */
+        delete: operations["disconnect_api_v1_workspaces__workspace_id__integrations_jira_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/opportunity-matrix": {
         parameters: {
             query?: never;
@@ -460,26 +605,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/integrations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Integrations
-         * @description Which optional integrations the server has configured, so the UI can hide the buttons that would fail.
-         */
-        get: operations["integrations_api_v1_integrations_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/prds/{prd_id}/jira": {
         parameters: {
             query?: never;
@@ -491,7 +616,7 @@ export interface paths {
         put?: never;
         /**
          * Send To Jira
-         * @description Create a Jira issue from the PRD. A PRD is sent once; its issue key is kept.
+         * @description Create a Jira issue from the PRD in the workspace's own Jira. A PRD is sent once; its issue key is kept.
          */
         post: operations["send_to_jira_api_v1_prds__prd_id__jira_post"];
         delete?: never;
@@ -1166,6 +1291,16 @@ export interface components {
             /** Verified */
             verified: boolean;
         };
+        /** ConnectIn */
+        ConnectIn: {
+            /** Origin */
+            origin: string;
+        };
+        /** ConnectOut */
+        ConnectOut: {
+            /** Url */
+            url: string;
+        };
         /** DemoLoadedOut */
         DemoLoadedOut: {
             /** Resources */
@@ -1393,9 +1528,34 @@ export interface components {
             /** Pii Notice */
             pii_notice?: string | null;
         };
-        /** IntegrationsOut */
-        IntegrationsOut: {
-            jira: components["schemas"]["JiraStatusOut"];
+        /** IssueTypeOut */
+        IssueTypeOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** JiraConnectionOut */
+        JiraConnectionOut: {
+            /** Available */
+            available: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_connected" | "needs_site" | "needs_project" | "connected" | "reconnect";
+            /** Can Manage */
+            can_manage: boolean;
+            /** Site Name */
+            site_name: string | null;
+            /** Site Url */
+            site_url: string | null;
+            /** Project Key */
+            project_key: string | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Issue Type */
+            issue_type: string | null;
         };
         /** JiraIssueOut */
         JiraIssueOut: {
@@ -1403,13 +1563,6 @@ export interface components {
             jira_issue_key: string;
             /** Url */
             url: string;
-        };
-        /** JiraStatusOut */
-        JiraStatusOut: {
-            /** Configured */
-            configured: boolean;
-            /** Project Key */
-            project_key: string | null;
         };
         /** LastRunOut */
         LastRunOut: {
@@ -1715,6 +1868,13 @@ export interface components {
             key: string;
             /** Title */
             title: string | null;
+        };
+        /** ProjectOut */
+        ProjectOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /** PromptChartOut */
         PromptChartOut: {
@@ -2224,6 +2384,20 @@ export interface components {
             /** Insights */
             insights: number;
         };
+        /** SiteIn */
+        SiteIn: {
+            /** Cloud Id */
+            cloud_id: string;
+        };
+        /** SiteOut */
+        SiteOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
         /** SkippedOut */
         SkippedOut: {
             /** Segment */
@@ -2295,6 +2469,13 @@ export interface components {
             prd: components["schemas"]["PrdBodyOut"];
             /** Evidence */
             evidence: components["schemas"]["EvidenceOut"][];
+        };
+        /** TargetIn */
+        TargetIn: {
+            /** Project Key */
+            project_key: string;
+            /** Issue Type */
+            issue_type: string;
         };
         /** TelemetryOut */
         TelemetryOut: {
@@ -2541,6 +2722,10 @@ export interface components {
             target_audience?: string | null;
             /** Owner Role */
             owner_role?: string | null;
+        };
+        /** WorkspaceIntegrationsOut */
+        WorkspaceIntegrationsOut: {
+            jira: components["schemas"]["JiraConnectionOut"];
         };
         /** WorkspaceOut */
         WorkspaceOut: {
@@ -2907,6 +3092,265 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ResearchResult"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    integrations_api_v1_workspaces__workspace_id__integrations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceIntegrationsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_api_v1_workspaces__workspace_id__integrations_jira_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sites_api_v1_workspaces__workspace_id__integrations_jira_sites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_site_api_v1_workspaces__workspace_id__integrations_jira_site_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    projects_api_v1_workspaces__workspace_id__integrations_jira_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_types_api_v1_workspaces__workspace_id__integrations_jira_projects__project_key__issue_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTypeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_target_api_v1_workspaces__workspace_id__integrations_jira_target_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_workspaces__workspace_id__integrations_jira_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3405,26 +3849,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    integrations_api_v1_integrations_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntegrationsOut"];
                 };
             };
         };
