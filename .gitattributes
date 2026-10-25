@@ -1,0 +1,5 @@
+# Files that run on Linux servers must keep Unix line endings, even when checked out on Windows.
+*.sh text eol=lf
+Caddyfile text eol=lf
+deploy/oracle/compose.yml text eol=lf
+backend/Dockerfile text eol=lf
