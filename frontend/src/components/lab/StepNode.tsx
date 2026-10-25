@@ -42,7 +42,7 @@ export function StepNode({ data }: NodeProps<StepFlowNode>) {
       <Handle type="target" position={Position.Top} id="top" isConnectable={false} className={hidden} />
       <Handle type="source" position={Position.Bottom} id="bottom" isConnectable={false} className={hidden} />
       <StepSummary step={step} state={state} />
-      <button type="button" onClick={() => onOpen(step.id)} aria-label={`Open ${step.label}`} className="nodrag nopan mt-2 text-xs font-medium text-accent hover:underline">
+      <button type="button" onClick={() => onOpen(step.id)} aria-label={`Open ${step.label}`} className="nodrag nopan -ml-1 mt-1 rounded-full px-2 py-1.5 text-xs font-medium text-accent hover:bg-accent-tint hover:underline">
         Details
       </button>
     </div>

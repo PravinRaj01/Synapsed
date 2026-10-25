@@ -41,7 +41,8 @@ export default function PipelineTab({ campaignId }: { campaignId: string }) {
   const frames = useMemo(() => replayFrames<RunEvent>(detail.data?.events ?? [], ids), [detail.data, ids])
   const replay = useReplay(frames.length, runId)
 
-  const shown: StepEvent[] = live ?? frames.slice(0, replay.step)
+  // memoised: a new array every render would hand the canvas fresh nodes each time and make it measure them again
+  const shown = useMemo<StepEvent[]>(() => live ?? frames.slice(0, replay.step), [live, frames, replay.step])
   const states = useMemo(() => nodeStates(shown, ids), [shown, ids])
   const current = (live ? live[live.length - 1] : frames[replay.step - 1])?.node ?? null
   const waiting = overview.data?.resources.waiting_for_analysis ?? 0
