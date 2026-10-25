@@ -11,6 +11,9 @@ const NEON_AUTH_TARGET = process.env.NEON_AUTH_TARGET ?? 'https://ep-flat-glade-
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+  // Pages that load lazily (the Laboratory canvas, the charts) would otherwise have their libraries bundled the first time
+  // they open, and the dev server then reloads the page, which breaks a test or a half-filled form. Bundle them at start.
+  optimizeDeps: { include: ['@xyflow/react', 'recharts'] },
   server: {
     proxy: {
       '/neon-auth': {
