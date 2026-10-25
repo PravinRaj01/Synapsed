@@ -359,3 +359,28 @@ alter default privileges in schema public
 alter table workspaces add column if not exists domain text;
 alter table workspaces add column if not exists target_audience text;
 alter table workspaces add column if not exists owner_role text;
+
+-- 17. Per-workspace Jira connection (Atlassian OAuth 2.0). Tokens are encrypted by the API (Fernet); no endpoint returns them.
+create table if not exists jira_connections (
+    workspace_id uuid primary key references workspaces(id) on delete cascade,
+    cloud_id text,                              -- the Jira site; null until chosen
+    site_name text,
+    site_url text,
+    project_key text,
+    project_name text,
+    issue_type text,
+    access_token text not null,                 -- encrypted
+    refresh_token text not null,                -- encrypted; rotates on every refresh
+    expires_at timestamptz not null,
+    status text not null default 'needs_site' check (status in ('needs_site', 'needs_project', 'connected', 'reconnect')),
+    connected_by uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+alter table jira_connections enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'jira_connections' and policyname = 'jira_member') then
+        create policy jira_member on jira_connections for all using (is_member(workspace_id)) with check (is_member(workspace_id));
+    end if;
+end $$;
+grant select, insert, update, delete on jira_connections to synapsed_app;

@@ -60,12 +60,12 @@ class Settings(BaseSettings):
     # Ingestion limits and tools.
     max_upload_mb: int = 50
 
-    # Jira Cloud (optional): when any of these is blank the "Create Jira issue" button is hidden.
-    jira_base_url: str = ""  # https://your-team.atlassian.net
-    jira_email: str = ""
-    jira_api_token: str = ""
-    jira_project_key: str = ""
-    jira_issue_type: str = "Task"
+    # Jira (optional): each workspace connects its own Jira through one Atlassian OAuth 2.0 (3LO) app registered
+    # for Synapsed. When any of these is blank the Jira card in Settings says the server is not set up.
+    atlassian_client_id: str = ""
+    atlassian_client_secret: str = ""
+    atlassian_redirect_uri: str = ""  # https://<api>/api/v1/integrations/jira/callback
+    integrations_secret_key: str = ""  # a Fernet key: encrypts stored tokens and signs the OAuth state
 
     # CORS: the deployed frontend origin(s), separated by commas (the app can be opened from more than one Vercel
     # address), and the local dev server.

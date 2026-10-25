@@ -13,8 +13,8 @@ from pydantic import BaseModel
 from ai_pipeline import prd as prd_logic
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
+from app.api.integrations import mark_reconnect, ready_connection
 from app.core.auth import AuthUser, current_user
-from app.core.config import get_settings
 from app.core.database import user_tx
 from app.core.rate_limit import limited
 from app.integrations import jira
@@ -81,15 +81,6 @@ class PrdVersionOut(BaseModel):
     title: str | None
     jira_issue_key: str | None
     created_at: datetime
-
-
-class JiraStatusOut(BaseModel):
-    configured: bool
-    project_key: str | None
-
-
-class IntegrationsOut(BaseModel):
-    jira: JiraStatusOut
 
 
 class JiraIssueOut(BaseModel):
@@ -191,23 +182,23 @@ def delete_prd(prd_id: UUID, user: AuthUser = Depends(current_user)) -> None:
         raise HTTPException(404, "PRD not found")
 
 
-@router.get("/integrations", response_model=IntegrationsOut)
-def integrations(user: AuthUser = Depends(current_user)):
-    """Which optional integrations the server has configured, so the UI can hide the buttons that would fail."""
-    return {"jira": {"configured": jira.configured(get_settings()), "project_key": get_settings().jira_project_key or None}}
-
-
 @router.post("/prds/{prd_id}/jira", response_model=JiraIssueOut)
 def send_to_jira(prd_id: UUID, user: AuthUser = Depends(current_user)):
-    """Create a Jira issue from the PRD. A PRD is sent once; its issue key is kept."""
-    settings = get_settings()
-    if not jira.configured(settings):
-        raise HTTPException(503, "Jira is not configured on the server")
+    """Create a Jira issue from the PRD in the workspace's own Jira. A PRD is sent once; its issue key is kept."""
     row = _get(user.id, prd_id)
     if row["jira_issue_key"]:
         raise HTTPException(409, f"This PRD was already sent to Jira as {row['jira_issue_key']}")
+    with user_tx(user.id) as conn:
+        workspace_id = conn.execute(
+            "select c.workspace_id from roadmap_items r join campaigns c on c.id = r.campaign_id where r.id = %s",
+            (row["roadmap_item_id"],)).fetchone()["workspace_id"]
+    connection, token = ready_connection(user.id, workspace_id)
     try:
-        key, url = jira.create_issue(settings, row["content"]["prd"]["title"], row["markdown"])
+        key, url = jira.create_issue(token, connection["cloud_id"], connection["site_url"], connection["project_key"],
+                                     connection["issue_type"], row["content"]["prd"]["title"], row["markdown"])
+    except jira.ReconnectNeeded as exc:
+        mark_reconnect(user.id, workspace_id)
+        raise HTTPException(409, "Reconnect Jira in Settings") from exc
     except jira.JiraError as exc:
         raise HTTPException(502, str(exc)) from exc
     with user_tx(user.id) as conn:

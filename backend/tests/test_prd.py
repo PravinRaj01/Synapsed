@@ -1,11 +1,10 @@
-"""PRD generation, Markdown export and Jira. The pure parts need no database; the endpoints run on Neon with the
+"""PRD generation, Markdown export and the Jira document conversion (the Jira connection is in test_jira_integration.py). The pure parts need no database; the endpoints run on Neon with the
 model and Jira faked. Skipped unless DATABASE_URL and DATABASE_URL_ADMIN are set."""
 
 import json
 from types import SimpleNamespace
 from uuid import uuid4
 
-import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +14,7 @@ from ai_pipeline.providers import AllProvidersFailed, Completion
 from app.api import prds as api
 from app.core import database
 from app.core.auth import AuthUser, current_user
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.integrations import jira
 from app.main import app
 
@@ -163,54 +162,6 @@ def test_a_real_prd_converts_without_empty_text_nodes():
     assert all(t for t in texts(doc))
 
 
-JIRA = Settings(jira_base_url="https://team.atlassian.net/", jira_email="a@b.c", jira_api_token="tok", jira_project_key="SYN")
-
-
-def test_jira_is_only_configured_when_every_setting_is_present():
-    assert jira.configured(JIRA) and not jira.configured(Settings(jira_base_url="https://x", jira_email="a"))
-    assert not jira.configured(Settings())
-
-
-def test_jira_issue_request_shape_and_result(monkeypatch):
-    sent = {}
-
-    def post(url, json, auth, timeout):
-        sent.update(url=url, json=json, auth=auth)
-        return httpx.Response(201, json={"id": "1", "key": "SYN-42"})
-
-    monkeypatch.setattr(jira.httpx, "post", post)
-    assert jira.create_issue(JIRA, "  Fix   export ", "# T\n- a") == ("SYN-42", "https://team.atlassian.net/browse/SYN-42")
-    assert sent["url"] == "https://team.atlassian.net/rest/api/3/issue" and sent["auth"] == ("a@b.c", "tok")
-    fields = sent["json"]["fields"]
-    assert fields["project"] == {"key": "SYN"} and fields["summary"] == "Fix export" and fields["issuetype"] == {"name": "Task"}
-    assert fields["description"]["type"] == "doc"
-
-
-@pytest.mark.parametrize("response,message", [
-    (httpx.Response(401, json={}), "rejected the credentials"),
-    (httpx.Response(403, json={}), "rejected the credentials"),
-    (httpx.Response(400, json={"errors": {"issuetype": "Issue type is invalid"}}), "Issue type is invalid"),
-    (httpx.Response(404, json={"errorMessages": ["Project not found"]}), "Project not found"),
-    (httpx.Response(500, text="<html>oops</html>"), "HTTP 500"),
-    (httpx.Response(201, json={}), "without an issue key"),
-    (httpx.ConnectError("down"), "could not be reached"),
-])
-def test_jira_failures_become_readable_errors(monkeypatch, response, message):
-    def post(url, json, auth, timeout):
-        if isinstance(response, Exception):
-            raise response
-        return response
-
-    monkeypatch.setattr(jira.httpx, "post", post)
-    with pytest.raises(jira.JiraError, match=message):
-        jira.create_issue(JIRA, "x", "y")
-
-
-def test_unconfigured_jira_refuses_before_any_request():
-    with pytest.raises(jira.JiraError, match="not configured"):
-        jira.create_issue(Settings(), "x", "y")
-
-
 # ---------------------------------------------------------------- endpoints
 
 @pytest.fixture
@@ -311,40 +262,11 @@ def test_generation_failures_are_502s_and_store_nothing(world, monkeypatch):
 
 
 @needs_db
-def test_integrations_and_jira_flow(world, llm, monkeypatch):
-    w = world.world
-    prd_id = world.post(f"/api/v1/roadmap/{w.item}/prd").json()["id"]
-
-    assert world.get("/api/v1/integrations").json() == {"jira": {"configured": False, "project_key": None}}
-    assert world.post(f"/api/v1/prds/{prd_id}/jira").status_code == 503
-
-    monkeypatch.setattr(api, "get_settings", lambda: JIRA)
-    assert world.get("/api/v1/integrations").json() == {"jira": {"configured": True, "project_key": "SYN"}}
-    monkeypatch.setattr(jira.httpx, "post", lambda url, json, auth, timeout: httpx.Response(201, json={"key": "SYN-7"}))
-    sent = world.post(f"/api/v1/prds/{prd_id}/jira")
-    assert sent.status_code == 200 and sent.json() == {"jira_issue_key": "SYN-7", "url": "https://team.atlassian.net/browse/SYN-7"}
-    assert world.get(f"/api/v1/prds/{prd_id}").json()["jira_issue_key"] == "SYN-7"
-    again = world.post(f"/api/v1/prds/{prd_id}/jira")
-    assert again.status_code == 409 and "SYN-7" in again.json()["detail"]
-
-
-@needs_db
-def test_a_jira_failure_is_a_502_and_leaves_the_prd_unsent(world, llm, monkeypatch):
-    prd_id = world.post(f"/api/v1/roadmap/{world.world.item}/prd").json()["id"]
-    monkeypatch.setattr(api, "get_settings", lambda: JIRA)
-    monkeypatch.setattr(jira.httpx, "post", lambda url, json, auth, timeout: httpx.Response(401, json={}))
-    r = world.post(f"/api/v1/prds/{prd_id}/jira")
-    assert r.status_code == 502 and "credentials" in r.json()["detail"]
-    assert world.get(f"/api/v1/prds/{prd_id}").json()["jira_issue_key"] is None
-
-
-@needs_db
-def test_other_users_cannot_generate_read_or_send(world, llm, monkeypatch):
+def test_other_users_cannot_generate_read_or_send(world, llm):
     w = world.world
     prd_id = world.post(f"/api/v1/roadmap/{w.item}/prd").json()["id"]
     owner = w.who.id
     w.who.id = uuid4()
-    monkeypatch.setattr(api, "get_settings", lambda: JIRA)
     assert world.post(f"/api/v1/roadmap/{w.item}/prd").status_code == 404
     assert world.get(f"/api/v1/roadmap/{w.item}/prds").status_code == 404
     for path in (f"/api/v1/prds/{prd_id}", f"/api/v1/prds/{prd_id}/markdown"):
