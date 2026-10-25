@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from ai_pipeline import prd as prd_logic
+from ai_pipeline.context import product_context
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
 from app.api.integrations import mark_reconnect, ready_connection
@@ -108,6 +109,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
             raise HTTPException(422, "This item has no theme, so there is no customer evidence to write a PRD from")
         theme = conn.execute("select label, description from themes where id = %s", (item["theme_id"],)).fetchone()
         evidence = prd_logic.gather_evidence(conn, item["theme_id"])
+        context = product_context(conn, item["campaign_id"])
     if not evidence:
         raise HTTPException(422, "This item has no cited evidence yet. Run an analysis first.")
 
@@ -119,7 +121,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
             logger.warning("Could not record telemetry", exc_info=True)
 
     try:
-        content = prd_logic.generate(item, theme, evidence, call_llm, record)
+        content = prd_logic.generate(item, theme, evidence, call_llm, record, context)
     except AllProvidersFailed as exc:
         logger.warning("PRD generation unavailable: %s", exc)
         raise HTTPException(502, "The PRD writer is unavailable right now. Try again shortly.") from exc

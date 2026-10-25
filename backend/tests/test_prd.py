@@ -275,3 +275,15 @@ def test_other_users_cannot_generate_read_or_send(world, llm):
     assert world.delete(f"/api/v1/prds/{prd_id}").status_code == 404
     w.who.id = owner
     assert world.get(f"/api/v1/prds/{prd_id}").status_code == 200
+
+
+@needs_db
+def test_the_prd_writer_is_told_about_the_product(world, llm):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        conn.execute("update workspaces set domain = 'Smart compost bin and app', target_audience = 'Small restaurants'")
+        conn.execute("update campaigns set goal = 'Will it launch well?'")
+    assert world.post(f"/api/v1/roadmap/{w.item}/prd").status_code == 201
+    brief = llm.calls[0][1]["content"]
+    assert brief.startswith("PRODUCT CONTEXT:") and "Smart compost bin and app" in brief and "Small restaurants" in brief
+    assert "Will it launch well?" in brief and "Acme" in brief

@@ -12,10 +12,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from ai_pipeline.analysis.scoring import theme_sentiment
-from app.api.common import require_campaign
+from ai_pipeline.analysis.theme_nodes import plan_items
+from ai_pipeline.context import product_context
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.telemetry import record_completion
+from app.api.common import require_campaign, require_campaign_manager
 from app.api.runs import RUN_NODE, _status
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
+from app.core.rate_limit import limited
 
 router = APIRouter(prefix="/api/v1", tags=["report"])
 
@@ -377,6 +382,48 @@ def update_roadmap_item(item_id: UUID, body: RoadmapPatch, user: AuthUser = Depe
         if row is None:
             raise HTTPException(404, "Roadmap item not found")
         return conn.execute(ROADMAP_SELECT + " where r.id = %s", (item_id,)).fetchone()
+
+
+def call_llm(messages: list[dict], language: str | None = None) -> Completion:
+    """The model call for rewording cards (English, structured output); tests replace this."""
+    return complete(messages, chain_for(language or "en"), max_tokens=2000)
+
+
+@router.post("/campaigns/{campaign_id}/roadmap/reword", response_model=list[RoadmapItemOut])
+def reword_roadmap(campaign_id: UUID, user: AuthUser = Depends(limited("prd"))):
+    """Rewrite the title and description of cards still named after their theme, as work on the user's own product.
+
+    A card whose title differs from its theme's label was edited by a person (or already reworded), so it is left
+    alone; scores and columns never change. Owners and PMs only.
+    """
+    with user_tx(user.id) as conn:
+        require_campaign_manager(conn, campaign_id, user.id, "reword roadmap cards")
+        context = product_context(conn, campaign_id)
+        untouched = conn.execute(
+            "select r.id, t.id as theme_id, t.label, t.description from roadmap_items r join themes t on t.id = r.theme_id "
+            "where r.campaign_id = %s and r.title = t.label", (campaign_id,)).fetchall()
+    if untouched:
+        themes = [{"id": str(r["theme_id"]), "label": r["label"], "description": r["description"]} for r in untouched]
+
+        def record(completion: Completion) -> None:
+            with user_tx(user.id) as conn:
+                record_completion(conn, campaign_id, "roadmap_plan", completion)
+
+        try:
+            planned = plan_items(call_llm, themes, context, record)
+        except AllProvidersFailed as exc:
+            raise HTTPException(502, "The card writer is unavailable right now. Try again shortly.") from exc
+        except ValueError as exc:
+            raise HTTPException(502, "The card writer returned something unusable. Try again.") from exc
+        with user_tx(user.id) as conn:
+            for r in untouched:
+                plan = planned.get(str(r["theme_id"]))
+                if plan and plan["title"]:
+                    conn.execute(
+                        "update roadmap_items set title = %s, description = coalesce(%s, description) where id = %s and title = %s",
+                        (plan["title"], plan["description"], r["id"], r["label"]))
+    with user_tx(user.id) as conn:
+        return conn.execute(ROADMAP_SELECT + " where r.campaign_id = %s order by r.ice_score desc, r.title", (campaign_id,)).fetchall()
 
 
 # ---------------------------------------------------------------- dashboard

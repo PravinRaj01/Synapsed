@@ -7,23 +7,27 @@ it is built from the stored citations, so every quote in a PRD is a real quote w
 
 import json
 import logging
+import re
 from typing import Callable
 
 import psycopg
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from ai_pipeline.context import context_lines
 from ai_pipeline.providers import Completion, parse_json_reply
 
 logger = logging.getLogger("synapsed.prd")
 
 MAX_EVIDENCE = 12
+MAX_QUOTE = 300  # characters; a spoken answer can run to a page, and a PRD shows each quote once
 
 SYSTEM_PROMPT = """You are a senior product manager writing a product requirements document (PRD) for one roadmap item.
-You are given the item and numbered customer EVIDENCE (pain points with the customer's own words).
+You are given the PRODUCT CONTEXT (the team's own product), the item, and numbered customer EVIDENCE (pain points with the customer's own words).
 Rules:
-- Use ONLY the evidence. Do not invent customers, numbers, features already built, or quotes.
+- Write for THIS product and its audience. Goals, user stories and acceptance criteria describe what the product (and its app or service) should do or change, not a generic fix. If part of the problem lies outside what this product can solve, say so in "context" and list it under "out_of_scope" instead of inventing an unrelated solution.
+- Use ONLY the evidence for facts about customers. Do not invent customers, numbers, features already built, or quotes.
 - Write in English, plainly and specifically. No filler.
-- "user_stories": 2-6 stories. Each has "as_a" (a user type from the evidence), "i_want", "so_that", and "evidence": the evidence numbers that support it (for example [1, 3]).
+- "user_stories": 2-6 stories. Each has "as_a" (a user type from the evidence), "i_want", "so_that", and "evidence": the evidence numbers that best support that story (for example [1, 3]). Do not cite the same evidence for every story when other evidence fits better.
 - "acceptance_criteria": testable statements, each one checkable by QA.
 - "out_of_scope": things this item deliberately does not cover.
 - "success_metrics": how the team would know it worked (measurable where the evidence allows).
@@ -74,26 +78,47 @@ EVIDENCE_SQL = """
 """
 
 
+def short_quote(quote: str, start: int, end: int, limit: int = MAX_QUOTE) -> tuple[str, int, int]:
+    """A long quote cut to whole sentences within `limit` characters, with the end offset moved to match.
+
+    The result is still an exact slice of the source (start..new end), so the quote stays real and clickable.
+    A quote with no sentence end inside the limit is cut at the last space and marked with an ellipsis.
+    """
+    if len(quote) <= limit:
+        return quote, start, end
+    head = quote[:limit]
+    ends = [m.end() for m in re.finditer(r"[.!?]['\")\u201d]?(?=\s|$)", head)]
+    if ends and ends[-1] >= limit // 3:
+        cut = ends[-1]
+        return quote[:cut].rstrip(), start, start + len(quote[:cut].rstrip())
+    cut = head.rfind(" ") if " " in head else limit
+    text = quote[:cut].rstrip(" ,;:")
+    return text + "\u2026", start, start + cut
+
+
 def gather_evidence(conn: psycopg.Connection, theme_id, limit: int = MAX_EVIDENCE) -> list[dict]:
-    """The theme's strongest insights, one real quote each, numbered from 1."""
+    """The theme's strongest insights, one short real quote each, numbered from 1."""
     rows = conn.execute(EVIDENCE_SQL, {"theme": theme_id, "n": limit}).fetchall()
-    return [
-        {"n": n, "insight_id": str(r["insight_id"]), "summary": r["summary"], "severity": r["severity"],
-         "sentiment": r["sentiment"], "segment": r["segment"], "quote": r["quote"],
-         "resource_id": str(r["resource_id"]), "resource_title": r["resource_title"],
-         "start_offset": r["start_offset"], "end_offset": r["end_offset"]}
-        for n, r in enumerate(rows, start=1)
-    ]
+    evidence = []
+    for n, r in enumerate(rows, start=1):
+        quote, start, end = short_quote(r["quote"], r["start_offset"], r["end_offset"])
+        evidence.append({
+            "n": n, "insight_id": str(r["insight_id"]), "summary": r["summary"], "severity": r["severity"],
+            "sentiment": r["sentiment"], "segment": r["segment"], "quote": quote,
+            "resource_id": str(r["resource_id"]), "resource_title": r["resource_title"],
+            "start_offset": start, "end_offset": end})
+    return evidence
 
 
-def build_messages(item: dict, theme: dict, evidence: list[dict]) -> list[dict]:
+def build_messages(item: dict, theme: dict, evidence: list[dict], context: dict | None = None) -> list[dict]:
     lines = [
         f"[{e['n']}] {e['summary']} (severity {e['severity']}/5, {e['sentiment']}"
         f"{', segment: ' + e['segment'] if e['segment'] else ''})\n    customer said: \"{e['quote']}\""
         for e in evidence
     ]
     brief = (
-        f"ROADMAP ITEM: {item['title']}\nDescription: {item['description']}\n"
+        (context_lines(context or {}) + "\n\n" if context_lines(context or {}) else "")
+        + f"ROADMAP ITEM: {item['title']}\nDescription: {item['description']}\n"
         f"Theme: {theme['label']} - {theme.get('description') or ''}\n"
         f"Scores: impact {item['impact_score']}/10, confidence {item['confidence_score']}/10, ease {item['ease_score']}/10, "
         f"horizon {item['horizon']}\n\nEVIDENCE:\n" + "\n".join(lines)
@@ -110,10 +135,10 @@ def _problem(exc: Exception) -> str:
 
 def generate(
     item: dict, theme: dict, evidence: list[dict], llm: Callable[[list[dict]], Completion],
-    on_completion: Callable[[Completion], None] | None = None,
+    on_completion: Callable[[Completion], None] | None = None, context: dict | None = None,
 ) -> PrdContent:
     """Ask for the PRD, validate it, and ask once more if the shape is wrong. Raises ValueError if it stays wrong."""
-    messages = build_messages(item, theme, evidence)
+    messages = build_messages(item, theme, evidence, context)
     last: Exception | None = None
     for attempt in range(2):
         completion = llm(messages)

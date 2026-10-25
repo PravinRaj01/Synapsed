@@ -14,6 +14,7 @@ from ai_pipeline.analysis import scoring
 from ai_pipeline.analysis.clustering import Candidate, decide
 from ai_pipeline.analysis.nodes import traced
 from ai_pipeline.analysis.state import Deps, RunState
+from ai_pipeline.context import context_lines, product_context
 from ai_pipeline.providers import AllProvidersFailed, Completion, parse_json_reply
 from ai_pipeline.telemetry import record_completion
 from app.core.config import get_settings
@@ -28,15 +29,21 @@ NAME_EXAMPLES = 5
 MAX_LABEL = 80
 MAX_DESCRIPTION = 300
 DEFAULT_EASE = 5
+MAX_CARD_TITLE = 80
+MAX_CARD_DESCRIPTION = 300
 
 NAMING_PROMPT = """You name themes in customer feedback for a product team. Each theme is a group of similar pain points.
 For every theme give a short English "label" (2-6 words, naming the problem, no personal names) and a one-sentence English "description".
 If a theme already has a suggested label that fits, keep it.
 Reply with ONLY JSON: {"themes": [{"id": ..., "label": ..., "description": ...}]}"""
 
-EASE_PROMPT = """You estimate how easy it would be for a software team to address each problem theme.
-"ease" is an integer from 1 (a major redesign or long project) to 10 (a small fix). Judge only from the description; this is a rough estimate.
-Reply with ONLY JSON: {"items": [{"id": ..., "ease": ...}]}"""
+PLAN_PROMPT = """You plan roadmap items for a product team. Each problem theme comes from customer research about the team's own product (see "product").
+For every theme give:
+- "title": 3-8 words in English naming what the team would change or build in THIS product to address the problem (not a restatement of the problem, no personal names).
+- "description": one English sentence on what the product would do and why, from the customer problem.
+- "ease": an integer from 1 (a major redesign or long project) to 10 (a small fix), a rough estimate.
+If a theme is outside what the product can address, still give the closest honest title, such as "Decide whether to address <problem>".
+Reply with ONLY JSON: {"items": [{"id": ..., "title": ..., "description": ..., "ease": ...}]}"""
 
 
 def _record(state: RunState, action: str):
@@ -225,25 +232,39 @@ EVIDENCE_SQL = """
 """
 
 
-def _estimate_ease(state: RunState, deps: Deps, themes: list[dict]) -> dict[str, int]:
-    """One batched call for the themes that have no roadmap item yet; failures give the default."""
+def plan_items(llm, themes: list[dict], context: dict, on_completion=None) -> dict[str, dict]:
+    """One batched call: a product-framed title and description and an ease estimate for each theme.
+
+    Returns {theme id: {title, description, ease}}; a theme the model skipped or got wrong is simply missing,
+    so callers fall back to the theme's own label, description and the default ease. Raises on a provider failure.
+    """
     if not themes:
         return {}
     payload = [{"id": t["id"], "theme": t["label"], "description": t["description"]} for t in themes]
+    message = {"product": context_lines(context) or "(not described)", "themes": payload}
+    completion = llm([{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": json.dumps(message)}], None)
+    if on_completion:
+        on_completion(completion)
+    planned: dict[str, dict] = {}
+    for entry in parse_json_reply(completion.text).get("items", []):
+        if not isinstance(entry, dict) or str(entry.get("id")) not in {t["id"] for t in themes}:
+            continue
+        title = " ".join(str(entry.get("title", "")).split())[:MAX_CARD_TITLE]
+        description = " ".join(str(entry.get("description", "")).split())[:MAX_CARD_DESCRIPTION]
+        try:
+            ease = scoring.clamp_score(float(entry["ease"]))
+        except (KeyError, TypeError, ValueError):
+            ease = None
+        planned[str(entry["id"])] = {"title": title or None, "description": description or None, "ease": ease}
+    return planned
+
+
+def _plan_new_items(state: RunState, deps: Deps, themes: list[dict], context: dict) -> dict[str, dict]:
+    """plan_items for the themes that have no card yet; a failure leaves the fallbacks in place."""
     try:
-        completion = deps.llm(
-            [{"role": "system", "content": EASE_PROMPT}, {"role": "user", "content": json.dumps({"themes": payload})}], None
-        )
-        _record(state, "roadmap_ease")(completion)
-        eases = {}
-        for entry in parse_json_reply(completion.text).get("items", []):
-            try:
-                eases[str(entry["id"])] = scoring.clamp_score(float(entry["ease"]))
-            except (KeyError, TypeError, ValueError):
-                continue
-        return eases
+        return plan_items(deps.llm, themes, context, _record(state, "roadmap_plan"))
     except (AllProvidersFailed, ValueError, AttributeError) as exc:
-        logger.warning("Ease estimate failed, using %s: %s", DEFAULT_EASE, exc)
+        logger.warning("Roadmap planning failed, using theme labels and ease %s: %s", DEFAULT_EASE, exc)
         deps.trace("roadmap", "error", output={"error": str(exc)[:300]})
         return {}
 
@@ -256,6 +277,7 @@ def roadmap_node(state: RunState, deps: Deps) -> dict:
     exist keep their horizon and ease (the PM may have moved them) and only get fresh impact and confidence.
     """
     with user_tx(state["user_id"]) as conn:
+        context = product_context(conn, state["campaign_id"])
         themes = [dict(r, id=str(r["id"])) for r in conn.execute(EVIDENCE_SQL, (state["campaign_id"],)).fetchall() if r["mentions"]]
         existing = {
             str(r["theme_id"]): r
@@ -264,13 +286,13 @@ def roadmap_node(state: RunState, deps: Deps) -> dict:
                 (state["campaign_id"],),
             ).fetchall()
         }
-    eases = _estimate_ease(state, deps, [t for t in themes if t["id"] not in existing])
+    planned = _plan_new_items(state, deps, [t for t in themes if t["id"] not in existing], context)
 
     scored: dict[str, dict] = {}
     for t in themes:
         impact = scoring.impact_score(float(t["business_impact"]))
         confidence = scoring.confidence_score(t["sources"], t["mentions"], float(t["cohesion"]) if t["cohesion"] is not None else None)
-        ease = existing[t["id"]]["ease_score"] if t["id"] in existing else eases.get(t["id"], DEFAULT_EASE)
+        ease = existing[t["id"]]["ease_score"] if t["id"] in existing else (planned.get(t["id"], {}).get("ease") or DEFAULT_EASE)
         scored[t["id"]] = {"impact": impact, "confidence": confidence, "ease": ease, "ice": scoring.ice(impact, confidence, ease)}
     horizon = scoring.horizons({tid: s["ice"] for tid, s in scored.items()})
 
@@ -285,11 +307,13 @@ def roadmap_node(state: RunState, deps: Deps) -> dict:
                 )
                 updated += 1
             else:
+                plan = planned.get(t["id"], {})
                 conn.execute(
                     """insert into roadmap_items (campaign_id, theme_id, title, description, horizon,
                                                   impact_score, confidence_score, ease_score)
                        values (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (state["campaign_id"], t["id"], t["label"], t["description"] or t["label"], horizon[t["id"]],
+                    (state["campaign_id"], t["id"], plan.get("title") or t["label"],
+                     plan.get("description") or t["description"] or t["label"], horizon[t["id"]],
                      s["impact"], s["confidence"], s["ease"]),
                 )
                 created += 1
