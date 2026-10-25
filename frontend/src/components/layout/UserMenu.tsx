@@ -1,5 +1,6 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, LogOut, Moon, Sun } from 'lucide-react'
+import { ChevronDown, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { initials, useSession, useSignOut } from '@/lib/session'
 import { useTheme } from '@/stores/theme'
 
@@ -8,6 +9,7 @@ export function UserMenu() {
   const { data: user } = useSession()
   const signOut = useSignOut()
   const { theme, toggle } = useTheme()
+  const navigate = useNavigate()
   if (!user) return null
   return (
     <Menu.Root>
@@ -26,6 +28,10 @@ export function UserMenu() {
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
           <Menu.Separator className="my-1 h-px bg-line" />
+          <Menu.Item onSelect={() => navigate('/settings')} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">
+            <Settings className="size-4" aria-hidden />
+            Settings
+          </Menu.Item>
           <Menu.Item onSelect={toggle} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner lg:hidden">
             {theme === 'dark' ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}

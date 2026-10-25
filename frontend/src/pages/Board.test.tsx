@@ -59,7 +59,7 @@ function setup(over: World = {}) {
     if (path === '/api/v1/campaigns/{campaign_id}/roadmap') return state.fail ? { error: { detail: 'The server is waking up' } } : { data: state.items }
     if (path === '/api/v1/roadmap/{item_id}/prds') return { data: state.versions }
     if (path === '/api/v1/prds/{prd_id}') return { data: { ...prdBody(), id: 'p1' } }
-    if (path === '/api/v1/integrations') return { data: { jira: { configured: !!state.jira, project_key: state.jira ? 'PROJ' : null } } }
+    if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira: { available: true, status: state.jira ? 'connected' : 'not_connected', can_manage: true, site_name: null, site_url: null, project_key: null, project_name: null, issue_type: null } } }
     return { data: [] }
   })
   http.PATCH.mockImplementation(async (_p: string, o: { params: { path: { item_id: string } }; body: Record<string, unknown> }) => {
@@ -292,7 +292,7 @@ describe('PRD studio', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Version deleted.'))
   })
 
-  it('shows the Jira button only when Jira is set up, and says where the issue went', async () => {
+  it('shows the Jira button when the workspace has connected Jira, and says where the issue went', async () => {
     http.POST.mockResolvedValue({ data: { jira_issue_key: 'PROJ-7', url: 'https://acme.atlassian.net/browse/PROJ-7' } })
     const user = setup({ versions: [version('p1')], jira: true })
     const dialog = await openCard(user)
@@ -301,10 +301,10 @@ describe('PRD studio', () => {
     expect(http.POST.mock.calls[0][0]).toBe('/api/v1/prds/{prd_id}/jira')
   })
 
-  it('has no Jira button when Jira is not set up', async () => {
+  it('links to Settings instead of a Jira button when Jira is not connected', async () => {
     const user = setup({ versions: [version('p1')], jira: false })
     const dialog = await openCard(user)
-    await within(dialog).findByRole('button', { name: 'Markdown' })
+    expect(await within(dialog).findByRole('link', { name: 'Connect Jira in Settings' })).toHaveAttribute('href', '/settings')
     expect(within(dialog).queryByRole('button', { name: 'Create Jira issue' })).not.toBeInTheDocument()
   })
 })

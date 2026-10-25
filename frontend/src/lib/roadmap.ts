@@ -93,10 +93,6 @@ export function useDeletePrd(itemId: string) {
   })
 }
 
-export function useIntegrations() {
-  return useQuery({ queryKey: ['integrations'], queryFn: () => unwrap(api.GET('/api/v1/integrations', {})), staleTime: 5 * 60_000 })
-}
-
 export function useSendToJira(itemId: string) {
   const queryClient = useQueryClient()
   return useMutation({
