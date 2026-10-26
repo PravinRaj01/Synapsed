@@ -97,6 +97,16 @@ def done(found: dict, instance) -> None:
         print("\a", end="")
 
 
+def stay_awake() -> None:
+    """On Windows, ask the PC not to go to sleep while this script runs (undone automatically when it exits)."""
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    except Exception:
+        pass
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ssh-public-key", required=True)
@@ -106,6 +116,7 @@ def main() -> None:
     parser.add_argument("--once", action="store_true", help="try one time and stop")
     args = parser.parse_args()
 
+    stay_awake()
     config = oci.config.from_file(os.path.expanduser(args.config))
     oci.config.validate_config(config)
     ssh_key = open(os.path.expanduser(args.ssh_public_key), encoding="utf-8").read().strip()
@@ -120,29 +131,28 @@ def main() -> None:
             if already.lifecycle_state == "RUNNING":
                 log(f"Public IP: {public_ip(found, already)}")
             return
+        # One ask per round, alternating the size: Oracle rate-limits a second ask that follows within a few seconds,
+        # and a 429 would only make us wait longer.
+        cores, memory = SIZES[tries % len(SIZES)]
         tries += 1
-        for cores, memory in SIZES:
-            try:
-                instance = attempt(found, ssh_key, cores, memory)
-            except oci.exceptions.ServiceError as exc:
-                text = (exc.message or "").lower()
-                if CAPACITY in text or exc.status == 500:
-                    log(f"try {tries}: no capacity for {cores} cores / {memory} GB")
-                    time.sleep(8)  # Oracle rate-limits requests that come in the same second
-                    continue
-                if exc.status == 429:
-                    wait = min(wait * 2, 600)
-                    log(f"try {tries}: Oracle says slow down; waiting longer ({wait}s)")
-                    break
-                if exc.status in (400, 401, 403, 404) or exc.code in ("LimitExceeded", "QuotaExceeded"):
-                    sys.exit(f"Stopping, Oracle refused the request: {exc.status} {exc.code}: {exc.message}")
+        try:
+            instance = attempt(found, ssh_key, cores, memory)
+        except oci.exceptions.ServiceError as exc:
+            text = (exc.message or "").lower()
+            if CAPACITY in text or exc.status == 500:
+                log(f"try {tries}: no capacity for {cores} cores / {memory} GB")
+                wait = args.interval
+            elif exc.status == 429:
+                wait = min(wait * 2, 300)
+                log(f"try {tries}: Oracle says slow down; waiting {wait}s")
+            elif exc.status in (400, 401, 403, 404) or exc.code in ("LimitExceeded", "QuotaExceeded"):
+                sys.exit(f"Stopping, Oracle refused the request: {exc.status} {exc.code}: {exc.message}")
+            else:
                 log(f"try {tries}: {exc.status} {exc.code}: {exc.message}")
-                continue
+        else:
             log(f"accepted: {cores} cores / {memory} GB")
             done(found, instance)
             return
-        else:
-            wait = args.interval  # only capacity messages this round: back to the normal pace
         if args.once:
             log("one try only: stopping")
             return
