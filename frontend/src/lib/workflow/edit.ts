@@ -3,6 +3,18 @@ import { KINDS, type Doc, type NodeType, type WNode } from './registry'
 
 const round = (n: number) => Math.round(n)
 
+/** About how much room a node takes, for keeping new ones from landing on top of the others. */
+const BOX = { w: 270, h: 170 }
+const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < BOX.w && Math.abs(a.y - b.y) < BOX.h
+
+/** The wanted position, or the nearest free one below it. */
+export function freeSpot(doc: Doc, want: { x: number; y: number }, ignoreId?: string): { x: number; y: number } {
+  for (let y = want.y, tries = 0; tries < 60; y += BOX.h, tries++) {
+    if (!doc.nodes.some((n) => n.id !== ignoreId && overlaps(n.position, { x: want.x, y }))) return { x: want.x, y }
+  }
+  return want
+}
+
 /** A node id no other node has. */
 function freshId(doc: Doc, prefix: string): string {
   const taken = new Set([...doc.nodes.map((n) => n.id), ...doc.edges.map((e) => e.id)])
@@ -13,7 +25,8 @@ function freshId(doc: Doc, prefix: string): string {
 export function addNode(doc: Doc, type: NodeType, at: { x: number; y: number }): { doc: Doc; id: string | null } {
   if (doc.nodes.length >= MAX_NODES) return { doc, id: null }
   const id = freshId(doc, `${type}-`)
-  const node = { id, type, position: { x: round(at.x), y: round(at.y) }, config: KINDS[type].config() } as WNode
+  const spot = freeSpot(doc, at)
+  const node = { id, type, position: { x: round(spot.x), y: round(spot.y) }, config: KINDS[type].config() } as WNode
   return { doc: { ...doc, nodes: [...doc.nodes, node] }, id }
 }
 
@@ -52,7 +65,13 @@ export function connect(doc: Doc, link: Link): Doc {
 /** Make `source` the input of `target`, replacing whatever fed it (what the "Input from" menu does). */
 export function setInput(doc: Doc, target: string, source: string | null): Doc {
   const without = { ...doc, edges: doc.edges.filter((e) => e.target !== target) }
-  return source ? connect(without, { source, target }) : without
+  if (!source) return without
+  const joined = connect(without, { source, target })
+  // Wired from the menu, the node may still sit where it was dropped: bring it to the right of its input if it overlaps.
+  const from = joined.nodes.find((n) => n.id === source)
+  const node = joined.nodes.find((n) => n.id === target)
+  if (joined === without || !from || !node || node.position.x >= from.position.x + BOX.w - 20) return joined
+  return moveNode(joined, target, freeSpot(joined, { x: from.position.x + 300, y: from.position.y }, target))
 }
 
 /** Where a new node goes: just right of the last one, or at the given point. */

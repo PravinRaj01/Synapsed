@@ -33,7 +33,7 @@ export function SourceForm({ campaignId, config, set }: FormProps<'source'>) {
     <div className="space-y-4">
       <SelectField label="Start from" value={mode} onChange={(m) => set({ ...config, mode: m })} options={[{ value: 'all', label: 'All approved sources' }, { value: 'pick', label: 'Sources I pick' }, { value: 'filter', label: 'Sources matching a rule' }]} />
       {mode === 'pick' && (
-        <CheckList label="Sources" options={usable.map((s) => ({ value: s.id, label: s.title }))} value={config.resource_ids} onChange={(resource_ids) => set({ ...config, resource_ids: resource_ids.slice(0, 200) })} empty="No approved sources yet. Add and approve some in the Vault." hint="Only approved sources can be analysed." />
+        <CheckList label="Sources" options={usable.map((s) => ({ value: s.id, label: `${s.title} (${word(s.source_type)})` }))} value={config.resource_ids} onChange={(resource_ids) => set({ ...config, resource_ids: resource_ids.slice(0, 200) })} empty="No approved sources yet. Add and approve some in the Vault." hint="Only approved sources can be analysed." />
       )}
       {mode === 'filter' && (
         <>
