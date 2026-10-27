@@ -56,6 +56,7 @@
     "vitest": "^5.0.5"
   },
   "overrides": {
+    "zod": "$zod",
     "openapi-typescript": {
       "typescript": "$typescript"
     }
