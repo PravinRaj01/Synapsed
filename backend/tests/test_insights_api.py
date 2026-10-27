@@ -38,6 +38,9 @@ def test_a_minimal_spec_gets_sensible_defaults():
     {"x": "theme", "limit": 31}, {"x": "theme", "split_by": "theme"}, {"x": "theme", "type": "stacked_bar"},
     {"x": "theme", "filters": [{"field": "created_at", "values": ["x"]}]}, {"x": "theme", "filters": [{"field": "theme", "values": []}]},
     {"x": "theme", "filters": [{"field": "theme", "values": ["a"]}] * 6}, {},
+    {"x": "theme", "filters": [{"field": "theme", "values": ["a"]}, {"field": "theme", "values": ["b"]}]},  # one filter per field
+    {"x": "theme", "since": "2026-10-20", "until": "2026-10-01"}, {"x": "theme", "since": "yesterday"},
+    {"x": "theme", "resources": ["not-a-uuid"]}, {"x": "theme", "resources": [str(uuid4()) for _ in range(201)]},
 ])
 def test_anything_outside_the_whitelists_is_rejected(data):
     with pytest.raises(ValidationError):
@@ -47,6 +50,16 @@ def test_anything_outside_the_whitelists_is_rejected(data):
 def test_pies_ignore_a_split_and_extra_keys_never_matter():
     spec = ch.ChartSpec.model_validate({"type": "pie", "x": "segment", "split_by": "sentiment", "sql": "drop table insights", "where": "1=1"})
     assert spec.split_by is None and not hasattr(spec, "sql")
+
+
+def test_a_chart_can_be_limited_to_dates_and_sources_and_carry_every_filter():
+    spec = ch.ChartSpec.model_validate({
+        "x": "theme", "since": "2026-10-01", "until": "2026-10-31", "resources": [str(uuid4())],
+        "filters": [{"field": f, "values": ["a"]} for f in ("theme", "segment", "sentiment", "use_case", "kind", "severity", "source_type", "language")],
+    })
+    assert spec.since.isoformat() == "2026-10-01" and len(spec.resources) == 1 and len(spec.filters) == 8
+    assert ch.ChartSpec(x="theme").since is None and ch.ChartSpec(x="theme").resources == []
+    assert ch.ChartSpec(x="theme", since="2026-10-05", until="2026-10-05").since == ch.ChartSpec(x="theme", since="2026-10-05", until="2026-10-05").until
 
 
 def test_filter_values_are_tidied_and_lowercased():
@@ -96,6 +109,12 @@ def test_an_invalid_first_reply_is_retried_with_the_problem_named():
 def test_two_invalid_replies_give_up_with_a_friendly_message():
     with pytest.raises(ch.ChartRefused, match="Try rephrasing"):
         ch.spec_from_prompt("q", [], [], scripted("nonsense", json.dumps({"type": "bar"})))
+
+
+def test_the_model_cannot_choose_which_dates_or_sources_a_chart_covers():
+    reply = json.dumps({"x": "theme", "since": "2026-01-01", "until": "2026-12-31", "resources": [str(uuid4())]})
+    spec = ch.spec_from_prompt("themes", ["A"], ["B"], scripted(reply))
+    assert (spec.since, spec.until, spec.resources) == (None, None, [])
 
 
 def test_the_model_can_say_a_request_cannot_be_charted():
@@ -183,7 +202,7 @@ def world():
             insight(None, free, None, 1, "neutral", "pain_point", None, at(20))
             conn.execute("insert into roadmap_items (campaign_id, theme_id, title, description, horizon, impact_score, confidence_score, ease_score) "
                          "values (%s, %s, 'Fix export', 'd', 'now', 10, 5, 4)", (cid, t1))
-        client.world = SimpleNamespace(who=who, campaign=str(cid), empty=str(empty), t1=str(t1), conn=None)
+        client.world = SimpleNamespace(who=who, campaign=str(cid), empty=str(empty), t1=str(t1), res_a=str(res_a), res_b=str(res_b), conn=None)
         yield client
     app.dependency_overrides.clear()
     with psycopg.connect(settings.database_url_admin) as admin:
@@ -259,6 +278,76 @@ def test_an_empty_campaign_gives_an_empty_chart(world):
 
 
 @needs_db
+def test_a_chart_can_be_limited_to_a_range_of_days(world):
+    # Insights are dated 5, 6, 14, 14 and 20 October.
+    assert series(run(world, x="segment", since="2026-10-14")) == {"Free": 2, "No segment": 1}
+    assert series(run(world, x="segment", until="2026-10-06")) == {"Enterprise": 2}
+    assert series(run(world, x="theme", since="2026-10-14", until="2026-10-14")) == {"Slow export": 1, "Onboarding": 1}  # both ends are included
+    assert run(world, x="theme", since="2027-01-01")["x"] == []
+
+
+@needs_db
+def test_a_chart_can_be_limited_to_the_insights_that_cite_chosen_sources(world):
+    w = world.world
+    assert series(run(world, x="theme", resources=[w.res_b])) == {"Slow export": 1}
+    assert series(run(world, x="theme", resources=[w.res_a])) == {"Slow export": 2, "Onboarding": 1}
+    assert series(run(world, x="theme", resources=[w.res_a, w.res_b])) == {"Slow export": 3, "Onboarding": 1}  # the uncited insight is in neither
+    assert run(world, x="theme", resources=[str(uuid4())])["x"] == []
+
+
+@needs_db
+def test_dates_sources_and_filters_narrow_a_chart_together(world):
+    w = world.world
+    assert series(run(world, x="theme", resources=[w.res_a], since="2026-10-14")) == {"Onboarding": 1}
+    assert series(run(world, x="segment", resources=[w.res_a], filters=[{"field": "sentiment", "values": ["negative"]}], until="2026-10-05")) == {"Enterprise": 1}
+
+
+@needs_db
+def test_a_source_from_another_campaign_matches_nothing(world):
+    with database.user_tx(world.world.who.id) as conn:
+        other = conn.execute(
+            "insert into resources (campaign_id, title, source_type, content, content_hash, status) values (%s, 'Z', 'ticket', 't', %s, 'approved') returning id",
+            (world.world.empty, uuid4().hex)).fetchone()["id"]
+    assert run(world, x="theme", resources=[str(other)])["x"] == []
+
+
+@needs_db
+def test_several_charts_run_in_one_request_in_the_order_asked(world):
+    specs = [{"x": "theme"}, {"x": "segment", "since": "2026-10-14"}, {"type": "pie", "x": "kind", "y": "impact"}]
+    r = world.post(f"/api/v1/campaigns/{world.world.campaign}/charts/batch", json={"specs": specs})
+    assert r.status_code == 200, r.text
+    results = r.json()["results"]
+    assert len(results) == 3
+    assert [x["x"] for x in results] == [run(world, **spec)["x"] for spec in specs]
+    assert series(results[1]) == {"Free": 2, "No segment": 1}
+
+
+@needs_db
+def test_a_batch_has_between_one_and_twelve_valid_specs(world):
+    path = f"/api/v1/campaigns/{world.world.campaign}/charts/batch"
+    assert world.post(path, json={"specs": []}).status_code == 422
+    assert world.post(path, json={"specs": [{"x": "theme"}] * 13}).status_code == 422
+    assert world.post(path, json={"specs": [{"x": "theme"}] * 12}).status_code == 200
+    assert world.post(path, json={"specs": [{"x": "theme"}, {"x": "password"}]}).status_code == 422  # one bad spec refuses the batch
+
+
+@needs_db
+def test_the_filter_options_are_what_this_campaign_has(world):
+    f = world.get(f"/api/v1/campaigns/{world.world.campaign}/charts/facets").json()
+    assert f["themes"] == ["Slow export", "Onboarding"]  # biggest impact first
+    assert f["segments"] == ["Enterprise", "Free"]
+    assert f["use_cases"] == ["reporting", "export", "onboarding"]  # most common first; the empty one is left out
+    assert f["source_types"] == ["ticket", "transcript"] and f["languages"] == ["en", "ms"]
+    assert f["first_at"].startswith("2026-10-05") and f["last_at"].startswith("2026-10-20")
+
+
+@needs_db
+def test_an_empty_campaign_has_no_filter_options(world):
+    f = world.get(f"/api/v1/campaigns/{world.world.empty}/charts/facets").json()
+    assert f == {"themes": [], "segments": [], "use_cases": [], "source_types": [], "languages": [], "first_at": None, "last_at": None}
+
+
+@needs_db
 def test_the_preset_dashboard_runs_every_chart(world):
     presets = world.get(f"/api/v1/campaigns/{world.world.campaign}/charts/presets").json()
     assert [p["key"] for p in presets] == [k for k, _ in ch.PRESETS] and len(presets) == 7
@@ -317,3 +406,5 @@ def test_other_users_get_404_everywhere(world):
         assert world.get(path).status_code == 404
     assert world.post(f"/api/v1/campaigns/{w.campaign}/charts/run", json={"spec": {"x": "theme"}}).status_code == 404
     assert world.post(f"/api/v1/campaigns/{w.campaign}/charts", json={"prompt": "themes by impact"}).status_code == 404
+    assert world.post(f"/api/v1/campaigns/{w.campaign}/charts/batch", json={"specs": [{"x": "theme"}]}).status_code == 404
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/charts/facets").status_code == 404

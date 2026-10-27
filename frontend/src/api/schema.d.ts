@@ -407,6 +407,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/charts/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Charts
+         * @description Run up to a dashboard's worth of specs in one request: one sign-in check and one transaction, not one per chart.
+         */
+        post: operations["run_charts_api_v1_campaigns__campaign_id__charts_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/charts/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chart Facets
+         * @description The themes, segments, use cases, source types and languages a chart can be filtered on, and the dates it spans.
+         */
+        get: operations["chart_facets_api_v1_campaigns__campaign_id__charts_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/charts": {
         parameters: {
             query?: never;
@@ -1077,6 +1117,16 @@ export interface components {
             /** Extra Insights */
             extra_insights: components["schemas"]["ExtraAssumptionOut"][];
         };
+        /** BatchChartOut */
+        BatchChartOut: {
+            /** Results */
+            results: components["schemas"]["ChartResultOut"][];
+        };
+        /** BatchChartRequest */
+        BatchChartRequest: {
+            /** Specs */
+            specs: components["schemas"]["ChartSpec"][];
+        };
         /** Body_ingest_api_v1_ingest_post */
         Body_ingest_api_v1_ingest_post: {
             /**
@@ -1255,6 +1305,12 @@ export interface components {
             limit: number;
             /** Title */
             title?: string | null;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /** Resources */
+            resources?: string[];
         };
         /** ChatOut */
         ChatOut: {
@@ -1388,6 +1444,26 @@ export interface components {
             count: number;
             /** Severity */
             severity?: number | null;
+        };
+        /**
+         * FacetsOut
+         * @description What a filter bar can offer for this campaign. The values are exactly what a chart filter matches on.
+         */
+        FacetsOut: {
+            /** Themes */
+            themes: string[];
+            /** Segments */
+            segments: string[];
+            /** Use Cases */
+            use_cases: string[];
+            /** Source Types */
+            source_types: string[];
+            /** Languages */
+            languages: string[];
+            /** First At */
+            first_at: string | null;
+            /** Last At */
+            last_at: string | null;
         };
         /** FailedOut */
         FailedOut: {
@@ -3470,6 +3546,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_charts_api_v1_campaigns__campaign_id__charts_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchChartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchChartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chart_facets_api_v1_campaigns__campaign_id__charts_facets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacetsOut"];
                 };
             };
             /** @description Validation Error */

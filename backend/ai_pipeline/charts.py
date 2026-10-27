@@ -6,8 +6,10 @@ filter values travel as parameters. Anything outside the lists fails validation.
 """
 
 import logging
+from datetime import date
 from decimal import Decimal
 from typing import Callable, Literal
+from uuid import UUID
 
 import psycopg
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -77,17 +79,31 @@ class ChartFilter(BaseModel):
         return cleaned
 
 
+MAX_FILTERS = 8  # one per filter field, so every field can narrow a chart at once
+MAX_SCOPED_RESOURCES = 200  # the most sources one chart can be limited to (the analysis takes the same many per run)
+
+
 class ChartSpec(BaseModel):
     type: ChartType = "bar"
     x: Dimension
     y: Measure = "insights"
     split_by: Dimension | None = None
-    filters: list[ChartFilter] = Field(default_factory=list, max_length=5)
+    filters: list[ChartFilter] = Field(default_factory=list, max_length=MAX_FILTERS)
     limit: int = Field(12, ge=1, le=30)
     title: str | None = Field(None, max_length=120)
+    # Scope, set by the dashboard and the Laboratory, never by the model: insights analysed between these days
+    # (inclusive, UTC, like the week dimension), and only those citing one of these sources.
+    since: date | None = None
+    until: date | None = None
+    resources: list[UUID] = Field(default_factory=list, max_length=MAX_SCOPED_RESOURCES)
 
     @model_validator(mode="after")
     def consistent(self) -> "ChartSpec":
+        fields = [f.field for f in self.filters]
+        if len(fields) != len(set(fields)):
+            raise ValueError("each filter field can be used once: list every value you want under one filter")
+        if self.since and self.until and self.since > self.until:
+            raise ValueError("since must not be after until")
         if self.split_by == self.x:
             raise ValueError("split_by must differ from x")
         if self.type == "stacked_bar" and self.split_by is None:
@@ -119,6 +135,15 @@ def run_chart(conn: psycopg.Connection, campaign_id, spec: ChartSpec) -> dict:
     for n, flt in enumerate(spec.filters):
         params[f"f{n}"] = flt.values
         clauses.append(f"and lower({DIMENSION_SQL[flt.field]}) = any(%(f{n})s)")
+    if spec.since:
+        params["since"] = spec.since
+        clauses.append("and (i.created_at at time zone 'utc')::date >= %(since)s")
+    if spec.until:
+        params["until"] = spec.until
+        clauses.append("and (i.created_at at time zone 'utc')::date <= %(until)s")
+    if spec.resources:
+        params["resources"] = spec.resources
+        clauses.append("and exists (select 1 from citations sc where sc.insight_id = i.id and sc.resource_id = any(%(resources)s::uuid[]))")
     sql = QUERY.format(
         x=DIMENSION_SQL[spec.x], split=DIMENSION_SQL[spec.split_by] if spec.split_by else "null::text",
         measure=MEASURE_SQL[spec.y], filters=" ".join(clauses), max_rows=MAX_ROWS,
@@ -204,7 +229,9 @@ def spec_from_prompt(
             data = parse_json_reply(completion.text)
             if isinstance(data, dict) and isinstance(data.get("error"), str) and "x" not in data:
                 raise ChartRefused(data["error"][:200])
-            return _without_filters_that_keep_everything(ChartSpec.model_validate(data), themes, segments)
+            spec = _without_filters_that_keep_everything(ChartSpec.model_validate(data), themes, segments)
+            spec.since, spec.until, spec.resources = None, None, []  # scope is the dashboard's to set, never the model's
+            return spec
         except ChartRefused:
             raise
         except (ValueError, ValidationError) as exc:
