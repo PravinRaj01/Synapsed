@@ -22,7 +22,7 @@ test.describe('the in-app guide', () => {
     await expect(page.getByRole('progressbar', { name: 'Getting started progress' })).toHaveAttribute('aria-valuenow', '0')
 
     // Every sample file is really served, as a download.
-    const links = page.getByRole('link', { name: /Household interview|Café owner notes|Malay interview|Support tickets|Survey answers/ })
+    const links = page.getByRole('link', { name: /Customer interview|Interview notes|Malay interview|Support tickets|Survey answers/ })
     await expect(links).toHaveCount(5)
     for (const href of await links.evaluateAll((els) => els.map((e) => e.getAttribute('href')!))) {
       const res = await request.get(`${baseURL}${href}`)

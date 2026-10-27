@@ -40,10 +40,10 @@ describe('GettingStarted', () => {
     expect(await screen.findByRole('heading', { name: 'Getting started' })).toBeInTheDocument()
     expect(screen.getByText('0 of 4 done. Each step ticks by itself as you go.')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').filter((li) => li.closest('ol'))).toHaveLength(4)
-    const samples = screen.getAllByRole('link', { name: /Household interview|Café owner notes|Malay interview|Support tickets|Survey answers/ })
+    const samples = screen.getAllByRole('link', { name: /Customer interview|Interview notes|Malay interview|Support tickets|Survey answers/ })
     expect(samples).toHaveLength(5)
-    expect(samples[0]).toHaveAttribute('download', 'kompos-interview-household.txt')
-    expect(samples[0]).toHaveAttribute('href', '/samples/kompos-interview-household.txt')
+    expect(samples[0]).toHaveAttribute('download', 'orbit-interview-team-lead.txt')
+    expect(samples[0]).toHaveAttribute('href', '/samples/orbit-interview-team-lead.txt')
   })
 
   it('ticks steps from the campaign and drops the samples once there are sources', async () => {

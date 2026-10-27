@@ -132,7 +132,7 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
 
       <details className="rounded-inner px-1 text-xs text-muted">
         <summary className="cursor-pointer py-1 hover:text-ink">No files handy? Try the sample files</summary>
-        <p className="mt-1">An invented smart compost bin. Download, then drop them above.</p>
+        <p className="mt-1">An invented task app, so no real customer data. Download, then drop them above.</p>
         <ul className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
           {SAMPLES.map((sample) => (
             <li key={sample.file}>

@@ -62,7 +62,7 @@ export function GettingStarted({ overview }: { overview: Overview }) {
       {!steps[0].done && (
         <div className="mt-3 rounded-inner bg-inner p-4">
           <p className="text-sm font-medium text-ink">No data handy? Try the sample files</p>
-          <p className="mt-0.5 text-xs text-muted">An invented smart compost bin: interviews, tickets and a survey, one of them in Malay. Download them, then add them in the Vault.</p>
+          <p className="mt-0.5 text-xs text-muted">An invented task app: interviews, tickets and a survey, one of them in Malay. Download them, then add them in the Vault.</p>
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {SAMPLES.map((s) => (
               <li key={s.file}>

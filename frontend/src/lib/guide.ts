@@ -27,13 +27,13 @@ export const TOUR_STEPS: TourStep[] = [
 
 export type Sample = { file: string; title: string; detail: string }
 
-/** The sample pack in public/samples: an invented product (the Kompos smart compost bin) so there is something real to try. */
+/** The sample pack in public/samples: an invented task app ("Orbit"), so there is something realistic to try without using anyone's data. */
 export const SAMPLES: Sample[] = [
-  { file: 'kompos-interview-household.txt', title: 'Household interview', detail: 'A transcript with a name, an email and a phone number, to see them scrubbed.' },
-  { file: 'kompos-cafe-owner-notes.md', title: 'Café owner notes', detail: 'Interview notes in Markdown.' },
-  { file: 'kompos-temu-bual-bahasa-melayu.txt', title: 'Malay interview', detail: 'The same product in Bahasa Melayu, with its own names scrubbed.' },
-  { file: 'kompos-support-tickets.csv', title: 'Support tickets', detail: 'Choose "segment" as the customer group column to tag each row.' },
-  { file: 'kompos-survey-answers.csv', title: 'Survey answers', detail: 'Free-text answers with a score; pick the answer column as the text.' },
+  { file: 'orbit-interview-team-lead.txt', title: 'Customer interview', detail: 'A transcript with a name, an email and a phone number, to see them scrubbed.' },
+  { file: 'orbit-agency-owner-notes.md', title: 'Interview notes', detail: 'Notes in Markdown, with a quote or two to keep.' },
+  { file: 'orbit-temu-bual-bahasa-melayu.txt', title: 'Malay interview', detail: 'The same kind of interview in Bahasa Melayu, with its own names scrubbed.' },
+  { file: 'orbit-support-tickets.csv', title: 'Support tickets', detail: 'Choose "segment" as the customer group column to tag each row.' },
+  { file: 'orbit-survey-answers.csv', title: 'Survey answers', detail: 'Free-text answers with a score; pick the answer column as the text.' },
 ]
 
 export const samplePath = (file: string) => `/samples/${file}`

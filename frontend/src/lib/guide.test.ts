@@ -50,6 +50,6 @@ describe('the tour', () => {
 describe('the sample pack', () => {
   it('lists five distinct files', () => {
     expect(new Set(SAMPLES.map((s) => s.file)).size).toBe(5)
-    expect(SAMPLES.every((s) => s.file.startsWith('kompos-') && s.title && s.detail)).toBe(true)
+    expect(SAMPLES.every((s) => s.file.startsWith('orbit-') && s.title && s.detail)).toBe(true)
   })
 })
