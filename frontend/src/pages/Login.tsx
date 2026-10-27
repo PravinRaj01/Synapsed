@@ -13,6 +13,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { warmUpApi } from '@/lib/api'
 import { authClient } from '@/lib/auth'
 import { useSession } from '@/lib/session'
+import { useChallenge } from '@/lib/turnstile'
 import { zodResolver } from '@/lib/zodResolver'
 
 const credentials = z.object({
@@ -35,6 +36,7 @@ export default function Login() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { box, challenge } = useChallenge()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
 
   const form = useForm<Credentials>({
@@ -60,16 +62,16 @@ export default function Login() {
     try {
       if (mode === 'signup') {
         const name = values.name || values.email.split('@')[0]
-        const { error } = await authClient.signUp.email({ name, email: values.email, password: values.password })
+        const { error } = await authClient.signUp.email({ name, email: values.email, password: values.password }, ...(await challenge()))
         if (error) throw new Error(error.message)
         setPendingEmail(values.email) // the service emails a code before the first sign-in
         toast.success('We emailed you a verification code.')
         return
       }
-      const { error } = await authClient.signIn.email({ email: values.email, password: values.password })
+      const { error } = await authClient.signIn.email({ email: values.email, password: values.password }, ...(await challenge()))
       if (error) {
         if (error.code === 'EMAIL_NOT_VERIFIED') {
-          await authClient.emailOtp.sendVerificationOtp({ email: values.email, type: 'email-verification' })
+          await authClient.emailOtp.sendVerificationOtp({ email: values.email, type: 'email-verification' }, ...(await challenge()))
           setPendingEmail(values.email)
           toast.info('Please verify your email first. We sent you a new code.')
           return
@@ -105,8 +107,12 @@ export default function Login() {
 
   async function google() {
     setError(null)
-    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: `${window.location.origin}${from}` })
-    if (error) setError(error.message ?? 'Google sign-in is not available right now.')
+    try {
+      const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: `${window.location.origin}${from}` }, ...(await challenge()))
+      if (error) setError(error.message ?? 'Google sign-in is not available right now.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Google sign-in is not available right now.')
+    }
   }
 
   return (
@@ -161,6 +167,7 @@ export default function Login() {
               <Button type="button" variant="secondary" className="w-full" onClick={google}>Continue with Google</Button>
             </form>
           )}
+          <div ref={box} className="mt-3 flex justify-center empty:hidden" /> {/* Cloudflare's human check shows here only if it needs a click */}
         </Card>
       </div>
     </div>
