@@ -22,7 +22,7 @@ export function CampaignScope() {
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="flex h-10 max-w-[14rem] items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink shadow-card" aria-label="Campaign scope">
+      <Menu.Trigger data-tour="campaign" className="flex h-10 max-w-[14rem] items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink shadow-card" aria-label="Campaign scope">
         <Layers className="size-4 shrink-0 text-accent" aria-hidden />
         <span className="truncate">{isLoading ? 'Loading…' : (active?.name ?? 'No campaign')}</span>
         <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />

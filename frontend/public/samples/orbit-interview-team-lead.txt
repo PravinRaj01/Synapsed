@@ -1,0 +1,34 @@
+Customer interview: team lead, Orbit Team plan
+Interviewer: Priya Nair
+Customer: Jordan Reyes (jordan.reyes@example.com, +60 12-345 6789)
+Date: 14 March
+
+Priya: Thanks for making time, Jordan. How long has your team used Orbit?
+
+Jordan: About six months. We moved over from a shared spreadsheet because tasks kept getting lost. Orbit is simple and the team picked it up quickly, which is rare for us.
+
+Priya: What do you like most?
+
+Jordan: The board view. Everyone can see what is in progress without a meeting. But honestly the app is slow to load on my phone. I open it during stand-up and wait five or six seconds for the board to appear. By then the conversation has moved on.
+
+Priya: Does that happen on the desktop too?
+
+Jordan: No, the desktop is fine. It is the mobile app, and it is worse on the train when the connection is weak. Sometimes it just shows a spinner.
+
+Priya: What else gets in the way?
+
+Jordan: Notifications. I get a ping for every comment and every status change. On a busy day that is sixty notifications and I start ignoring all of them, including the important ones. I would pay for a digest option, or a way to mute a project.
+
+Priya: Anything about editing tasks?
+
+Jordan: Twice now two of us edited the same task at once and one of us lost our changes without any warning. That scared me. I now copy long descriptions before I save them, which defeats the point of a tool.
+
+Priya: And finding old work?
+
+Jordan: Search is weak. I typed the exact title of a task from last month and it did not show up. I end up scrolling through the archive for ten minutes.
+
+Priya: Last question. If you could fix one thing first, what would it be?
+
+Jordan: Losing edits. If I cannot trust that my work is saved, nothing else matters. After that, the notifications.
+
+Priya: Thank you, Jordan. You can reach me at priya.nair@example.com if anything else comes to mind.

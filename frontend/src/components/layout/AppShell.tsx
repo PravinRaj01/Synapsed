@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router'
 import { useSignOut } from '@/lib/session'
 import { CampaignScope } from './CampaignScope'
 import { Logo } from './Logo'
+import { Tour } from '@/components/tour/Tour'
 import { PillNav } from './PillNav'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
@@ -14,6 +15,7 @@ export function AppShell() {
   const signOut = useSignOut()
   return (
     <div className="min-h-dvh bg-canvas">
+      <Tour />
       <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/85 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
           <Logo />
