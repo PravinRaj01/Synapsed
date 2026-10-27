@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-const http = vi.hoisted(() => ({ GET: vi.fn() }))
+const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   api: http,
   unwrap: async (call: Promise<{ data?: unknown; error?: { detail?: string } }>) => {
@@ -111,6 +111,19 @@ describe('the workflow on a small screen', () => {
     expect(within(sheet).getByText(/Pick at least one source/)).toBeInTheDocument()
     await user.click(within(sheet).getByRole('checkbox', { name: /Survey export/ }))
     expect(within(sheet).queryByText(/Pick at least one source/)).not.toBeInTheDocument()
+  })
+
+  it('sets up a Forecast node from a question in words, including a length the menu did not have', async () => {
+    http.POST.mockResolvedValue({ data: { metric: 'impact', theme_id: 't1', segment_id: 's1', horizon_weeks: 6, summary: 'Business impact per week about Exports, from Enterprise, 6 weeks ahead', model: 'x', tokens: 5 } })
+    const user = show()
+    await user.click(screen.getByRole('button', { name: 'Edit Forecast' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Forecast' })
+    await user.type(within(sheet).getByRole('textbox', { name: /Or ask in words/ }), 'enterprise impact of exports for six weeks{Enter}')
+    expect(await within(sheet).findByText(/Understood as: Business impact per week about Exports/)).toBeInTheDocument()
+    expect(within(sheet).getByRole('combobox', { name: 'Look ahead' })).toHaveValue('6')
+    expect(within(sheet).getByRole('combobox', { name: 'Measure' })).toHaveValue('impact')
+    await user.click(within(sheet).getByRole('button', { name: 'Close settings' }))
+    expect(screen.getByText(/6 weeks ahead/)).toBeInTheDocument() // the node shows what it is now set to
   })
 
   it('shows each source with its type, and explains the words in a help dialog', async () => {

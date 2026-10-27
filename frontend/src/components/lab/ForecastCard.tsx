@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/Button'
+import { AskForecast } from './AskForecast'
 import { Card, CardTitle } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatValue } from '@/lib/charts'
-import { forecastRows, forecastTable, HORIZONS, METRIC_LABEL, trendText, useForecast, type Metric, type Row } from '@/lib/scenario'
+import { forecastRows, forecastTable, horizonChoices, METRIC_LABEL, trendText, useForecast, type Metric, type Row } from '@/lib/scenario'
 import { useSegments, useThemes } from '@/lib/vault'
 
 type View = 'chart' | 'table'
@@ -58,6 +59,18 @@ export function ForecastCard({ campaignId }: { campaignId: string }) {
         </div>
       </div>
 
+      <div className="mt-4">
+        <AskForecast
+          campaignId={campaignId}
+          onChoice={(c) => {
+            setMetric(c.metric)
+            setThemeId(c.theme_id ?? '')
+            setSegmentId(c.segment_id ?? '')
+            setHorizon(c.horizon_weeks)
+          }}
+        />
+      </div>
+
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-xs font-medium text-muted">Measure
           <select className={`${inputClass} mt-1 h-10`} value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
@@ -79,7 +92,7 @@ export function ForecastCard({ campaignId }: { campaignId: string }) {
         </label>
         <label className="block text-xs font-medium text-muted">Look ahead
           <select className={`${inputClass} mt-1 h-10`} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>
-            {HORIZONS.map((h) => <option key={h} value={h}>{h} weeks</option>)}
+            {horizonChoices(horizon).map((h) => <option key={h} value={h}>{h} weeks</option>)}
           </select>
         </label>
       </div>

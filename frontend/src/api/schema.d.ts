@@ -918,6 +918,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/forecast/interpret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Interpret Forecast
+         * @description Turn "how are enterprise complaints about exports trending over the next two months?" into forecast settings.
+         *
+         *     The model only picks from fixed options (the measure, a theme or segment of this campaign, a horizon); the numbers
+         *     still come from the plain forecast code when the caller asks for the forecast.
+         */
+        post: operations["interpret_forecast_api_v1_campaigns__campaign_id__forecast_interpret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/forecast": {
         parameters: {
             query?: never;
@@ -1757,6 +1780,29 @@ export interface components {
             config?: components["schemas"]["FilterConfig"];
         };
         /**
+         * ForecastChoiceOut
+         * @description The settings the question was understood as. Nothing has been forecast yet: the caller asks for it with these.
+         */
+        ForecastChoiceOut: {
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "insights" | "impact";
+            /** Theme Id */
+            theme_id: string | null;
+            /** Segment Id */
+            segment_id: string | null;
+            /** Horizon Weeks */
+            horizon_weeks: number;
+            /** Summary */
+            summary: string;
+            /** Model */
+            model: string | null;
+            /** Tokens */
+            tokens: number;
+        };
+        /**
          * ForecastConfig
          * @description The forecast request, without the written summary unless asked for (it spends a model call).
          */
@@ -1949,6 +1995,11 @@ export interface components {
             };
             /** Pii Notice */
             pii_notice?: string | null;
+        };
+        /** InterpretRequest */
+        InterpretRequest: {
+            /** Prompt */
+            prompt: string;
         };
         /** IssueTypeOut */
         IssueTypeOut: {
@@ -5044,6 +5095,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    interpret_forecast_api_v1_campaigns__campaign_id__forecast_interpret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterpretRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastChoiceOut"];
                 };
             };
             /** @description Validation Error */

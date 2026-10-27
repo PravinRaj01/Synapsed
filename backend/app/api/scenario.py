@@ -12,8 +12,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from ai_pipeline import forecast, narrative
-from ai_pipeline.providers import Completion, chain_for, complete
+from ai_pipeline import forecast, forecast_prompt, narrative
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
 from app.api.common import require_campaign
 from app.core.auth import AuthUser
@@ -133,6 +133,11 @@ def call_llm(messages: list[dict]) -> Completion:
     return complete(messages, chain_for("en"), max_tokens=400)
 
 
+def call_interpret_llm(messages: list[dict]) -> Completion:
+    """The model call for turning a question into forecast settings; tests replace this."""
+    return complete(messages, chain_for("en"), max_tokens=300)
+
+
 def today() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -146,6 +151,50 @@ def _narrate(user_id, campaign_id, data: dict) -> str | None:
             logger.warning("Could not record telemetry", exc_info=True)
 
     return narrative.narrate(data, call_llm, record)
+
+
+class InterpretRequest(BaseModel):
+    prompt: str = Field(min_length=5, max_length=300)
+
+
+class ForecastChoiceOut(BaseModel):
+    """The settings the question was understood as. Nothing has been forecast yet: the caller asks for it with these."""
+
+    metric: Literal["insights", "impact"]
+    theme_id: UUID | None
+    segment_id: UUID | None
+    horizon_weeks: int
+    summary: str
+    model: str | None
+    tokens: int
+
+
+@router.post("/campaigns/{campaign_id}/forecast/interpret", response_model=ForecastChoiceOut)
+def interpret_forecast(campaign_id: UUID, body: InterpretRequest, user: AuthUser = Depends(limited("forecast"))):
+    """Turn "how are enterprise complaints about exports trending over the next two months?" into forecast settings.
+
+    The model only picks from fixed options (the measure, a theme or segment of this campaign, a horizon); the numbers
+    still come from the plain forecast code when the caller asks for the forecast.
+    """
+    require_campaign(user.id, campaign_id)
+    with user_tx(user.id) as conn:
+        themes = conn.execute("select id, label from themes where campaign_id = %s order by business_impact desc limit 30", (campaign_id,)).fetchall()
+        segments = conn.execute("select id, name from segments where campaign_id = %s order by name limit 20", (campaign_id,)).fetchall()
+    used: list[Completion] = []
+    try:
+        choice = forecast_prompt.request_from_prompt(body.prompt, themes, segments, call_interpret_llm, used.append)
+    except forecast_prompt.ForecastRefused as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except AllProvidersFailed as exc:
+        logger.warning("Forecast interpretation unavailable: %s", exc)
+        raise HTTPException(502, "The forecast service is unavailable right now. Try again shortly.") from exc
+    try:
+        with user_tx(user.id) as conn:
+            for completion in used:
+                record_completion(conn, campaign_id, "forecast_prompt", completion)
+    except Exception:
+        logger.warning("Could not record telemetry", exc_info=True)
+    return {**choice, "model": f"{used[-1].provider}:{used[-1].model}" if used else None, "tokens": sum(c.total_tokens for c in used)}
 
 
 @router.post("/campaigns/{campaign_id}/forecast", response_model=ForecastOut)

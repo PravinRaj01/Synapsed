@@ -7,10 +7,13 @@ export type ForecastRequest = components['schemas']['ForecastRequest']
 export type Scenario = components['schemas']['ScenarioOut']
 export type ScenarioRequest = components['schemas']['ScenarioRequest']
 export type ScenarioTheme = components['schemas']['ScenarioThemeOut']
+export type ForecastChoice = components['schemas']['ForecastChoiceOut']
 
 export type Metric = 'insights' | 'impact'
 export const METRIC_LABEL: Record<Metric, string> = { insights: 'New pain points per week', impact: 'Business impact per week' }
 export const HORIZONS = [2, 4, 8] as const
+/** The usual choices, plus a length asked for in words (6 weeks) so the menu can show it. */
+export const horizonChoices = (current: number): number[] => [...new Set<number>([...HORIZONS, current])].sort((a, b) => a - b)
 
 /** The forecast is asked for again only when one of these changes. The model-written narrative is part of the answer. */
 export function useForecast(campaignId: string | null | undefined, params: { metric: Metric; themeId: string; segmentId: string; horizon: number }) {
@@ -24,6 +27,13 @@ export function useForecast(campaignId: string | null | undefined, params: { met
         params: { path: { campaign_id: campaignId! } },
         body: { metric: params.metric, theme_id: params.themeId || null, segment_id: params.segmentId || null, horizon_weeks: params.horizon, narrative: true },
       })),
+  })
+}
+
+/** A forecast described in words, understood as the settings the usual controls take. Nothing is forecast yet. */
+export function useInterpretForecast(campaignId: string) {
+  return useMutation({
+    mutationFn: (prompt: string) => unwrap(api.POST('/api/v1/campaigns/{campaign_id}/forecast/interpret', { params: { path: { campaign_id: campaignId } }, body: { prompt } })),
   })
 }
 
