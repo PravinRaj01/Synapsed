@@ -384,3 +384,28 @@ do $$ begin
     end if;
 end $$;
 grant select, insert, update, delete on jira_connections to synapsed_app;
+
+-- 18. Saved canvases: a Laboratory workflow or an Insights dashboard, kept per campaign and shared by its members.
+-- `doc` is validated by the API (app/models/canvas_docs.py) before it is stored; `version` lets two people editing
+-- at once find out instead of overwriting each other. Not audited: autosave would flood audit_logs.
+create table if not exists canvases (
+    id uuid default gen_random_uuid() primary key,
+    campaign_id uuid not null references campaigns(id) on delete cascade,
+    kind text not null check (kind in ('workflow', 'dashboard')),
+    name text not null check (char_length(name) between 1 and 80),
+    doc jsonb not null check (pg_column_size(doc) <= 262144),
+    version int not null default 1,
+    updated_by uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (campaign_id, kind, name)
+);
+create index if not exists canvases_campaign_kind_idx on canvases (campaign_id, kind);
+alter table canvases enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'canvases' and policyname = 'canvases_member') then
+        create policy canvases_member on canvases for all
+            using (is_member(campaign_workspace(campaign_id))) with check (is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on canvases to synapsed_app;
