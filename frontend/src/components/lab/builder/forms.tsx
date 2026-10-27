@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { AskForecast } from '../AskForecast'
 import { inputClass } from '@/components/ui/Field'
 import type { ChartSpec } from '@/lib/charts'
-import { HORIZONS, METRIC_LABEL } from '@/lib/scenario'
+import { horizonChoices, METRIC_LABEL } from '@/lib/scenario'
 import { useSegments, useSources, useThemes } from '@/lib/vault'
 import type { Full } from '@/lib/workflow/registry'
 import { Check, CheckList, DateField, Group, NumberField, SelectField } from './controls'
@@ -129,10 +130,11 @@ export function ForecastForm({ campaignId, config, set }: FormProps<'forecast'>)
   const segments = useSegments(campaignId)
   return (
     <div className="space-y-4">
+      <AskForecast campaignId={campaignId} onChoice={(c) => set({ ...config, metric: c.metric, theme_id: c.theme_id, segment_id: c.segment_id, horizon_weeks: c.horizon_weeks })} />
       <SelectField label="Measure" value={config.metric ?? 'insights'} onChange={(metric) => set({ ...config, metric })} options={[{ value: 'insights', label: METRIC_LABEL.insights }, { value: 'impact', label: METRIC_LABEL.impact }]} />
       <SelectField label="Theme" value={config.theme_id ?? ''} onChange={(id) => set({ ...config, theme_id: id || null })} options={[{ value: '', label: 'All themes' }, ...(themes.data ?? []).map((t) => ({ value: t.id, label: t.label }))]} />
       <SelectField label="Customer segment" value={config.segment_id ?? ''} onChange={(id) => set({ ...config, segment_id: id || null })} options={[{ value: '', label: 'All segments' }, ...(segments.data ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
-      <SelectField label="Look ahead" value={String(config.horizon_weeks ?? 4)} onChange={(h) => set({ ...config, horizon_weeks: Number(h) })} options={HORIZONS.map((h) => ({ value: String(h), label: `${h} weeks` }))} />
+      <SelectField label="Look ahead" value={String(config.horizon_weeks ?? 4)} onChange={(h) => set({ ...config, horizon_weeks: Number(h) })} options={horizonChoices(config.horizon_weeks ?? 4).map((h) => ({ value: String(h), label: `${h} weeks` }))} />
       <Check label="Write a short summary" hint="Spends one model call each time it runs." checked={!!config.narrative} onChange={(narrative) => set({ ...config, narrative })} />
     </div>
   )

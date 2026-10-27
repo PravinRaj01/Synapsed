@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ai_pipeline import forecast as fc
+from ai_pipeline import forecast_prompt as fp
 from ai_pipeline import narrative as nv
 from ai_pipeline.providers import AllProvidersFailed, Completion
 from app.api import scenario as api
@@ -342,3 +343,88 @@ def test_other_users_get_404(world):
     w.who.id = uuid4()
     assert world.post(f"/api/v1/campaigns/{w.campaign}/forecast", json={}).status_code == 404
     assert world.post(f"/api/v1/campaigns/{w.campaign}/scenario", json={"segment_weights": {w.seg["Free"]: 2}}).status_code == 404
+
+
+# ---------------------------------------------------------------- asking for a forecast in words
+
+THEMES = [{"id": "11111111-1111-1111-1111-111111111111", "label": "Slow export"}, {"id": "22222222-2222-2222-2222-222222222222", "label": "Onboarding"}]
+SEGMENTS = [{"id": "33333333-3333-3333-3333-333333333333", "name": "Enterprise"}, {"id": "44444444-4444-4444-4444-444444444444", "name": "Free"}]
+
+
+def _scripted(*replies):
+    queue, calls = list(replies), []
+
+    def llm(messages):
+        calls.append(messages)
+        r = queue.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return Completion(r, "gemini", "flash-lite", 200, 40, 400)
+
+    llm.calls = calls
+    return llm
+
+
+def test_a_question_becomes_settings_with_real_ids_and_a_readable_summary():
+    llm = _scripted(json.dumps({"metric": "impact", "theme": "slow export", "segment": "Enterprise", "horizon_weeks": 8, "title": "x"}))
+    out = fp.request_from_prompt("How is enterprise impact for exports trending over two months?", THEMES, SEGMENTS, llm)
+    assert out["metric"] == "impact" and out["horizon_weeks"] == 8
+    assert out["theme_id"] == THEMES[0]["id"] and out["segment_id"] == SEGMENTS[0]["id"]  # matched case-insensitively, to ids the server knows
+    assert out["summary"] == "Business impact per week about Slow export, from Enterprise, 8 weeks ahead"
+    assert "Slow export" in llm.calls[0][1]["content"] and "Enterprise" in llm.calls[0][1]["content"]  # the model is shown this campaign's names
+
+
+def test_defaults_and_blank_names_mean_the_whole_campaign_four_weeks_ahead():
+    out = fp.request_from_prompt("pain points next month", THEMES, SEGMENTS, _scripted(json.dumps({"metric": "insights", "theme": " ", "segment": None})))
+    assert (out["theme_id"], out["segment_id"], out["horizon_weeks"]) == (None, None, 4)
+    assert out["summary"] == "Pain points per week, 4 weeks ahead"
+
+
+def test_a_name_that_is_not_in_the_campaign_is_asked_again_then_refused():
+    llm = _scripted(json.dumps({"metric": "insights", "theme": "Billing"}), json.dumps({"metric": "insights", "theme": "Billing"}))
+    with pytest.raises(fp.ForecastRefused, match="no theme called 'Billing'"):
+        fp.request_from_prompt("billing trend", THEMES, SEGMENTS, llm)
+    assert len(llm.calls) == 2 and "no theme called" in llm.calls[1][-1]["content"]  # the second try is told what was wrong
+    fixed = _scripted(json.dumps({"metric": "insights", "theme": "Billing"}), json.dumps({"metric": "insights", "theme": "Onboarding"}))
+    assert fp.request_from_prompt("onboarding trend", THEMES, SEGMENTS, fixed)["theme_id"] == THEMES[1]["id"]
+
+
+@pytest.mark.parametrize("reply", [
+    {"metric": "revenue"}, {"metric": "insights", "horizon_weeks": 0}, {"metric": "insights", "horizon_weeks": 13}, {"metric": "insights", "horizon_weeks": "soon"},
+])
+def test_values_outside_the_options_are_rejected(reply):
+    with pytest.raises(fp.ForecastRefused):
+        fp.request_from_prompt("anything at all", THEMES, SEGMENTS, _scripted(json.dumps(reply), json.dumps(reply)))
+
+
+def test_the_model_can_say_the_question_cannot_be_forecast():
+    with pytest.raises(fp.ForecastRefused, match="no revenue"):
+        fp.request_from_prompt("revenue next year", THEMES, SEGMENTS, _scripted(json.dumps({"error": "There is no revenue data."})))
+
+
+@needs_db
+def test_the_endpoint_returns_settings_and_records_the_call(world, monkeypatch):
+    w = world.world
+    llm = _scripted(json.dumps({"metric": "impact", "theme": "Slow export", "segment": "Free", "horizon_weeks": 6}))
+    monkeypatch.setattr(api, "call_interpret_llm", llm)
+    r = world.post(f"/api/v1/campaigns/{w.campaign}/forecast/interpret", json={"prompt": "impact of slow exports for free users over six weeks"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["theme_id"] == w.t1 and body["segment_id"] == w.seg["Free"] and body["horizon_weeks"] == 6 and body["tokens"] == 240
+    # the settings work as a forecast request
+    forecast_response = world.post(f"/api/v1/campaigns/{w.campaign}/forecast", json={"metric": body["metric"], "theme_id": body["theme_id"], "segment_id": body["segment_id"], "horizon_weeks": body["horizon_weeks"], "narrative": False})
+    assert forecast_response.status_code == 200
+    with database.user_tx(w.who.id) as conn:
+        assert conn.execute("select count(*) as n from telemetry_logs where action_type = 'forecast_prompt'").fetchone()["n"] == 1
+
+
+@needs_db
+def test_the_endpoint_failures_are_clear_and_a_foreign_campaign_is_not_found(world, monkeypatch):
+    w = world.world
+    path = f"/api/v1/campaigns/{w.campaign}/forecast/interpret"
+    monkeypatch.setattr(api, "call_interpret_llm", _scripted(json.dumps({"error": "There is no revenue data."})))
+    assert world.post(path, json={"prompt": "revenue next year"}).status_code == 422
+    monkeypatch.setattr(api, "call_interpret_llm", _scripted(AllProvidersFailed(["gemini: HTTP 429"])))
+    assert world.post(path, json={"prompt": "pain points next month"}).status_code == 502
+    assert world.post(path, json={"prompt": "hi"}).status_code == 422  # too short
+    assert world.post(f"/api/v1/campaigns/{uuid4()}/forecast/interpret", json={"prompt": "pain points next month"}).status_code == 404
