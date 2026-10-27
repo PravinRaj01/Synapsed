@@ -1,0 +1,43 @@
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
+import { memo } from 'react'
+import { AlertTriangle } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import type { Issue } from '@/lib/workflow/compile'
+import { KINDS, type WNode } from '@/lib/workflow/registry'
+import { summarize } from '@/lib/workflow/summary'
+
+export type FlowNode = Node<{ node: WNode; issues: Issue[] }, 'step'>
+
+const PORT_COLOR = { slice: 'var(--series-1)', themes: 'var(--series-3)' } as const
+const handle = '!size-3 !border-2 !border-card'
+
+/** One node on the canvas: what it is, what it is set to, and typed handles (sources are blue, themes another colour). */
+function WorkflowNodeView({ data, selected }: NodeProps<FlowNode>) {
+  const { node, issues } = data
+  const kind = KINDS[node.type]
+  const Icon = kind.icon
+  const errors = issues.filter((i) => i.level === 'error')
+  return (
+    <div
+      className={cn('w-60 rounded-card border bg-card shadow-card transition-shadow', selected ? 'border-accent shadow-lift ring-2 ring-accent/40' : 'border-line', errors.length > 0 && !selected && 'border-negative/60')}
+      aria-label={`${kind.label} node`}
+    >
+      {kind.accepts.length > 0 && (
+        <Handle type="target" position={Position.Left} aria-label={`${kind.label} input`} className={handle} style={{ background: PORT_COLOR[kind.accepts[0]] }} />
+      )}
+      <div className="flex items-center gap-2 px-3.5 pt-3">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-tint text-accent"><Icon className="size-4" aria-hidden /></span>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{kind.label}</h3>
+        {issues.length > 0 && (
+          <span title={issues.map((i) => i.message).join('\n')} className={errors.length ? 'text-negative' : 'text-warning'}>
+            <AlertTriangle className="size-4" aria-label={`${issues.length} ${issues.length === 1 ? 'problem' : 'problems'}`} />
+          </span>
+        )}
+      </div>
+      <p className="px-3.5 pt-1 pb-3 text-xs break-words text-muted">{summarize(node)}</p>
+      {kind.gives && <Handle type="source" position={Position.Right} aria-label={`${kind.label} output`} className={handle} style={{ background: PORT_COLOR[kind.gives] }} />}
+    </div>
+  )
+}
+
+export const WorkflowNodeCard = memo(WorkflowNodeView)
