@@ -16,6 +16,11 @@ test.describe('laboratory workflow builder', () => {
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
     await goTo(page, 'Laboratory', 'Workflow builder')
     await expect(page).toHaveURL(/\/laboratory\/builder$/)
+    // An earlier run may have left its own workflow saved: begin from the starter.
+    const again = page.getByRole('button', { name: 'Start again' })
+    await expect(again).toBeVisible({ timeout: 30_000 })
+    await again.click()
+    await saved(page)
   }
   const saved = (page: Page) => expect(page.getByText('All changes saved')).toBeVisible({ timeout: 15_000 })
   const node = (page: Page, kind: string) => page.getByLabel(`${kind} node`)
@@ -91,6 +96,24 @@ test.describe('laboratory workflow builder', () => {
     await saved(page)
   })
 
+  test('Run works through the workflow and shows each result inside its node', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the phone list has its own run test')
+    test.setTimeout(120_000)
+    await open(page)
+    await expect(node(page, 'Themes').getByText(/Top \d+ by business impact/)).toBeVisible()
+    await page.getByRole('button', { name: /Run/ }).click()
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Run$/ })).toBeVisible({ timeout: 90_000 }) // back to Run when it has finished
+    for (const kind of ['Source', 'Themes', 'Chart', 'Roadmap', 'Forecast']) await expect(node(page, kind).getByText('Done')).toBeVisible()
+    await expect(node(page, 'Chart').locator('.recharts-wrapper')).toBeVisible()
+    await expect(node(page, 'Themes').getByRole('list', { name: 'Ranked themes' })).toBeVisible()
+    await expect(node(page, 'Forecast').getByText(/An estimate/)).toBeVisible()
+    await page.screenshot({ path: 'test-results/builder-5-ran.png' })
+    // The node's panel keeps a log of what it did.
+    await node(page, 'Source').click()
+    await expect(page.getByRole('complementary', { name: 'Source settings' }).getByRole('region', { name: 'Last run' })).toBeVisible()
+  })
+
   test('a node can be dragged, and where it was left is kept', async ({ page, isMobile }) => {
     test.skip(isMobile, 'a phone gets the list')
     await open(page)
@@ -114,7 +137,11 @@ test.describe('laboratory workflow builder', () => {
     test.skip(!isMobile, 'the list is for small screens')
     await open(page)
     const steps = page.getByRole('list', { name: 'Workflow steps' })
-    await expect(steps.getByRole('listitem')).toHaveCount(6)
+    await expect(steps.locator(':scope > li')).toHaveCount(6)
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.getByRole('button', { name: /^Run$/ })).toBeVisible({ timeout: 90_000 })
+    await expect(steps.getByText('Done').first()).toBeVisible()
+    await expect(steps.getByRole('list', { name: 'Ranked themes' })).toBeVisible()
     await page.screenshot({ path: 'test-results/builder-3-phone-list.png', fullPage: true })
 
     await page.getByRole('button', { name: /Add a node/ }).click()
@@ -122,15 +149,15 @@ test.describe('laboratory workflow builder', () => {
     const sheet = page.getByRole('dialog', { name: 'Filter' })
     await sheet.getByRole('combobox', { name: /Input from/ }).selectOption({ label: 'Source: All approved sources' })
     await sheet.getByRole('button', { name: 'Close settings' }).click()
-    await expect(steps.getByRole('listitem')).toHaveCount(7)
+    await expect(steps.locator(':scope > li')).toHaveCount(7)
     await page.screenshot({ path: 'test-results/builder-4-phone-added.png', fullPage: true })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 
     await saved(page)
     await page.reload()
-    await expect(steps.getByRole('listitem')).toHaveCount(7, { timeout: 30_000 })
+    await expect(steps.locator(':scope > li')).toHaveCount(7, { timeout: 30_000 })
     await page.getByRole('button', { name: 'Start again' }).click()
     await saved(page)
-    await expect(steps.getByRole('listitem')).toHaveCount(6)
+    await expect(steps.locator(':scope > li')).toHaveCount(6)
   })
 })

@@ -39,7 +39,8 @@ function Harness({ canManage = true, start = STARTER }: { canManage?: boolean; s
     canManage,
     save: { status: canManage ? ('saved' as const) : ('readonly' as const), problem: null, conflict: null, keepMine: vi.fn(), loadTheirs: vi.fn(), retry: vi.fn() },
   }
-  return <WorkflowList flow={flow as never} campaignId="c1" />
+  const run = { states: {}, status: 'idle', announcement: '', previewing: false, running: false, run: vi.fn(), stop: vi.fn() }
+  return <WorkflowList flow={flow as never} run={run as never} campaignId="c1" />
 }
 
 const show = (props = {}) => {

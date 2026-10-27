@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Loading, Skeleton } from '@/components/ui/Skeleton'
 import { useWide } from '@/lib/useWide'
+import { useRun } from '@/lib/workflow/useRun'
 import { useWorkflow } from '@/lib/workflow/useWorkflow'
 import { WorkflowCanvas } from './WorkflowCanvas'
 import { WorkflowList } from './WorkflowList'
@@ -10,6 +11,7 @@ function Builder({ campaignId }: { campaignId: string }) {
   const wide = useWide()
   const flow = useWorkflow(campaignId)
   const { doc } = flow
+  const run = useRun(campaignId, doc, flow.canvasId)
   const fill = wide ? 'h-[calc(100dvh-var(--header-h))]' : ''
 
   if (flow.loadError) {
@@ -25,9 +27,9 @@ function Builder({ campaignId }: { campaignId: string }) {
   }
   const ready = { ...flow, doc }
   return wide ? (
-    <div className={fill} role="group" aria-label="Workflow canvas"><WorkflowCanvas flow={ready} campaignId={campaignId} /></div>
+    <div className={fill} role="group" aria-label="Workflow canvas"><WorkflowCanvas flow={ready} run={run} campaignId={campaignId} /></div>
   ) : (
-    <WorkflowList flow={ready} campaignId={campaignId} />
+    <WorkflowList flow={ready} run={run} campaignId={campaignId} />
   )
 }
 
