@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, FlaskConical } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -27,7 +28,8 @@ export default function PipelineTab({ campaignId }: { campaignId: string }) {
   const runs = useRuns(campaignId)
   const overview = useOverview(campaignId)
   const wide = useWide()
-  const [picked, setPicked] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [picked, setPicked] = useState<string | null>(params.get('run')) // a workflow node links here to replay one of its runs
   const [viewChoice, setViewChoice] = useState<View | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [live, setLive] = useState<StepEvent[] | null>(null)

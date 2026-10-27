@@ -10,9 +10,11 @@ import { issuesFor, whyNot } from '@/lib/workflow/compile'
 import { addNode, connect, moveNode, nextSpot, removeEdges, removeNodes, setConfig, setInput } from '@/lib/workflow/edit'
 import { MAX_NODES, type Issue } from '@/lib/workflow/compile'
 import type { Doc, NodeType, WNode } from '@/lib/workflow/registry'
+import type { useRun } from '@/lib/workflow/useRun'
 import type { useWorkflow } from '@/lib/workflow/useWorkflow'
 import { useTheme } from '@/stores/theme'
 import { Inspector } from './Inspector'
+import { RunControls } from './RunControls'
 import { DRAG_TYPE, Palette } from './Palette'
 import { WorkflowNodeCard, type FlowNode } from './WorkflowNode'
 
@@ -44,7 +46,7 @@ function Problems({ issues, onShow }: { issues: Issue[]; onShow: (nodeId: string
   )
 }
 
-function Canvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
+function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string }) {
   const { doc, edit, issues, canManage, save } = flow
   const theme = useTheme((s) => s.theme)
   const rf = useReactFlow()
@@ -64,9 +66,9 @@ function Canvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
         connectable: canManage,
         deletable: canManage,
         measured: measured.get(node.id),
-        data: { node, issues: issuesFor(issues, node.id) },
+        data: { node, issues: issuesFor(issues, node.id), state: run.states[node.id] },
       })),
-    [doc.nodes, issues, selected, canManage, measured],
+    [doc.nodes, issues, selected, canManage, measured, run.states],
   )
   const edges = useMemo<Edge[]>(
     () =>
@@ -193,6 +195,7 @@ function Canvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
             <span className="text-sm font-semibold text-ink">Workflow builder</span>
             <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." />
             <Problems issues={issues} onShow={show} />
+            <RunControls run={run} canManage={canManage} issues={issues} />
             <Button size="sm" variant="ghost" onClick={() => rf.fitView({ ...FIT, duration: 300 })} aria-label="Fit the workflow in view"><Maximize2 className="size-3.5" aria-hidden /></Button>
             {canManage && <Button size="sm" variant="ghost" onClick={() => flow.resetToStarter()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>}
           </div>
@@ -206,6 +209,8 @@ function Canvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
           node={one}
           campaignId={campaignId}
           issues={issuesFor(issues, one.id)}
+          state={run.states[one.id]}
+          workflowId={flow.canvasId}
           readOnly={!canManage}
           onConfig={(config) => edit((d) => setConfig(d, one.id, config as WNode['config']))}
           onInput={(source) => edit((d) => setInput(d, one.id, source))}
@@ -218,10 +223,10 @@ function Canvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
 }
 
 /** The whole-page whiteboard: drag nodes in, wire them up, set each one, and it saves itself. */
-export function WorkflowCanvas({ flow, campaignId }: { flow: Flow; campaignId: string }) {
+export function WorkflowCanvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string }) {
   return (
     <ReactFlowProvider>
-      <Canvas flow={flow} campaignId={campaignId} />
+      <Canvas flow={flow} run={run} campaignId={campaignId} />
     </ReactFlowProvider>
   )
 }

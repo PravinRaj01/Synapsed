@@ -9,14 +9,17 @@ import { MAX_NODES, inputOf, issuesFor, runOrder } from '@/lib/workflow/compile'
 import { addNode, nextSpot, removeNodes, setConfig, setInput } from '@/lib/workflow/edit'
 import { KINDS, PALETTE_ORDER, type Doc, type NodeType, type WNode } from '@/lib/workflow/registry'
 import { summarize } from '@/lib/workflow/summary'
+import type { useRun } from '@/lib/workflow/useRun'
 import type { useWorkflow } from '@/lib/workflow/useWorkflow'
 import { NodeSettings } from './Inspector'
+import { NodeResultView, StatusChip } from './NodeResult'
+import { RunControls } from './RunControls'
 
 /**
  * The workflow on a small screen: the nodes as cards in the order they would run. A whiteboard needs room, so here a
  * node is wired with its "Input from" menu rather than by dragging a line.
  */
-export function WorkflowList({ flow, campaignId }: { flow: ReturnType<typeof useWorkflow> & { doc: Doc }; campaignId: string }) {
+export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeof useWorkflow> & { doc: Doc }; run: ReturnType<typeof useRun>; campaignId: string }) {
   const { doc, edit, issues, canManage, save } = flow
   const [openId, setOpenId] = useState<string | null>(null)
   const open = doc.nodes.find((n) => n.id === openId)
@@ -34,6 +37,7 @@ export function WorkflowList({ flow, campaignId }: { flow: ReturnType<typeof use
         <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." />
         {canManage && (
           <div className="flex items-center gap-1">
+            <RunControls run={run} canManage={canManage} issues={issues} />
             <Button size="sm" variant="ghost" onClick={() => flow.resetToStarter()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>
             <Menu.Root>
               <Menu.Trigger asChild>
@@ -70,9 +74,11 @@ export function WorkflowList({ flow, campaignId }: { flow: ReturnType<typeof use
                 <div className="flex items-start gap-3">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint text-accent"><Icon className="size-4" aria-hidden /></span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-sm font-semibold text-ink">{i + 1}. {kind.label}</h2>
+                    <div className="flex items-center gap-2"><h2 className="text-sm font-semibold text-ink">{i + 1}. {kind.label}</h2><StatusChip status={run.states[node.id]?.status ?? 'idle'} /></div>
                     <p className="text-xs break-words text-muted">{summarize(node)}</p>
                     {feeder && <p className="mt-0.5 text-xs text-muted">Takes its input from {KINDS[feeder.type].label}</p>}
+                    {run.states[node.id]?.message && run.states[node.id]?.status !== 'done' && <p className={`mt-1 text-xs ${run.states[node.id]?.status === 'error' ? 'text-negative' : 'text-warning'}`}>{run.states[node.id]?.message}</p>}
+                    {run.states[node.id]?.result && <div className="mt-2"><NodeResultView state={run.states[node.id]!} /></div>}
                     {problems.map((p, k) => (
                       <p key={k} className={`mt-1 flex items-start gap-1 text-xs ${p.level === 'error' ? 'text-negative' : 'text-warning'}`}><AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />{p.message}</p>
                     ))}
@@ -99,6 +105,8 @@ export function WorkflowList({ flow, campaignId }: { flow: ReturnType<typeof use
                 node={open as WNode}
                 campaignId={campaignId}
                 issues={issuesFor(issues, open.id)}
+                state={run.states[open.id]}
+                workflowId={flow.canvasId}
                 readOnly={!canManage}
                 onConfig={(config) => edit((d) => setConfig(d, open.id, config))}
                 onInput={(source) => edit((d) => setInput(d, open.id, source))}
