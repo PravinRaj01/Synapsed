@@ -55,6 +55,16 @@ Google sign-in works for everyone once the OAuth consent screen is **published**
 
 The home page must be public, describe the app and link the privacy policy, and the policy must be on the same domain; the landing page (`/`), `/privacy` and `/terms` are built for that. Google's consent screen may show a Neon address (`...neonauth...neon.tech`) because the sign-in runs on Neon Auth and its redirect address is Neon's; that address cannot be replaced.
 
+## Human check on sign-in (Cloudflare Turnstile)
+
+The sign-in, sign-up and email-code routes go through the `/neon-auth` proxy, and the proxy refuses them without a valid Turnstile token. It only runs when the secret exists, so previews and local development are untouched.
+
+1. Cloudflare, Application security, Turnstile: a widget named `Synapsed`, hostname `synapsed-web.vercel.app` only (not localhost), mode Managed.
+2. Vercel project `synapsed`, Production environment only: `VITE_TURNSTILE_SITE_KEY` (the public site key; read at build time) and `TURNSTILE_SECRET_KEY` (the secret, marked Sensitive). Redeploy after adding them.
+3. Previews have neither, so they show no widget and sign in as before. Test the check on production.
+
+If sign-in is ever locked out by it, remove `TURNSTILE_SECRET_KEY` and redeploy: the proxy stops checking.
+
 ## After the first deploy
 
 1. `GET /health` should answer `{"status": "healthy", "database": true}`. A `503` with `"database": false` means `DATABASE_URL` is missing or wrong.

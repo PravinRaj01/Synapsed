@@ -6,7 +6,7 @@
 export const DEFAULT_UPSTREAM = 'https://ep-flat-glade-ao11yi0v.neonauth.c-2.ap-southeast-1.aws.neon.tech/neondb/auth'
 
 // Headers that describe one connection, not the message, or that fetch must set itself.
-const DROP_REQUEST = new Set(['host', 'connection', 'content-length', 'accept-encoding', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'x-vercel-id', 'x-vercel-forwarded-for', 'x-vercel-deployment-url', 'x-vercel-ip-city', 'x-vercel-ip-country', 'x-vercel-ip-country-region', 'x-vercel-ip-latitude', 'x-vercel-ip-longitude', 'x-vercel-ip-timezone', 'x-vercel-proxied-for', 'x-vercel-sc-headers', 'forwarded'])
+const DROP_REQUEST = new Set(['host', 'connection', 'content-length', 'accept-encoding', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'x-vercel-id', 'x-vercel-forwarded-for', 'x-vercel-deployment-url', 'x-vercel-ip-city', 'x-vercel-ip-country', 'x-vercel-ip-country-region', 'x-vercel-ip-latitude', 'x-vercel-ip-longitude', 'x-vercel-ip-timezone', 'x-vercel-proxied-for', 'x-vercel-sc-headers', 'forwarded', 'x-turnstile-token'])
 const DROP_RESPONSE = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive'])
 
 /** The upstream URL for a path from the browser, or null if the path could escape the auth service's own routes. */

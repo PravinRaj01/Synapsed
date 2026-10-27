@@ -12,8 +12,10 @@ function headers(): Record<string, string> {
 describe('security headers', () => {
   it('only runs scripts from our own origin', () => {
     const csp = headers()['Content-Security-Policy']
-    const script = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src'))
-    expect(script).toBe("script-src 'self'")
+    const directive = (name: string) => csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `))
+    // Our own scripts, plus Cloudflare's human-check script (sign-in); nothing inline, nothing else.
+    expect(directive('script-src')).toBe("script-src 'self' https://challenges.cloudflare.com")
+    expect(directive('frame-src')).toBe('frame-src https://challenges.cloudflare.com')
     expect(csp).toContain("object-src 'none'")
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).not.toContain('unsafe-eval')
