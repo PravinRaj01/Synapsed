@@ -2,6 +2,7 @@ import { FlaskConical, Lightbulb, Map, Plus, Sparkles, Upload, BookOpenCheck } f
 import type { ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { GettingStarted } from '@/components/dashboard/GettingStarted'
 import { QuickChat } from '@/components/dashboard/QuickChat'
 import { RecentActivity } from '@/components/dashboard/RecentActivity'
 import { SentimentCard } from '@/components/dashboard/SentimentCard'
@@ -113,6 +114,7 @@ export default function Dashboard() {
   return (
     <>
       {header}
+      <GettingStarted overview={o} />
       {empty ? (
         <Message
           icon={<BookOpenCheck className="size-6" />}

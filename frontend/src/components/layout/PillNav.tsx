@@ -17,7 +17,7 @@ export function PillNav() {
       <ul className="flex items-center gap-1">
         {NAV_ITEMS.map((item) => (
           <li key={item.to}>
-            <NavLink to={item.to} className={({ isActive }) => cn('relative block rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors', isActive ? 'text-ink-contrast' : 'text-muted hover:text-ink')}>
+            <NavLink to={item.to} data-tour={`nav-${item.to.slice(1)}`} className={({ isActive }) => cn('relative block rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors', isActive ? 'text-ink-contrast' : 'text-muted hover:text-ink')}>
               {({ isActive }) => (
                 <>
                   {isActive && (

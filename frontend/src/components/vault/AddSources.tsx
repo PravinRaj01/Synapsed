@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Field, inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { cn } from '@/lib/cn'
+import { samplePath, SAMPLES } from '@/lib/guide'
 import { noteFile, uploadSource } from '@/lib/upload'
 import { useRefreshVault, useResearch, type Segment } from '@/lib/vault'
 import { ACCEPT, addedMessage, CHOSEN_TYPES, checkFile, formatBytes, ingestNote, isTable, sourceTypeFor, type ChosenType, type Ingested } from '@/lib/vaultLogic'
@@ -128,6 +129,19 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
         </Button>
         <input ref={input} type="file" multiple accept={ACCEPT} aria-label="Choose files" className="hidden" onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
       </div>
+
+      <details className="rounded-inner px-1 text-xs text-muted">
+        <summary className="cursor-pointer py-1 hover:text-ink">No files handy? Try the sample files</summary>
+        <p className="mt-1">An invented smart compost bin. Download, then drop them above.</p>
+        <ul className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+          {SAMPLES.map((sample) => (
+            <li key={sample.file}>
+              <a href={samplePath(sample.file)} download={sample.file} className="text-accent hover:underline">{sample.title}</a>
+              <span className="block">{sample.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
 
       {items.length > 0 && (
         <ul className="space-y-2" aria-label="Files to add">
