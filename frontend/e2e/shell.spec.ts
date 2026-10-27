@@ -53,11 +53,11 @@ test.describe('signed in', () => {
     await page.getByLabel('Email').fill(email!)
     await page.getByLabel('Password').fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page).toHaveURL(/\/vault$/, { timeout: 20_000 })
+    await expect(page).toHaveURL(/\/vault\/sources$/, { timeout: 20_000 })
 
     await page.reload()
-    await expect(page).toHaveURL(/\/vault$/)
-    await expect(page.getByRole('heading', { name: 'Knowledge Vault' })).toBeVisible()
+    await expect(page).toHaveURL(/\/vault\/sources$/)
+    await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible()
 
     await page.getByRole('button', { name: 'Account menu' }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()

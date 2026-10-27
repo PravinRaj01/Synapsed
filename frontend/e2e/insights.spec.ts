@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test } from '@playwright/test'
 
 // Needs a signed-in account whose active campaign has been analysed (the demo sandbox is enough).
@@ -19,9 +20,8 @@ test.describe('insights studio', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
 
-    await page.getByRole('link', { name: 'Roadmap', exact: true }).click()
-    await page.getByRole('tab', { name: 'Insights Studio' }).click()
-    await expect(page).toHaveURL(/\/roadmap\?tab=insights$/)
+    await goTo(page, 'Roadmap', 'Insights Studio')
+    await expect(page).toHaveURL(/\/roadmap\/insights$/)
     await expect(page.getByRole('heading', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
 
     // Charts are really drawn: marks in the SVG, not an empty frame.

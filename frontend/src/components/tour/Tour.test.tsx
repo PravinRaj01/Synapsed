@@ -8,10 +8,9 @@ import { Tour } from './Tour'
 // jsdom does not lay anything out: give the targets a place on screen so the tour can find them.
 function targets() {
   const scrolled = vi.fn()
-  for (const step of TOUR_STEPS) {
-    if (!step.target) continue
+  for (const target of TOUR_STEPS.flatMap((step) => [step.target].flat()).filter((t): t is string => !!t)) {
     const el = document.createElement('a')
-    el.dataset.tour = step.target
+    el.dataset.tour = target
     el.getClientRects = () => [{}] as unknown as DOMRectList
     el.getBoundingClientRect = () => ({ top: 20, left: 100, width: 80, height: 32, bottom: 52, right: 180, x: 100, y: 20, toJSON: () => ({}) })
     el.scrollIntoView = scrolled

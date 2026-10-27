@@ -1,10 +1,9 @@
 import { FlaskConical } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ChartCardSkeleton, Loading, Skeleton } from '@/components/ui/Skeleton'
 import { useCampaigns } from '@/lib/campaigns'
 import { useCampaign } from '@/stores/campaign'
@@ -12,29 +11,28 @@ import { useCampaign } from '@/stores/campaign'
 const PipelineTab = lazy(() => import('@/components/lab/PipelineTab'))
 const ScenarioTab = lazy(() => import('@/components/lab/ScenarioTab'))
 
-type Tab = 'pipeline' | 'scenario'
-const TABS: { value: Tab; label: string }[] = [{ value: 'pipeline', label: 'Pipeline' }, { value: 'scenario', label: 'Scenario' }]
+type View = 'pipeline' | 'scenario'
+const HEADING: Record<View, { title: string; subtitle: string }> = {
+  pipeline: { title: 'Pipeline', subtitle: 'Watch the analysis pipeline run, and replay a past run step by step.' },
+  scenario: { title: 'Scenario', subtitle: 'Forecast a theme, and test what-if scenarios on the evidence.' },
+}
 
 /** Watch the analysis pipeline run, and test what-if scenarios on the evidence. */
 export default function Laboratory() {
-  const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'scenario' ? 'scenario' : 'pipeline' // in the address, so it survives a reload and can be shared
-  const setTab = (next: Tab) => setParams(next === 'pipeline' ? {} : { tab: next }, { replace: true })
+  const tab = (useParams().view === 'scenario' ? 'scenario' : 'pipeline') as View // in the address, so it survives a reload and can be shared
   const campaigns = useCampaigns()
   const { campaignId } = useCampaign()
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.[0]
 
-  const header = <PageHeader title="Discovery Laboratory" subtitle="Watch the analysis pipeline run, and test what-if scenarios." />
-  const tabs = <SegmentedControl<Tab> label="Laboratory view" value={tab} onChange={setTab} options={TABS} className="mb-4" />
+  const header = <PageHeader eyebrow="Discovery Laboratory" title={HEADING[tab].title} subtitle={HEADING[tab].subtitle} />
 
   if (campaigns.isLoading) {
-    return <>{header}{tabs}<Loading label="Loading the laboratory"><Skeleton className="h-[26rem] w-full rounded-card" /></Loading></>
+    return <>{header}<Loading label="Loading the laboratory"><Skeleton className="h-[26rem] w-full rounded-card" /></Loading></>
   }
   if (campaigns.isError) {
     return (
       <>
         {header}
-        {tabs}
         <Card className="py-14 text-center">
           <p role="alert" className="text-sm text-negative">{campaigns.error.message}</p>
           <Button className="mt-4" onClick={() => campaigns.refetch()}>Try again</Button>
@@ -58,7 +56,6 @@ export default function Laboratory() {
   return (
     <>
       {header}
-      {tabs}
       <Suspense fallback={<Loading label="Loading"><ChartCardSkeleton className="h-96" /></Loading>}>
         {tab === 'pipeline' ? <PipelineTab campaignId={campaign.id} /> : <ScenarioTab campaignId={campaign.id} />}
       </Suspense>

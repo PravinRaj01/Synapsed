@@ -1,6 +1,6 @@
 import { Lightbulb } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { ExportBar } from '@/components/report/ExportBar'
 import { SegmentHeatmap } from '@/components/report/SegmentHeatmap'
 import { ThemesTable } from '@/components/report/ThemesTable'
@@ -33,14 +33,16 @@ function StudioSkeleton() {
   )
 }
 
-type Tab = 'report' | 'insights' | 'board' | 'personas'
-const TABS: { value: Tab; label: string }[] = [{ value: 'report', label: 'Problem space' }, { value: 'insights', label: 'Insights Studio' }, { value: 'board', label: 'Roadmap board' }, { value: 'personas', label: 'Personas' }]
+type View = 'problem-space' | 'insights' | 'board' | 'personas'
+const HEADING: Record<View, { title: string; subtitle: string }> = {
+  'problem-space': { title: 'Problem space', subtitle: 'Themes ranked by business impact, with the evidence behind each.' },
+  insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
+  board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
+  personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },
+}
 
 export default function Roadmap() {
-  const [params, setParams] = useSearchParams()
-  const asked = params.get('tab')
-  const tab: Tab = asked === 'insights' || asked === 'board' || asked === 'personas' ? asked : 'report' // the tab is in the address, so it survives a reload and can be shared
-  const setTab = (next: Tab) => setParams(next === 'report' ? {} : { tab: next }, { replace: true })
+  const tab = (useParams().view ?? 'problem-space') as View // the sub-page is in the address, so it survives a reload and can be shared
   const campaigns = useCampaigns()
   const { campaignId } = useCampaign()
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.[0]
@@ -53,20 +55,17 @@ export default function Roadmap() {
 
   const header = (
     <PageHeader
-      title="Roadmap"
-      subtitle="The problem space report, insights studio, a Now / Next / Later board and who your customers are."
-      actions={campaign && sorted.length > 0 && tab === 'report' ? <ExportBar campaign={campaign.name} themes={sorted} /> : undefined}
+      eyebrow="Roadmap"
+      title={HEADING[tab].title}
+      subtitle={HEADING[tab].subtitle}
+      actions={campaign && sorted.length > 0 && tab === 'problem-space' ? <ExportBar campaign={campaign.name} themes={sorted} /> : undefined}
     />
   )
-
-  // The tabs are there from the start, so they do not pop in when the data arrives; the placeholder matches the tab.
-  const tabs = <SegmentedControl<Tab> label="Roadmap view" value={tab} onChange={setTab} options={TABS} className="mb-4 print:hidden" />
 
   if (campaigns.isLoading || (campaign && themes.isLoading)) {
     return (
       <>
         {header}
-        {tabs}
         {tab === 'insights' ? <StudioSkeleton /> : tab === 'board' ? <Loading label="Loading the board"><BoardSkeleton /></Loading> : tab === 'personas' ? <Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading> : <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}
       </>
     )
@@ -76,7 +75,6 @@ export default function Roadmap() {
     return (
       <>
         {header}
-        {tabs}
         <Card className="py-14 text-center">
           <p role="alert" className="text-sm text-negative">{failed.error?.message}</p>
           <Button className="mt-4" onClick={() => failed.refetch()}>Try again</Button>
@@ -88,7 +86,6 @@ export default function Roadmap() {
     return (
       <>
         {header}
-        {tabs}
         <Card className="grid place-items-center gap-3 py-16 text-center">
           <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent"><Lightbulb className="size-6" aria-hidden /></span>
           <h2 className="text-lg font-semibold text-ink">No themes yet</h2>
@@ -124,7 +121,6 @@ export default function Roadmap() {
   return (
     <>
       {header}
-      {tabs}
       {tab === 'insights' ? (
         <Suspense fallback={<StudioSkeleton />}>
           <InsightsStudio campaignId={campaign.id} />

@@ -2,21 +2,23 @@ import { X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { TOUR_STEPS } from '@/lib/guide'
+import { placeCard } from '@/lib/tourPlacement'
 import { useGuide } from '@/stores/guide'
 
 type Box = { top: number; left: number; width: number; height: number }
 
-const GAP = 12 // between the highlighted element and the card
 const EDGE = 16 // the card stays this far from the screen edge
 const RING = 6 // the highlight stands this far outside the element
 
-/** The element a step points at, scrolled into view, or null for a step with no target (or one that is not on screen). */
-function find(target: string | null): HTMLElement | null {
-  if (!target) return null
-  const el = document.querySelector<HTMLElement>(`[data-tour="${target}"]`)
-  if (!el || el.getClientRects().length === 0) return null
-  el.scrollIntoView({ block: 'nearest', inline: 'center' })
-  return el
+/** The first element of a step's targets that is on screen, scrolled into view; null for a step with none (or none showing). */
+function find(target: string | string[] | null): HTMLElement | null {
+  for (const name of [target].flat()) {
+    const el = name ? document.querySelector<HTMLElement>(`[data-tour="${name}"]`) : null
+    if (!el || el.getClientRects().length === 0) continue
+    el.scrollIntoView({ block: 'nearest', inline: 'center' })
+    return el
+  }
+  return null
 }
 
 const boxOf = (el: HTMLElement): Box => {
@@ -66,15 +68,8 @@ export function Tour() {
   const vw = window.innerWidth
   const vh = window.innerHeight
   const width = Math.min(352, vw - EDGE * 2)
-  let style: React.CSSProperties
-  if (box) {
-    const below = box.top + box.height + RING + GAP
-    const fitsBelow = below + (size.height || 180) + EDGE <= vh
-    const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, EDGE), vw - width - EDGE)
-    style = { width, left, top: fitsBelow ? below : Math.max(EDGE, box.top - RING - GAP - (size.height || 180)) }
-  } else {
-    style = { width, left: Math.max(EDGE, (vw - width) / 2), top: Math.max(EDGE, (vh - (size.height || 220)) / 3) }
-  }
+  const { top, left } = placeCard(box, { width, height: size.height || (box ? 180 : 220) }, { width: vw, height: vh }, { edge: EDGE, ring: RING })
+  const style: React.CSSProperties = { width, top, left }
 
   return (
     <>

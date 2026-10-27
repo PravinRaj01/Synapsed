@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -11,9 +12,8 @@ async function openBoard(page: Page) {
   await page.getByLabel('Password').fill(password!)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
-  await page.getByRole('link', { name: 'Roadmap', exact: true }).click()
-  await page.getByRole('tab', { name: 'Roadmap board' }).click()
-  await expect(page).toHaveURL(/\/roadmap\?tab=board$/)
+  await goTo(page, 'Roadmap', 'Roadmap board')
+  await expect(page).toHaveURL(/\/roadmap\/board$/)
   await expect(page.getByRole('region', { name: /^Now:/ })).toBeVisible({ timeout: 30_000 })
 }
 

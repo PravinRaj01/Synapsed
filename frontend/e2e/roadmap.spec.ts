@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -16,10 +17,10 @@ test.describe('problem space report', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
 
-    await page.getByRole('link', { name: 'Roadmap', exact: true }).click()
-    await expect(page).toHaveURL(/\/roadmap$/)
+    await goTo(page, 'Roadmap', 'Problem space')
+    await expect(page).toHaveURL(/\/roadmap\/problem-space$/)
     await expect(page.getByText(/themes?, ranked by/)).toBeVisible({ timeout: 30_000 })
-    const rows = page.locator('li > button[aria-expanded]')
+    const rows = page.getByRole('main').locator('li > button[aria-expanded]') // not the side panel's section buttons
     await expect(rows.first()).toBeVisible()
     const count = await rows.count()
     expect(count).toBeGreaterThanOrEqual(2)

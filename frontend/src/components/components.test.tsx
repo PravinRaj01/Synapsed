@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Lightbulb } from 'lucide-react'
 import { useState } from 'react'
@@ -10,7 +10,6 @@ const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ authClient: auth, getAccessToken: vi.fn(), clearAccessToken: vi.fn() }))
 
 import { RequireAuth } from './layout/RequireAuth'
-import { PillNav } from './layout/PillNav'
 import { Button } from './ui/Button'
 import { Chip } from './ui/Chip'
 import { SegmentedControl } from './ui/SegmentedControl'
@@ -79,20 +78,6 @@ describe('Button and Chip', () => {
   it('uses the tone colours', () => {
     render(<Chip tone="warning">Staged</Chip>)
     expect(screen.getByText('Staged')).toHaveClass('text-warning')
-  })
-})
-
-describe('PillNav', () => {
-  it('lists every page and marks the current one', () => {
-    render(
-      <MemoryRouter initialEntries={['/roadmap']}>
-        <PillNav />
-      </MemoryRouter>,
-    )
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Vault', 'Chat', 'Roadmap', 'Laboratory'])
-    expect(within(nav).getByRole('link', { name: 'Roadmap' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Vault' })).not.toHaveAttribute('aria-current')
   })
 })
 

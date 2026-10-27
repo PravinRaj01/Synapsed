@@ -1,0 +1,48 @@
+import { BookOpenCheck, FlaskConical, LayoutDashboard, Map as MapIcon, MessageSquareText, Settings, type LucideIcon } from 'lucide-react'
+
+export type NavChild = { slug: string; label: string }
+export type NavSection = { id: string; label: string; to: string; icon: LucideIcon; children?: NavChild[] }
+
+/** The side panel, top to bottom. A section with children expands into sub-pages at `<to>/<slug>`. */
+export const NAV_SECTIONS: NavSection[] = [
+  { id: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+  { id: 'vault', label: 'Vault', to: '/vault', icon: BookOpenCheck, children: [{ slug: 'sources', label: 'Sources' }, { slug: 'pain-points', label: 'Pain points' }] },
+  { id: 'chat', label: 'Chat', to: '/chat', icon: MessageSquareText },
+  {
+    id: 'roadmap', label: 'Roadmap', to: '/roadmap', icon: MapIcon,
+    children: [{ slug: 'problem-space', label: 'Problem space' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'personas', label: 'Personas' }],
+  },
+  { id: 'laboratory', label: 'Laboratory', to: '/laboratory', icon: FlaskConical, children: [{ slug: 'pipeline', label: 'Pipeline' }, { slug: 'scenario', label: 'Scenario' }] },
+]
+
+/** Pinned to the bottom of the panel. */
+export const SETTINGS_SECTION: NavSection = {
+  id: 'settings', label: 'Settings', to: '/settings', icon: Settings,
+  children: [{ slug: 'workspace', label: 'Workspace' }, { slug: 'campaign', label: 'Campaign' }, { slug: 'integrations', label: 'Integrations' }],
+}
+
+export const ALL_SECTIONS = [...NAV_SECTIONS, SETTINGS_SECTION]
+
+export const sectionFor = (pathname: string) => ALL_SECTIONS.find((s) => pathname === s.to || pathname.startsWith(`${s.to}/`))
+export const defaultSlug = (section: NavSection) => section.children?.[0]?.slug
+export const defaultPath = (section: NavSection) => (defaultSlug(section) ? `${section.to}/${defaultSlug(section)}` : section.to)
+
+/** What the in-page tabs used to put in the address (`?tab=`), mapped to the sub-page that replaced them. */
+const LEGACY_TABS: Record<string, Record<string, string>> = {
+  roadmap: { report: 'problem-space', insights: 'insights', board: 'board', personas: 'personas' },
+  laboratory: { pipeline: 'pipeline', scenario: 'scenario' },
+  settings: { workspace: 'workspace', campaign: 'campaign', integrations: 'integrations' },
+}
+
+/**
+ * Where a section's bare address (or an old `?tab=` link) should land: its first sub-page, or the one the tab named.
+ * Coming back from Atlassian (`?jira=`) always lands on Integrations. Other query parameters are kept.
+ */
+export function landingFor(section: NavSection, params: URLSearchParams): string {
+  const tab = params.get('tab')
+  const slug = section.id === 'settings' && params.has('jira') ? 'integrations' : ((tab && LEGACY_TABS[section.id]?.[tab]) || defaultSlug(section))
+  const rest = new URLSearchParams(params)
+  rest.delete('tab')
+  const query = rest.toString()
+  return `${slug ? `${section.to}/${slug}` : section.to}${query ? `?${query}` : ''}`
+}

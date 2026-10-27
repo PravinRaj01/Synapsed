@@ -76,7 +76,7 @@ describe('the source list', () => {
   it('says it is loading, then lists sources with their status in words', async () => {
     setup(mixed())
     expect(await screen.findByText('Interview: finance lead')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Sources (4)' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'All 4' })).toBeInTheDocument()
     const row = screen.getByText('Support ticket 4821').closest('tr')!
     expect(within(row).getByText('Approved')).toBeInTheDocument()
     expect(within(row).getByText('Analysed')).toBeInTheDocument()
