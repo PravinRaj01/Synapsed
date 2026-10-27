@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.canvases import router as canvases_router
 from app.api.chat import router as chat_router
 from app.api.demo import router as demo_router
 from app.api.ingestion import router as ingestion_router
@@ -48,6 +49,7 @@ app.add_middleware(
 )
 
 
+app.include_router(canvases_router)
 app.include_router(chat_router)
 app.include_router(demo_router)
 app.include_router(ingestion_router)

@@ -44,6 +44,10 @@ Synapsed registers one Atlassian app; each workspace's owner or PM then signs in
 
 Tokens are stored encrypted. Atlassian refresh tokens rotate on every use, so a refresh holds a row lock; a connection unused for 90 days expires and shows "Reconnect Jira".
 
+## Saved canvases (workflows and dashboards)
+
+The Laboratory builder and the Insights dashboard keep what a team builds in the `canvases` table, one row per workflow or dashboard, per campaign. Run **section 18** of `schema.sql` on the database with the owner role (`DATABASE_URL_ADMIN`) **before** deploying the API that serves it; it is safe to run twice. Members of a workspace can open canvases; owners and PMs can change them. Each save carries a version number, so two people editing at once are told rather than overwriting each other. Deleting a campaign deletes its canvases.
+
 ## Publishing Google sign-in
 
 Google sign-in works for everyone once the OAuth consent screen is **published**. Until then only the listed test users can use it. The app uses only the basic `openid`, `email` and `profile` permissions, so no sensitive-scope review is needed.

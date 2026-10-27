@@ -4,6 +4,49 @@
  */
 
 export interface paths {
+    "/api/v1/campaigns/{campaign_id}/canvases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Canvases
+         * @description The campaign's saved canvases without their documents, newest change first.
+         */
+        get: operations["list_canvases_api_v1_campaigns__campaign_id__canvases_get"];
+        put?: never;
+        /** Create Canvas */
+        post: operations["create_canvas_api_v1_campaigns__campaign_id__canvases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/canvases/{canvas_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Canvas */
+        get: operations["get_canvas_api_v1_canvases__canvas_id__get"];
+        /**
+         * Save Canvas
+         * @description Save a new version of the document, if nobody has saved one since `version`. Otherwise 409, with the current version.
+         */
+        put: operations["save_canvas_api_v1_canvases__canvas_id__put"];
+        post?: never;
+        /** Delete Canvas */
+        delete: operations["delete_canvas_api_v1_canvases__canvas_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat": {
         parameters: {
             query?: never;
@@ -1085,6 +1128,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalyseNode */
+        AnalyseNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "analyse";
+            config?: components["schemas"]["AnalysisOptions"];
+        };
         /** AnalysisOptions */
         AnalysisOptions: {
             /** Join Similarity */
@@ -1275,6 +1331,119 @@ export interface components {
             /** Goal */
             goal?: string | null;
         };
+        /** CanvasConflict */
+        CanvasConflict: {
+            /** Detail */
+            detail: string;
+            /** Current Version */
+            current_version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string | null;
+        };
+        /** CanvasIn */
+        CanvasIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "workflow" | "dashboard";
+            /** Name */
+            name: string;
+            /** Doc */
+            doc: {
+                [key: string]: unknown;
+            };
+        };
+        /** CanvasOut */
+        CanvasOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "workflow" | "dashboard";
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+            /** Updated By */
+            updated_by: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Doc */
+            doc: components["schemas"]["WorkflowDoc"] | components["schemas"]["DashboardDoc"];
+        };
+        /** CanvasPatch */
+        CanvasPatch: {
+            /** Name */
+            name?: string | null;
+            /** Doc */
+            doc: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: number;
+        };
+        /** CanvasSummary */
+        CanvasSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "workflow" | "dashboard";
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+            /** Updated By */
+            updated_by: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ChartConfig */
+        ChartConfig: {
+            spec: components["schemas"]["ChartSpec"];
+        };
         /** ChartFilter */
         ChartFilter: {
             /**
@@ -1284,6 +1453,19 @@ export interface components {
             field: "theme" | "segment" | "sentiment" | "use_case" | "kind" | "severity" | "source_type" | "language";
             /** Values */
             values: string[];
+        };
+        /** ChartNode */
+        ChartNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "chart";
+            config: components["schemas"]["ChartConfig"];
         };
         /** ChartOut */
         ChartOut: {
@@ -1411,6 +1593,34 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** DashboardDoc */
+        DashboardDoc: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            page?: components["schemas"]["PageScope"];
+            /** Tiles */
+            tiles?: components["schemas"]["DashboardTile"][];
+        };
+        /** DashboardTile */
+        DashboardTile: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chart" | "matrix";
+            /** Title */
+            title?: string | null;
+            /** Prompt */
+            prompt?: string | null;
+            spec?: components["schemas"]["ChartSpec"] | null;
+            layout: components["schemas"]["TileLayout"];
+        };
         /** DemoLoadedOut */
         DemoLoadedOut: {
             /** Resources */
@@ -1421,6 +1631,15 @@ export interface components {
             themes: number;
             /** Roadmap Items */
             roadmap_items: number;
+        };
+        /** Edge */
+        Edge: {
+            /** Id */
+            id: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
         };
         /** EvidenceOut */
         EvidenceOut: {
@@ -1502,6 +1721,79 @@ export interface components {
             segment: string;
             /** Error */
             error: string;
+        };
+        /** FilterConfig */
+        FilterConfig: {
+            /** Segment Ids */
+            segment_ids?: string[];
+            /** Source Types */
+            source_types?: string[];
+            /** Languages */
+            languages?: string[];
+            /** Sentiments */
+            sentiments?: ("positive" | "neutral" | "negative")[];
+            /** Kinds */
+            kinds?: ("pain_point" | "feature_request")[];
+            /** Severities */
+            severities?: number[];
+            /** Theme Ids */
+            theme_ids?: string[];
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+        };
+        /** FilterNode */
+        FilterNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "filter";
+            config?: components["schemas"]["FilterConfig"];
+        };
+        /**
+         * ForecastConfig
+         * @description The forecast request, without the written summary unless asked for (it spends a model call).
+         */
+        ForecastConfig: {
+            /**
+             * Metric
+             * @default insights
+             * @enum {string}
+             */
+            metric: "insights" | "impact";
+            /** Theme Id */
+            theme_id?: string | null;
+            /** Segment Id */
+            segment_id?: string | null;
+            /**
+             * Horizon Weeks
+             * @default 4
+             */
+            horizon_weeks: number;
+            /**
+             * Narrative
+             * @default false
+             */
+            narrative: boolean;
+        };
+        /** ForecastNode */
+        ForecastNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "forecast";
+            config?: components["schemas"]["ForecastConfig"];
         };
         /** ForecastOut */
         ForecastOut: {
@@ -1781,6 +2073,18 @@ export interface components {
             last_run: components["schemas"]["LastRunOut"] | null;
             telemetry: components["schemas"]["TelemetryOut"];
         };
+        /**
+         * PageScope
+         * @description Filters applied to every chart on the page.
+         */
+        PageScope: {
+            /** Filters */
+            filters?: components["schemas"]["ChartFilter"][];
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+        };
         /** PeriodCountOut */
         PeriodCountOut: {
             /** Current */
@@ -1925,6 +2229,13 @@ export interface components {
             mermaid: string;
             /** Trace Nodes */
             trace_nodes: string[];
+        };
+        /** Position */
+        Position: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** PrdBodyOut */
         PrdBodyOut: {
@@ -2233,6 +2544,16 @@ export interface components {
             /** Keyword Rank */
             keyword_rank: number | null;
         };
+        /** RoadmapConfig */
+        RoadmapConfig: {
+            /** Horizons */
+            horizons?: ("now" | "next" | "later")[];
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+        };
         /** RoadmapItemOut */
         RoadmapItemOut: {
             /**
@@ -2275,6 +2596,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** RoadmapNode */
+        RoadmapNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "roadmap";
+            config?: components["schemas"]["RoadmapConfig"];
         };
         /** RoadmapPatch */
         RoadmapPatch: {
@@ -2532,12 +2866,49 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** Size */
+        Size: {
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
         /** SkippedOut */
         SkippedOut: {
             /** Segment */
             segment: string;
             /** Reason */
             reason: string;
+        };
+        /** SourceConfig */
+        SourceConfig: {
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode: "all" | "pick" | "filter";
+            /** Resource Ids */
+            resource_ids?: string[];
+            /** Segment Ids */
+            segment_ids?: string[];
+            /** Source Types */
+            source_types?: string[];
+            /** Languages */
+            languages?: string[];
+        };
+        /** SourceNode */
+        SourceNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "source";
+            config?: components["schemas"]["SourceConfig"];
         };
         /** SourceOut */
         SourceOut: {
@@ -2736,6 +3107,44 @@ export interface components {
             /** Insights */
             insights: number;
         };
+        /** ThemesConfig */
+        ThemesConfig: {
+            /**
+             * Limit
+             * @default 8
+             */
+            limit: number;
+            /**
+             * Measure
+             * @default impact
+             * @enum {string}
+             */
+            measure: "impact" | "insights";
+        };
+        /** ThemesNode */
+        ThemesNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "themes";
+            config?: components["schemas"]["ThemesConfig"];
+        };
+        /** TileLayout */
+        TileLayout: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
         /** TopThemeOut */
         TopThemeOut: {
             /**
@@ -2842,6 +3251,46 @@ export interface components {
             /** To */
             to: number;
         };
+        /** WhatIfConfig */
+        WhatIfConfig: {
+            /** Segment Weights */
+            segment_weights?: {
+                [key: string]: number;
+            };
+            /** Extra Insights */
+            extra_insights?: components["schemas"]["ExtraInsights"][];
+            /**
+             * Narrative
+             * @default false
+             */
+            narrative: boolean;
+        };
+        /** WhatIfNode */
+        WhatIfNode: {
+            /** Id */
+            id: string;
+            position: components["schemas"]["Position"];
+            size?: components["schemas"]["Size"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "whatif";
+            config?: components["schemas"]["WhatIfConfig"];
+        };
+        /** WorkflowDoc */
+        WorkflowDoc: {
+            /**
+             * V
+             * @default 1
+             * @constant
+             */
+            v: 1;
+            /** Nodes */
+            nodes?: (components["schemas"]["SourceNode"] | components["schemas"]["FilterNode"] | components["schemas"]["AnalyseNode"] | components["schemas"]["ThemesNode"] | components["schemas"]["ChartNode"] | components["schemas"]["RoadmapNode"] | components["schemas"]["ForecastNode"] | components["schemas"]["WhatIfNode"])[];
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
+        };
         /** WorkspaceIn */
         WorkspaceIn: {
             /** Name */
@@ -2914,6 +3363,178 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_canvases_api_v1_campaigns__campaign_id__canvases_get: {
+        parameters: {
+            query?: {
+                kind?: ("workflow" | "dashboard") | null;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_canvas_api_v1_campaigns__campaign_id__canvases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanvasIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_canvas_api_v1_canvases__canvas_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                canvas_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_canvas_api_v1_canvases__canvas_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                canvas_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanvasPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_canvas_api_v1_canvases__canvas_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                canvas_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     chat_api_v1_chat_post: {
         parameters: {
             query?: never;
