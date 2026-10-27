@@ -56,6 +56,23 @@ def delete_object(key: str) -> None:
     _client().delete_object(Bucket=get_settings().neon_storage_bucket, Key=key)
 
 
+def cors_rules(origins: list[str]) -> list[dict]:
+    """The bucket's browser rules: our own site(s) may PUT an upload to a presigned URL, nothing else.
+
+    Every other storage call (reads, deletes, head) runs on the server, which CORS does not cover.
+    """
+    clean = sorted({origin.strip().rstrip("/") for origin in origins if origin.strip()})
+    if not clean or any(origin == "*" or not origin.startswith(("https://", "http://localhost")) for origin in clean):
+        raise ValueError("CORS origins must be explicit https:// addresses (or http://localhost for development)")
+    return [{"AllowedOrigins": clean, "AllowedMethods": ["PUT"], "AllowedHeaders": ["Content-Type"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000}]
+
+
+def apply_cors(origins: list[str]) -> list[dict]:
+    rules = cors_rules(origins)
+    _client().put_bucket_cors(Bucket=get_settings().neon_storage_bucket, CORSConfiguration={"CORSRules": rules})
+    return rules
+
+
 def presigned_url(key: str, expires_in: int = 900, method: str = "get_object") -> str:
     """A time-limited URL for downloading ("get_object") or uploading ("put_object")."""
     return _client().generate_presigned_url(
