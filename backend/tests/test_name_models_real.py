@@ -22,6 +22,20 @@ STANDARD = (
 )
 
 
+def test_the_compressed_model_finds_the_same_names_as_the_full_one(monkeypatch):
+    """int8 must not change what is scrubbed, or compression would quietly leak names."""
+    from app.core import name_models
+
+    text = (STANDARD + " " + COLLOQUIAL + " Pengurus kami, Jeff Tan, minta Laya hantar laporan kepada Dr. Kumar.") * 3
+    found = {}
+    for flag in (False, True):
+        name_models._malay.cache_clear()
+        monkeypatch.setattr(name_models.get_settings(), "pii_malay_int8", flag)
+        found[flag] = sorted({text[a:b] for a, b in name_models.malay_person_spans(text)})
+    name_models._malay.cache_clear()
+    assert found[True] == found[False] and found[True]
+
+
 def test_malay_model_redacts_names_and_keeps_the_rest():
     for text, names, kept in (
         (COLLOQUIAL, ["Isha"], ["first of all", "manager", "kedai", "food waste", "Okay"]),

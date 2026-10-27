@@ -27,10 +27,14 @@ RUN python scripts/prefetch_models.py
 
 COPY . .
 
-# Weights are in the image: never reach out to Hugging Face at runtime. Load the name models in the
-# background at startup so the first Malay upload does not wait for them.
+# Weights are in the image: never reach out to Hugging Face at runtime. The name models are NOT loaded at startup
+# (that cost CPU on every cold start, even for visitors who never upload); the first upload loads what it needs.
+# One thread per math library: the host bills the CPU time of every thread and the function has one vCPU.
 ENV HF_HUB_OFFLINE=1 \
-    PII_WARMUP=true
+    PII_WARMUP=false \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    TOKENIZERS_PARALLELISM=false
 
 EXPOSE 80
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-80} --proxy-headers --forwarded-allow-ips='*'"]
