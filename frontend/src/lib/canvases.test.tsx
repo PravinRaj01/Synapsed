@@ -18,7 +18,7 @@ vi.mock('./api', () => ({
 }))
 
 import { ApiError } from './errors'
-import { CanvasConflict, saveCanvas, useAutosave, useCanvas, useCanvases, useCreateCanvas, useDeleteCanvas } from './canvases'
+import { CanvasConflict, saveCanvas, stableKey, useAutosave, useCanvas, useCanvases, useCreateCanvas, useDeleteCanvas } from './canvases'
 
 const response = (status: number, headers: Record<string, string> = {}) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(headers) })
 const wrap = () => {
@@ -105,6 +105,23 @@ describe('the canvas queries', () => {
   })
 })
 
+describe('stableKey', () => {
+  it('is the same for documents that mean the same, whatever order the keys come in', () => {
+    expect(stableKey({ a: 1, b: { c: 2, d: 3 } })).toBe(stableKey({ b: { d: 3, c: 2 }, a: 1 }))
+  })
+
+  it('treats a missing value, null and an empty list alike, as the defaults the server fills in do', () => {
+    expect(stableKey({ spec: { x: 'theme' } })).toBe(stableKey({ spec: { x: 'theme', since: null, until: null, resources: [], filters: [] } }))
+  })
+
+  it('still tells real differences apart', () => {
+    expect(stableKey({ a: 1 })).not.toBe(stableKey({ a: 2 }))
+    expect(stableKey({ list: [1, 2] })).not.toBe(stableKey({ list: [2, 1] })) // order in a list matters
+    expect(stableKey({ a: 0 })).not.toBe(stableKey({})) // zero and false are values
+    expect(stableKey({ a: false })).not.toBe(stableKey({}))
+  })
+})
+
 // ---------------------------------------------------------------- autosave
 
 type Doc = { n: number }
@@ -161,6 +178,20 @@ describe('useAutosave', () => {
     expect(save).toHaveBeenCalledExactlyOnceWith({ n: 5 }, 1)
   })
 
+  it('does not save again just because the server filled in defaults or ordered the keys its own way', async () => {
+    type Spec = { x: string; since?: string | null; resources?: string[] }
+    const save = vi.fn(async (doc: Spec, version: number) => ({ doc: { resources: [], since: null, x: doc.x } as Spec, version: version + 1 })) // what the server hands back
+    const { rerender } = renderHook((props: { saved: { doc: Spec; version: number }; doc: Spec }) => useAutosave<Spec>({ id: 'c1', enabled: true, save, ...props }), {
+      initialProps: { saved: { doc: { x: 'theme' } as Spec, version: 1 }, doc: { x: 'theme' } as Spec },
+    })
+    rerender({ saved: { doc: { x: 'theme' }, version: 1 }, doc: { x: 'segment' } })
+    await pause()
+    expect(save).toHaveBeenCalledTimes(1)
+    rerender({ saved: { doc: { resources: [], since: null, x: 'segment' }, version: 2 }, doc: { x: 'segment' } }) // the cache now holds the server's form
+    await pause(10_000)
+    expect(save).toHaveBeenCalledTimes(1) // no second save
+  })
+
   it('does not send a document that is the same in content, however it was built', async () => {
     const { save, rerender, result } = mount()
     rerender({ doc: { n: 1 } }) // a new object, the same content
@@ -168,9 +199,11 @@ describe('useAutosave', () => {
     expect(save).not.toHaveBeenCalled()
     expect(result.current.status).toBe('saved')
     rerender({ doc: { n: 2 } })
+    expect(result.current.status).toBe('dirty')
     rerender({ doc: { n: 1 } }) // changed back before the pause
     await pause(5000)
     expect(save).not.toHaveBeenCalled()
+    expect(result.current.status).toBe('saved') // nothing to save, so it must not go on saying there is
   })
 
   it('has one save in flight at a time, then saves what changed meanwhile', async () => {

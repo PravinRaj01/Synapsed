@@ -1,118 +1,131 @@
-import { Sparkles } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, CloudOff, Loader2, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Card, CardTitle } from '@/components/ui/Card'
-import { inputClass } from '@/components/ui/Field'
-import { SUGGESTED_PROMPTS, type PromptChart } from '@/lib/charts'
-import { useChartFromPrompt, useOpportunityMatrix, usePresetCharts } from '@/lib/insights'
-import { ChartCard } from './ChartCard'
-import { OpportunityMatrix } from './OpportunityMatrix'
+import { Card } from '@/components/ui/Card'
 import { ChartCardSkeleton, Loading } from '@/components/ui/Skeleton'
+import type { PromptChart } from '@/lib/charts'
+import { addChartTile, clickToFilter, moveInOrder, nudgeTile, removeTile, sameDoc, setTile, withLayout, type Tile } from '@/lib/dashboard'
+import type { SaveStatus } from '@/lib/canvases'
+import { useWide } from '@/lib/useWide'
+import { useDashboard } from '@/lib/useDashboard'
+import { chartKey } from '@/lib/useChartTiles'
+import { AskBar } from './AskBar'
+import { ChartTile } from './ChartTile'
+import { DashboardGrid } from './DashboardGrid'
+import { FilterBar } from './FilterBar'
+import { FullScreenChart } from './FullScreenChart'
+import { MatrixTile } from './MatrixTile'
 
-type Made = PromptChart & { id: number; prompt: string }
-let counter = 0
-
-function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
+function SaveNote({ status, problem, onRetry }: { status: SaveStatus; problem: string | null; onRetry: () => void }) {
+  const text: Record<SaveStatus, string> = {
+    saved: 'All changes saved',
+    saving: 'Saving…',
+    dirty: 'Unsaved changes',
+    conflict: 'Not saved: someone else saved first',
+    error: problem ?? 'Could not save',
+    readonly: 'You can filter and arrange this for yourself. Only an owner or PM can save changes.',
+  }
+  const Icon = status === 'saving' ? Loader2 : status === 'saved' ? Check : status === 'error' || status === 'conflict' ? CloudOff : null
   return (
-    <Card className="py-10 text-center">
-      <p role="alert" className="text-sm text-negative">{message}</p>
-      <Button className="mt-3" size="sm" onClick={onRetry}>Try again</Button>
-    </Card>
+    <p role="status" className="flex items-center gap-1.5 text-xs text-muted">
+      {Icon && <Icon className={`size-3.5 ${status === 'saving' ? 'animate-spin' : ''} ${status === 'error' || status === 'conflict' ? 'text-negative' : ''}`} aria-hidden />}
+      {text[status]}
+      {status === 'error' && <button type="button" onClick={onRetry} className="text-accent hover:underline">Try again</button>}
+    </p>
   )
 }
 
-/** Ask for a chart in words. The model only picks what to group by and measure; the server runs the query on your data. */
-function AskForChart({ campaignId }: { campaignId: string }) {
-  const make = useChartFromPrompt(campaignId)
-  const [prompt, setPrompt] = useState('')
-  const [made, setMade] = useState<Made[]>([])
+/**
+ * The Insights Studio as a dashboard. Ask for a chart and set the filters at the top; every chart is a tile you can drag,
+ * resize, open full screen or filter on its own, and clicking a bar, slice or point filters the other charts. Owners and
+ * PMs have the layout saved as they go.
+ */
+function Studio({ campaignId }: { campaignId: string }) {
+  const queryClient = useQueryClient()
+  const wide = useWide()
+  const board = useDashboard(campaignId)
+  const [fullscreen, setFullscreen] = useState<string | null>(null)
+  const { doc, edit, cross, setCross, effective, results, matrix, facets, save } = board
 
-  async function submit(text: string) {
-    const trimmed = text.trim()
-    if (trimmed.length < 3 || make.isPending) return
-    try {
-      const chart = await make.mutateAsync(trimmed)
-      setMade((list) => [{ ...chart, id: ++counter, prompt: trimmed }, ...list])
-      setPrompt('')
-    } catch {
-      /* the message is shown from make.error below */
-    }
-  }
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    void submit(prompt)
-  }
-
-  return (
-    <div className="space-y-4">
-      <Card>
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-tint text-accent"><Sparkles className="size-5" aria-hidden /></span>
-          <div>
-            <CardTitle>Ask for a chart</CardTitle>
-            <p className="text-xs text-muted">Describe it in your own words. It is built from your data, never invented.</p>
-          </div>
-        </div>
-        <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input aria-label="Describe the chart you want" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Negative sentiment by segment as a stacked bar" maxLength={300} className={`${inputClass} flex-1`} />
-          <Button type="submit" variant="accent" loading={make.isPending} disabled={prompt.trim().length < 3}>Make chart</Button>
-        </form>
-        <ul className="mt-3 flex flex-wrap gap-2" aria-label="Suggestions">
-          {SUGGESTED_PROMPTS.map((s) => (
-            <li key={s}>
-              <button type="button" disabled={make.isPending} onClick={() => void submit(s)} className="rounded-full bg-inner px-3 py-1.5 text-xs text-ink transition-colors hover:bg-line disabled:opacity-50">
-                {s}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {make.isError && <p role="alert" className="mt-3 rounded-inner bg-negative-tint px-4 py-3 text-sm text-negative">{make.error.message}</p>}
+  if (board.loadError) {
+    return (
+      <Card className="py-10 text-center">
+        <p role="alert" className="text-sm text-negative">{board.loadError.message}</p>
+        <Button className="mt-3" size="sm" onClick={board.retryLoad}>Try again</Button>
       </Card>
-      {made.map((m) => (
-        <ChartCard
-          key={m.id}
-          title={m.title ?? m.spec.title ?? 'Your chart'}
-          spec={m.spec}
-          result={m.result}
-          note={<>You asked: “{m.prompt}”{m.model ? ` · ${m.model}` : ''}</>}
-          onRemove={() => setMade((list) => list.filter((x) => x.id !== m.id))}
-        />
-      ))}
-    </div>
-  )
-}
+    )
+  }
+  if (board.loading || !doc) {
+    return (
+      <Loading label="Loading the studio" className="space-y-4">
+        <ChartCardSkeleton className="h-24" />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2"><ChartCardSkeleton /><ChartCardSkeleton /></div>
+      </Loading>
+    )
+  }
 
-/** The second tab of the Roadmap page: the opportunity matrix, charts from words, and the standard dashboard. */
-export default function InsightsStudio({ campaignId }: { campaignId: string }) {
-  const matrix = useOpportunityMatrix(campaignId)
-  const presets = usePresetCharts(campaignId)
+  const addChart = (chart: PromptChart, prompt: string) => {
+    queryClient.setQueryData(chartKey(campaignId, chart.spec), chart.result) // it came with its data
+    edit((d) => addChartTile(d, { spec: chart.spec, title: chart.title, prompt }))
+  }
+  const full = doc.tiles.find((t) => t.id === fullscreen && t.kind === 'chart')
+  const fullSpec = full ? effective[full.id] : null
+  const fullResult = full ? results[full.id]?.data : undefined
+
+  const renderTile = (tile: Tile) => {
+    const common = {
+      tile, cross, wide,
+      onCross: setCross,
+      onRemove: () => edit((d) => removeTile(d, tile.id)),
+      onNudge: (how: Parameters<typeof nudgeTile>[2]) => edit((d) => nudgeTile(d, tile.id, how)),
+      onMove: (direction: -1 | 1) => edit((d) => moveInOrder(d, tile.id, direction)),
+    }
+    if (tile.kind === 'matrix') return <MatrixTile {...common} matrix={matrix} />
+    return <ChartTile {...common} spec={effective[tile.id] ?? null} query={results[tile.id]} facets={facets.data} onChange={(change) => edit((d) => setTile(d, tile.id, change))} onFullScreen={() => setFullscreen(tile.id)} />
+  }
 
   return (
     <div className="space-y-4">
-      {matrix.isLoading ? (
-        <Loading label="Loading the matrix"><ChartCardSkeleton className="h-96" /></Loading>
-      ) : matrix.isError ? (
-        <Failed message={matrix.error.message} onRetry={() => matrix.refetch()} />
-      ) : matrix.data && matrix.data.points.length > 0 ? (
-        <OpportunityMatrix matrix={matrix.data} />
-      ) : null}
+      <AskBar campaignId={campaignId} onAdd={addChart} />
+      <FilterBar page={doc.page} facets={facets.data} onChange={(page) => edit((d) => ({ ...d, page }))} cross={cross} onClearCross={() => setCross(null)} />
 
-      <AskForChart campaignId={campaignId} />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} />
+        {board.standard && !sameDoc(doc, board.standard) && (
+          <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
+        )}
+      </div>
 
-      <h2 className="px-1 pt-2 text-base font-semibold text-ink">Dashboard</h2>
-      {presets.isLoading ? (
-        <Loading label="Loading the charts" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => <ChartCardSkeleton key={i} />)}
-        </Loading>
-      ) : presets.isError ? (
-        <Failed message={presets.error.message} onRetry={() => presets.refetch()} />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {presets.data?.map((p) => (
-            <ChartCard key={p.key} title={p.title ?? p.key} spec={p.spec} result={p.result} />
-          ))}
+      {save.conflict && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-negative-tint px-4 py-3 text-sm text-ink">
+          <span className="min-w-0 flex-1">Someone else saved this dashboard since you opened it. Keep your version to save over theirs, or load theirs and lose what you changed.</span>
+          <Button size="sm" variant="secondary" onClick={save.loadTheirs}>Load theirs</Button>
+          <Button size="sm" onClick={save.keepMine}>Keep mine</Button>
         </div>
+      )}
+
+      {doc.tiles.length === 0 ? (
+        <Card className="py-12 text-center text-sm text-muted">The dashboard is empty. Ask for a chart above, or go back to the standard dashboard.</Card>
+      ) : (
+        <DashboardGrid tiles={doc.tiles} wide={wide} onLayout={(items) => edit((d) => withLayout(d, items))} render={renderTile} />
+      )}
+
+      {full && fullSpec && fullResult && (
+        <FullScreenChart
+          title={full.title ?? full.spec?.title ?? 'Chart'}
+          spec={fullSpec}
+          result={fullResult}
+          picked={cross?.sourceId === full.id && cross.values ? cross.values : []}
+          onPick={(label, additive) => setCross(clickToFilter(full, label, cross, additive))}
+          onClose={() => setFullscreen(null)}
+        />
       )}
     </div>
   )
+}
+
+/** The Roadmap page's Insights Studio sub-page. A different campaign starts a fresh dashboard rather than reusing this one's state. */
+export default function InsightsStudio({ campaignId }: { campaignId: string }) {
+  return <Studio key={campaignId} campaignId={campaignId} />
 }

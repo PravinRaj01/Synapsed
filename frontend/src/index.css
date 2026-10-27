@@ -195,3 +195,28 @@
     color: #000;
   }
 }
+
+/* The dashboard grid (react-grid-layout): its drop shadow while dragging, and its resize corner, in both themes. */
+.react-grid-item.react-grid-placeholder {
+  background: var(--accent-from);
+  opacity: 0.14;
+  border-radius: 20px;
+  transition: none;
+}
+.react-grid-item.react-draggable-dragging,
+.react-grid-item.resizing {
+  z-index: 20;
+  filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--ink) 16%, transparent));
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-color: var(--muted);
+  right: 8px;
+  bottom: 8px;
+  width: 7px;
+  height: 7px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .react-grid-item {
+    transition: none !important;
+  }
+}
