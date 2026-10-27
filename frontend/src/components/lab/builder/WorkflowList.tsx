@@ -11,6 +11,7 @@ import { KINDS, PALETTE_ORDER, type Doc, type NodeType, type WNode } from '@/lib
 import { summarize } from '@/lib/workflow/summary'
 import type { useRun } from '@/lib/workflow/useRun'
 import type { useWorkflow } from '@/lib/workflow/useWorkflow'
+import { HelpDialog } from './HelpDialog'
 import { NodeSettings } from './Inspector'
 import { NodeResultView, StatusChip } from './NodeResult'
 import { RunControls } from './RunControls'
@@ -34,7 +35,7 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." />
+        <div className="flex items-center gap-2"><HelpDialog /><SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." /></div>
         {canManage && (
           <div className="flex items-center gap-1">
             <RunControls run={run} canManage={canManage} issues={issues} />

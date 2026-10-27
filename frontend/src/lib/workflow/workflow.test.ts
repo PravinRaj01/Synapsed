@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { stableKey } from '../canvases'
 import { canConnect, inputOf, runOrder, validate, whyNot } from './compile'
-import { addNode, connect, moveNode, removeEdges, removeNodes, setConfig, setInput } from './edit'
+import { addNode, connect, freeSpot, moveNode, removeEdges, removeNodes, setConfig, setInput } from './edit'
 import { KINDS, NODE_TYPES, toDoc, type Doc } from './registry'
 import { STARTER } from './starter'
 import { summarize } from './summary'
@@ -77,6 +77,28 @@ describe('editing', () => {
     expect(inputOf(swapped, 'filter-1')?.id).toBe(second.id)
     expect(swapped.edges).toHaveLength(1)
     expect(inputOf(setInput(swapped, 'filter-1', null), 'filter-1')).toBeUndefined()
+  })
+
+  it('puts a new node in a free spot instead of on top of another', () => {
+    const a = addNode({ v: 1, nodes: [], edges: [] }, 'filter', { x: 100, y: 100 })
+    const b = addNode(a.doc, 'filter', { x: 100, y: 100 })
+    const c = addNode(b.doc, 'filter', { x: 130, y: 120 })
+    const spots = c.doc.nodes.map((n) => n.position)
+    expect(spots[0]).toEqual({ x: 100, y: 100 })
+    expect(new Set(spots.map((p) => `${p.x},${p.y}`)).size).toBe(3)
+    expect(freeSpot(c.doc, { x: 100, y: 100 })).not.toEqual({ x: 100, y: 100 })
+  })
+
+  it('brings a node to the right of its input when it is wired from the menu', () => {
+    let doc = addNode({ v: 1, nodes: [], edges: [] }, 'source', { x: 500, y: 300 }).doc
+    doc = addNode(doc, 'filter', { x: 0, y: 0 }).doc // dropped far to the left
+    doc = setInput(doc, 'filter-1', 'source-1')
+    const [source, filter] = doc.nodes.map((n) => n.position)
+    expect(filter.x).toBeGreaterThan(source.x + 200)
+    expect(filter.y).toBe(source.y)
+    // one that is already to the right stays put
+    const far = addNode(doc, 'themes', { x: 1200, y: 40 })
+    expect(setInput(far.doc, 'themes-1', 'filter-1').nodes[2].position).toEqual({ x: 1200, y: 40 })
   })
 
   it('keeps the same document when nothing changed, so it is not saved again', () => {
