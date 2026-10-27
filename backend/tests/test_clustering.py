@@ -170,3 +170,17 @@ def test_fallback_midpoint():
     assert cl.fallback_decision(Candidate("t", "x", 0.86), JOIN, NEW).action == "join"
     assert cl.fallback_decision(Candidate("t", "x", 0.85), JOIN, NEW).action == "new"
     assert cl.fallback_decision(None, JOIN, NEW).action == "new"
+
+
+def test_with_the_agent_switched_off_the_grey_zone_is_settled_by_similarity_and_no_model_is_called():
+    llm = Script()  # nothing scripted: any call would fail
+    close, events = run([Candidate("t-close", "Close", 0.88)], llm, max_steps=0)
+    assert (close.action, close.theme_id, close.method, close.note) == ("join", "t-close", "fallback", "agent switched off")
+    far, _ = run([Candidate("t-far", "Far", 0.83)], llm, max_steps=0)
+    assert (far.action, far.method) == ("new", "fallback")
+    assert llm.seen == [] and events.items[-1][2]["output"]["note"] == "agent switched off"
+
+
+def test_a_clear_match_or_miss_is_the_same_whether_or_not_the_agent_is_on():
+    assert run([Candidate("t", "x", 0.95)], max_steps=0)[0].method == "threshold"
+    assert run([Candidate("t", "x", 0.50)], max_steps=0)[0].method == "threshold"

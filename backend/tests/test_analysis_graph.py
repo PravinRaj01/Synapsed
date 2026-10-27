@@ -12,6 +12,7 @@ import pytest
 from pgvector import Vector
 
 from ai_pipeline.analysis.graph import build_graph, run_analysis
+from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from ai_pipeline.analysis.trace import DbTrace
 from ai_pipeline.providers import AllProvidersFailed, Completion
@@ -432,3 +433,62 @@ def test_a_run_with_nothing_new_stops_before_clustering(world):
     d, rec = deps()
     state = run_analysis(world.user, world.campaign, deps=d)
     assert state["resource_ids"] == [] and not rec.statuses("cluster")
+
+
+# ---------------------------------------------------------------- a run's own options
+
+def test_a_run_can_move_the_similarity_lines_so_a_borderline_pain_point_needs_no_agent(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    d, _ = deps(embed=embed_by_text, llm_tools=no_agent)  # the agent must not be called
+    state = run_analysis(world.user, world.campaign, deps=d, options=AnalysisOptions(join_similarity=0.84, new_similarity=0.70))
+    assert state["errors"] == [] and state["cluster_methods"] == {"threshold": 4}  # 0.85 now clears the join line
+    theme_of = themes_of(world)
+    assert theme_of["Export fails on large accounts"] == theme_of["Export times out on large accounts"]
+
+
+def test_a_stricter_join_line_starts_more_themes(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    d, _ = deps(embed=embed_by_text, llm_tools=no_agent)
+    state = run_analysis(world.user, world.campaign, deps=d, options=AnalysisOptions(join_similarity=0.97, new_similarity=0.90, agent_max_steps=0))
+    # The 0.95 pair is now in the grey zone (0.90 to 0.97) and the closer-line fallback joins it; the 0.85 one is below the new line.
+    assert state["errors"] == [] and state["cluster_methods"] == {"threshold": 3, "fallback": 1}
+    theme_of = themes_of(world)
+    assert theme_of["Export times out on large accounts"] == theme_of["Monthly reports need manual CSV merging"]
+    assert theme_of["Export fails on large accounts"] != theme_of["Export times out on large accounts"]
+    assert len(q(world.user, "select id from themes")) == 3  # with the defaults it is 2
+
+
+def test_with_the_agent_off_the_grey_zone_is_decided_by_similarity_with_no_model_call(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    d, rec = deps(embed=embed_by_text, llm_tools=no_agent)
+    state = run_analysis(world.user, world.campaign, deps=d, options=AnalysisOptions(agent_max_steps=0))
+    assert state["errors"] == [] and state["cluster_methods"] == {"threshold": 3, "fallback": 1}
+    assert any(n == "decide" and details.get("output", {}).get("note") == "agent switched off" for n, s, details in rec.events)
+
+
+def test_a_run_can_leave_the_roadmap_alone_while_themes_are_still_scored(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    d, _ = deps()
+    state = run_analysis(world.user, world.campaign, deps=d, options=AnalysisOptions(roadmap=False))
+    assert state["errors"] == [] and state["roadmap_created"] == 0 and state["roadmap_updated"] == 0
+    assert q(world.user, "select id from roadmap_items") == []
+    assert state["scored_themes"] == 1 and float(q(world.user, "select business_impact from themes")[0]["business_impact"]) == 100.0
+
+
+def test_an_unsuitable_combination_is_refused_before_anything_runs(world):
+    world.resource(INTERVIEW)
+    d, _ = deps()
+    with pytest.raises(ValueError, match="at least 0.02 below"):
+        run_analysis(world.user, world.campaign, deps=d, options=AnalysisOptions(new_similarity=0.90))
+    assert q(world.user, "select id from insights") == []  # nothing ran
+
+
+def test_a_run_without_options_is_exactly_as_before(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    d, _ = deps(embed=embed_by_text, llm_tools=join_first_candidate)
+    state = run_analysis(world.user, world.campaign, deps=d)
+    assert "options" not in state and state["cluster_methods"] == {"threshold": 3, "agent": 1}
