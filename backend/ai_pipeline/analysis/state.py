@@ -13,6 +13,7 @@ class RunState(TypedDict, total=False):
     run_id: str
     only_resources: list[str] | None  # restrict the run to these resources (None = all unanalysed)
     max_resources: int | None  # take at most this many resources in this run (None = the default cap)
+    options: dict  # this run's resolved settings (join_similarity, new_similarity, agent_max_steps, roadmap); absent = the server defaults
     resource_ids: list[str]  # selected for this run
     extracted_resources: list[str]  # extracted successfully, including those with no items
     items: list[dict]  # verified items, each tagged with its resource and segment

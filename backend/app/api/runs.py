@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ai_pipeline.analysis.graph import default_deps, run_analysis
+from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from app.api.common import require_campaign
 from app.core.auth import AuthUser, current_user
@@ -36,9 +37,18 @@ MAX_EVENT_TEXT = 1000  # outputs in the stream are cut; the replay endpoint has 
 RUN_NODE = "run"
 
 
+class AnalysisOrigin(BaseModel):
+    """Which Laboratory workflow and node started the run, so its runs can be found again and replayed on that node."""
+
+    workflow_id: UUID
+    node_id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 class AnalyzeRequest(BaseModel):
     campaign_id: UUID
     resource_ids: list[UUID] | None = Field(None, max_length=200)  # default: every approved, unanalysed resource
+    options: AnalysisOptions | None = None  # this run's own settings; default: the server's
+    origin: AnalysisOrigin | None = None
 
 
 def make_deps(user_id: str, campaign_id: str, run_id: str) -> Deps:
@@ -85,11 +95,14 @@ def _run_in_progress(user_id: UUID, campaign_id: UUID) -> bool:
         ).fetchone() is not None
 
 
-def _waiting(user_id: UUID, campaign_id: UUID) -> int:
+def _waiting(user_id: UUID, campaign_id: UUID, resource_ids: list[str] | None = None) -> int:
+    """Approved sources still to analyse: in the whole campaign, or only among `resource_ids` when the run named some."""
     with user_tx(user_id) as conn:
         return conn.execute(
-            "select count(*) as n from resources where campaign_id = %s and status = 'approved' and analyzed_at is null",
-            (campaign_id,),
+            """select count(*) as n from resources
+               where campaign_id = %s and status = 'approved' and analyzed_at is null
+                 and (%s::uuid[] is null or id = any(%s::uuid[]))""",
+            (campaign_id, resource_ids, resource_ids),
         ).fetchone()["n"]
 
 
@@ -117,6 +130,10 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
     then `summary` (or `error`). Call again while `summary.remaining` is above zero.
     """
     require_campaign(user.id, req.campaign_id)
+    try:
+        resolved = req.options.resolve(get_settings()) if req.options else None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if _run_in_progress(user.id, req.campaign_id):
         raise HTTPException(409, "An analysis is already running for this campaign")
 
@@ -125,15 +142,21 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
     deps = make_deps(str(user.id), str(req.campaign_id), run_id)
     deps.trace = TeeTrace(deps.trace, sink)
     resource_ids = [str(r) for r in req.resource_ids] if req.resource_ids else None
-    batch = get_settings().analyze_batch_size
+    batch = resolved.batch_size if resolved else get_settings().analyze_batch_size
+    marker = {"resource_ids": resource_ids, "batch_size": batch}
+    if resolved:
+        marker["options"] = resolved.as_state()
+    if req.origin:
+        marker["origin"] = {"workflow_id": str(req.origin.workflow_id), "node_id": req.origin.node_id}
 
     def work() -> None:
-        deps.trace(RUN_NODE, "running", input={"resource_ids": resource_ids, "batch_size": batch})
+        deps.trace(RUN_NODE, "running", input=marker)
         try:
             state = run_analysis(
-                user.id, req.campaign_id, resource_ids=resource_ids, deps=deps, run_id=run_id, max_resources=batch
+                user.id, req.campaign_id, resource_ids=resource_ids, deps=deps, run_id=run_id, max_resources=batch,
+                options=req.options,
             )
-            summary = summarize(state, _waiting(user.id, req.campaign_id))
+            summary = summarize(state, _waiting(user.id, req.campaign_id, resource_ids))
             deps.trace(RUN_NODE, "done", output=summary)
             sink.put(("summary", summary))
         except Exception as exc:
@@ -173,6 +196,8 @@ def _status(last_run_event: str | None, last_event_age_minutes: float) -> str:
 
 
 class RunSummaryOut(BaseModel):
+    workflow_id: UUID | None = None  # set when a Laboratory workflow started the run
+    node_id: str | None = None
     run_id: UUID
     started_at: datetime
     last_event_at: datetime
@@ -201,21 +226,27 @@ class RunDetailOut(BaseModel):
 
 
 @router.get("/runs", response_model=list[RunSummaryOut])
-def list_runs(campaign_id: UUID, user: AuthUser = Depends(current_user)):
-    """The campaign's most recent runs, newest first."""
+def list_runs(campaign_id: UUID, workflow_id: UUID | None = None, user: AuthUser = Depends(current_user)):
+    """The campaign's most recent runs, newest first; with `workflow_id`, only those a Laboratory workflow started."""
     require_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
         rows = conn.execute(
             """select run_id, min(created_at) as started_at, max(created_at) as last_event_at,
                       coalesce(sum(tokens), 0) as tokens, count(*) as events,
-                      (array_agg(status order by created_at desc) filter (where node = %s))[1] as run_status,
+                      (array_agg(status order by created_at desc) filter (where node = %(node)s))[1] as run_status,
+                      (array_agg(input->'origin'->>'workflow_id') filter (where node = %(node)s and input ? 'origin'))[1] as workflow_id,
+                      (array_agg(input->'origin'->>'node_id') filter (where node = %(node)s and input ? 'origin'))[1] as node_id,
                       extract(epoch from (now() - max(created_at))) / 60 as idle_minutes
-               from agent_runs where campaign_id = %s
+               from agent_runs
+               where campaign_id = %(campaign)s
+                 and (%(workflow)s::text is null or run_id in (
+                       select run_id from agent_runs
+                       where campaign_id = %(campaign)s and node = %(node)s and input->'origin'->>'workflow_id' = %(workflow)s))
                group by run_id order by min(created_at) desc limit 20""",
-            (RUN_NODE, campaign_id),
+            {"node": RUN_NODE, "campaign": campaign_id, "workflow": str(workflow_id) if workflow_id else None},
         ).fetchall()
     return [
-        {"run_id": r["run_id"], "started_at": r["started_at"], "last_event_at": r["last_event_at"],
+        {"run_id": r["run_id"], "workflow_id": r["workflow_id"], "node_id": r["node_id"], "started_at": r["started_at"], "last_event_at": r["last_event_at"],
          "tokens": r["tokens"], "events": r["events"], "status": _status(r["run_status"], float(r["idle_minutes"]))}
         for r in rows
     ]

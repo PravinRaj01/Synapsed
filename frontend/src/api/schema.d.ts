@@ -844,7 +844,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description The campaign's most recent runs, newest first.
+         * @description The campaign's most recent runs, newest first; with `workflow_id`, only those a Laboratory workflow started.
          */
         get: operations["list_runs_api_v1_runs_get"];
         put?: never;
@@ -1085,6 +1085,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalysisOptions */
+        AnalysisOptions: {
+            /** Join Similarity */
+            join_similarity?: number | null;
+            /** New Similarity */
+            new_similarity?: number | null;
+            /** Agent Max Steps */
+            agent_max_steps?: number | null;
+            /** Batch Size */
+            batch_size?: number | null;
+            /**
+             * Roadmap
+             * @default true
+             */
+            roadmap: boolean;
+        };
+        /**
+         * AnalysisOrigin
+         * @description Which Laboratory workflow and node started the run, so its runs can be found again and replayed on that node.
+         */
+        AnalysisOrigin: {
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Node Id */
+            node_id: string;
+        };
         /** AnalyzeRequest */
         AnalyzeRequest: {
             /**
@@ -1094,6 +1123,8 @@ export interface components {
             campaign_id: string;
             /** Resource Ids */
             resource_ids?: string[] | null;
+            options?: components["schemas"]["AnalysisOptions"] | null;
+            origin?: components["schemas"]["AnalysisOrigin"] | null;
         };
         /** ApprovedOut */
         ApprovedOut: {
@@ -2307,6 +2338,10 @@ export interface components {
         };
         /** RunSummaryOut */
         RunSummaryOut: {
+            /** Workflow Id */
+            workflow_id?: string | null;
+            /** Node Id */
+            node_id?: string | null;
             /**
              * Run Id
              * Format: uuid
@@ -4342,6 +4377,7 @@ export interface operations {
         parameters: {
             query: {
                 campaign_id: string;
+                workflow_id?: string | null;
             };
             header?: never;
             path?: never;

@@ -25,6 +25,20 @@ describe('runAnalysis', () => {
     expect(stream).toHaveBeenCalledWith('/api/v1/analyze', { campaign_id: 'c1' }, undefined)
   })
 
+  it('can be limited to some sources, with its own settings and the workflow node that asked, and says so in every request', async () => {
+    const stream = scripted([{ event: 'summary', data: summary({ remaining: 1 }) }], [{ event: 'summary', data: summary({ remaining: 0 }) }])
+    const scope = { resourceIds: ['r1', 'r2'], options: { join_similarity: 0.9, roadmap: false }, origin: { workflow_id: 'w1', node_id: 'analyse-1' } }
+    await runAnalysis('c1', {}, undefined, stream, scope)
+    const body = { campaign_id: 'c1', resource_ids: ['r1', 'r2'], options: { join_similarity: 0.9, roadmap: false }, origin: { workflow_id: 'w1', node_id: 'analyse-1' } }
+    expect(stream.mock.calls.map((c) => (c as unknown[])[1])).toEqual([body, body]) // every batch carries the same scope
+  })
+
+  it('sends nothing extra when no scope is given', async () => {
+    const stream = scripted([{ event: 'summary', data: summary() }])
+    await runAnalysis('c1', {}, undefined, stream, {})
+    expect((stream.mock.calls[0] as unknown[])[1]).toEqual({ campaign_id: 'c1' })
+  })
+
   it('asks again while sources remain and adds the batches up', async () => {
     const stream = scripted([{ event: 'summary', data: summary({ remaining: 4 }) }], [{ event: 'summary', data: summary({ analysed: 4, insights: 7, remaining: 0 }) }])
     const batches: number[] = []

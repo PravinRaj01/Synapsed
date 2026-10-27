@@ -9,11 +9,13 @@ from uuid import uuid4
 from langgraph.graph import END, START, StateGraph
 
 from ai_pipeline.analysis.nodes import embed_node, extract_node, select_node
+from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps, RunState
 from ai_pipeline.analysis.theme_nodes import cluster_node, name_themes_node, roadmap_node, score_node
 from ai_pipeline.analysis.trace import DbTrace
 from ai_pipeline.embedder import embed_texts
 from ai_pipeline.providers import chain_for, complete
+from app.core.config import get_settings
 
 
 def build_graph():
@@ -60,18 +62,27 @@ def default_deps(user_id: str, campaign_id: str, run_id: str) -> Deps:
 
 
 def initial_state(
-    user_id: str, campaign_id: str, run_id: str, resource_ids: list[str] | None, max_resources: int | None = None
+    user_id: str, campaign_id: str, run_id: str, resource_ids: list[str] | None, max_resources: int | None = None,
+    options: dict | None = None,
 ) -> RunState:
-    return {"user_id": str(user_id), "campaign_id": str(campaign_id), "run_id": run_id,
-            "only_resources": resource_ids, "max_resources": max_resources, "errors": []}
+    state: RunState = {"user_id": str(user_id), "campaign_id": str(campaign_id), "run_id": run_id,
+                       "only_resources": resource_ids, "max_resources": max_resources, "errors": []}
+    if options:
+        state["options"] = options
+    return state
 
 
 def run_analysis(
     user_id, campaign_id, *, resource_ids: list[str] | None = None, deps: Deps | None = None,
-    run_id: str | None = None, max_resources: int | None = None,
+    run_id: str | None = None, max_resources: int | None = None, options: AnalysisOptions | None = None,
 ) -> RunState:
-    """Analyse the campaign's approved, not-yet-analysed resources and return the final state."""
+    """Analyse the campaign's approved, not-yet-analysed resources and return the final state.
+
+    `options` are this run's own settings (raises ValueError when the combination is not sensible); without them
+    the server's defaults apply.
+    """
     run_id = run_id or str(uuid4())
     deps = deps or default_deps(str(user_id), str(campaign_id), run_id)
-    state = initial_state(user_id, campaign_id, run_id, resource_ids, max_resources)
+    resolved = options.resolve(get_settings()).as_state() if options else None  # no options: the defaults, untouched
+    state = initial_state(user_id, campaign_id, run_id, resource_ids, max_resources, resolved)
     return build_graph().invoke(state, config={"configurable": {"deps": deps}})

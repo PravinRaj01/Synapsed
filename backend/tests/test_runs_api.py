@@ -104,7 +104,77 @@ def test_specific_resources_can_be_requested(world, client):
     world.resource(INTERVIEW)
     wanted = world.resource(MALAY, language="id")
     summary = analyze(client, world.campaign, resource_ids=[wanted])[1][-1][1]
-    assert summary["selected"] == 1 and summary["remaining"] == 1
+    assert summary["selected"] == 1 and summary["remaining"] == 0  # remaining counts only the sources that were asked for
+    rest = analyze(client, world.campaign)[1][-1][1]  # a run that names none still finds the other one
+    assert rest["selected"] == 1 and rest["remaining"] == 0
+
+
+def test_remaining_is_counted_among_the_named_sources_only(world, client, monkeypatch):
+    first = world.resource(INTERVIEW)
+    second = world.resource(MALAY, language="id")
+    world.resource("Another source that is never named in these runs, so it must not hold the loop open.")
+    monkeypatch.setattr(api, "get_settings", lambda: Settings(analyze_batch_size=1))
+    one = analyze(client, world.campaign, resource_ids=[first, second])[1][-1][1]
+    assert (one["selected"], one["remaining"]) == (1, 1)  # one of the two named is still waiting; the unnamed one does not count
+    two = analyze(client, world.campaign, resource_ids=[first, second])[1][-1][1]
+    assert (two["selected"], two["remaining"]) == (1, 0)
+
+
+def test_a_run_can_carry_its_own_settings_which_are_recorded_with_it(world, client):
+    world.resource(INTERVIEW, segment=world.segment)
+    status, events = analyze(client, world.campaign, options={"join_similarity": 0.92, "new_similarity": 0.7, "agent_max_steps": 0, "roadmap": False})
+    assert status == 200 and events[-1][0] == "summary" and events[-1][1]["roadmap_created"] == 0
+    marker = client.get(f"/api/v1/runs/{events[0][1]['run_id']}").json()["events"][0]
+    assert marker["node"] == "run" and marker["input"]["options"] == {"join_similarity": 0.92, "new_similarity": 0.7, "agent_max_steps": 0, "roadmap": False}
+    assert marker["input"]["batch_size"] == settings.analyze_batch_size and "origin" not in marker["input"]
+
+
+def test_a_run_without_settings_records_none_and_still_makes_a_roadmap(world, client):
+    world.resource(INTERVIEW, segment=world.segment)
+    status, events = analyze(client, world.campaign)
+    assert events[-1][1]["roadmap_created"] == 1
+    assert "options" not in client.get(f"/api/v1/runs/{events[0][1]['run_id']}").json()["events"][0]["input"]
+
+
+@pytest.mark.parametrize("options,message", [
+    ({"join_similarity": 0.5}, None), ({"agent_max_steps": 9}, None), ({"colour": "red"}, None),
+    ({"join_similarity": 0.90, "new_similarity": 0.89}, "at least 0.02 below"),
+    ({"batch_size": 11}, "at most 10"),
+])
+def test_unsuitable_settings_are_refused_before_a_run_starts(world, client, options, message):
+    world.resource(INTERVIEW)
+    status, body = analyze(client, world.campaign, options=options)
+    assert status == 422
+    if message:
+        assert message in body["detail"]
+    with database.user_tx(world.user) as conn:
+        assert conn.execute("select count(*) as n from agent_runs").fetchone()["n"] == 0  # nothing was started
+        assert conn.execute("select count(*) as n from resources where analyzed_at is not null").fetchone()["n"] == 0
+
+
+def test_a_workflow_node_is_recorded_as_the_origin_and_its_runs_can_be_listed(world, client):
+    world.resource(INTERVIEW)
+    world.resource(MALAY, language="id")
+    workflow, other = str(uuid4()), str(uuid4())
+    first = analyze(client, world.campaign, origin={"workflow_id": workflow, "node_id": "analyse-1"})[1][0][1]["run_id"]
+    second = analyze(client, world.campaign, origin={"workflow_id": other, "node_id": "n2"})[1][0][1]["run_id"]
+    manual = analyze(client, world.campaign)[1][0][1]["run_id"]
+
+    everything = {r["run_id"]: r for r in client.get("/api/v1/runs", params={"campaign_id": world.campaign}).json()}
+    assert set(everything) == {first, second, manual}
+    assert (everything[first]["workflow_id"], everything[first]["node_id"]) == (workflow, "analyse-1")
+    assert (everything[manual]["workflow_id"], everything[manual]["node_id"]) == (None, None)
+
+    mine = client.get("/api/v1/runs", params={"campaign_id": world.campaign, "workflow_id": workflow}).json()
+    assert [r["run_id"] for r in mine] == [first] and mine[0]["status"] == "done" and mine[0]["events"] > 1  # the whole run, not just its marker
+    assert client.get("/api/v1/runs", params={"campaign_id": world.campaign, "workflow_id": str(uuid4())}).json() == []
+
+
+@pytest.mark.parametrize("origin", [{"workflow_id": "not-a-uuid", "node_id": "a"}, {"workflow_id": str(uuid4()), "node_id": ""},
+                                    {"workflow_id": str(uuid4()), "node_id": "has spaces"}, {"workflow_id": str(uuid4()), "node_id": "x" * 41}])
+def test_a_malformed_origin_is_refused(world, client, origin):
+    world.resource(INTERVIEW)
+    assert analyze(client, world.campaign, origin=origin)[0] == 422
 
 
 def test_only_one_run_at_a_time_per_campaign(world, client):

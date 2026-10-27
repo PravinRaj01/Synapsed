@@ -98,6 +98,10 @@ def _new_theme(conn, campaign_id: str, label: str | None) -> str:
 def cluster_node(state: RunState, deps: Deps) -> dict:
     """Place each new insight in a theme: by similarity in code, by the agent in the grey zone."""
     settings = get_settings()
+    options = state.get("options") or {}  # this run's own settings; the server's defaults for anything not given
+    join = options.get("join_similarity", settings.cluster_join_similarity)
+    new = options.get("new_similarity", settings.cluster_new_similarity)
+    max_steps = options.get("agent_max_steps", settings.cluster_agent_max_steps)
     campaign_id, user_id = state["campaign_id"], state["user_id"]
     on_completion = _record(state, "clustering")
     new_themes: list[dict] = []
@@ -118,8 +122,7 @@ def cluster_node(state: RunState, deps: Deps) -> dict:
                 ).fetchone()
                 candidates = _nearest(conn, campaign_id, row["embedding"], insight_id)
             decision = decide(
-                row["summary_text"], candidates, join=settings.cluster_join_similarity,
-                new=settings.cluster_new_similarity, max_steps=settings.cluster_agent_max_steps,
+                row["summary_text"], candidates, join=join, new=new, max_steps=max_steps,
                 llm=deps.llm_tools, search=search, trace=deps.trace, on_completion=on_completion,
             )
             with user_tx(user_id) as conn:
@@ -275,7 +278,10 @@ def roadmap_node(state: RunState, deps: Deps) -> dict:
 
     New items are placed Now / Next / Later by tercile of ICE across the campaign. Items that already
     exist keep their horizon and ease (the PM may have moved them) and only get fresh impact and confidence.
+    A run that asked to leave the roadmap alone skips this step.
     """
+    if (state.get("options") or {}).get("roadmap") is False:
+        return {"roadmap_created": 0, "roadmap_updated": 0}
     with user_tx(state["user_id"]) as conn:
         context = product_context(conn, state["campaign_id"])
         themes = [dict(r, id=str(r["id"])) for r in conn.execute(EVIDENCE_SQL, (state["campaign_id"],)).fetchall() if r["mentions"]]

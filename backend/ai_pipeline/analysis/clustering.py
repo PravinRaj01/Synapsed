@@ -117,6 +117,12 @@ def decide(
     if clear == "new":
         return Decision("new", None, None, "threshold", similarity)
 
+    if max_steps <= 0:  # the agent is switched off: the closer line settles the grey zone, with no model call
+        decision = fallback_decision(best, join, new)
+        decision.note = "agent switched off"
+        trace("decide", "done", input={"pain_point": pain_point}, output={"note": "agent switched off", "fallback": decision.action})
+        return decision
+
     known = {c.theme_id for c in candidates}
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
