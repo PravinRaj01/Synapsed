@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test, type Page } from '@playwright/test'
 
 // Needs a signed-in account whose active campaign has been analysed and has customer segments (the demo sandbox is enough).
@@ -10,9 +11,8 @@ async function openPersonas(page: Page) {
   await page.getByLabel('Password').fill(password!)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
-  await page.getByRole('link', { name: 'Roadmap', exact: true }).click()
-  await page.getByRole('tab', { name: 'Personas' }).click()
-  await expect(page).toHaveURL(/\/roadmap\?tab=personas$/)
+  await goTo(page, 'Roadmap', 'Personas')
+  await expect(page).toHaveURL(/\/roadmap\/personas$/)
   await expect(page.getByRole('button', { name: /Generate personas|Generate again/ })).toBeVisible({ timeout: 30_000 })
 }
 

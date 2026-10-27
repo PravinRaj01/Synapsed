@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }))
@@ -27,7 +27,7 @@ const base = { available: true, status: 'not_connected', can_manage: true, site_
 const connected = { ...base, status: 'connected', site_name: 'Acme', site_url: 'https://acme.atlassian.net', project_key: 'SYN', project_name: 'Synapsed', issue_type: 'Task' }
 let jira: Record<string, unknown>
 
-function setup(state: Record<string, unknown> | null, url = '/settings?tab=integrations') {
+function setup(state: Record<string, unknown> | null, url = '/settings/integrations') {
   jira = state as never
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [{ id: 'c1', workspace_id: 'w1', name: 'Research' }] }
@@ -41,7 +41,9 @@ function setup(state: Record<string, unknown> | null, url = '/settings?tab=integ
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
-        <Settings />
+        <Routes>
+          <Route path="/settings/:view?" element={<Settings />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -129,13 +131,13 @@ describe('Settings: Jira', () => {
   })
 
   it('reports how the Atlassian sign-in went, once', async () => {
-    setup(connected, '/settings?jira=connected&workspace=w1')
+    setup(connected, '/settings/integrations?jira=connected&workspace=w1')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Atlassian is connected.'))
     expect(toast.success).toHaveBeenCalledTimes(1)
   })
 
   it('explains a cancelled sign-in', async () => {
-    setup(base, '/settings?jira=cancelled')
+    setup(base, '/settings/integrations?jira=cancelled')
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('cancelled')))
   })
 

@@ -1,5 +1,6 @@
 import { BookOpenCheck, Check, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
 import { AnalysisPanel } from '@/components/vault/AnalysisPanel'
@@ -17,8 +18,6 @@ import { awaitingAnalysis, countByStatus, filterSources, NO_FILTER, SOURCE_TYPE_
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 
-type Tab = 'sources' | 'pain'
-
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`
 }
@@ -33,7 +32,7 @@ export default function Vault() {
   const reject = useReject()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
 
-  const [tab, setTab] = useState<Tab>('sources')
+  const tab = useParams().view === 'pain-points' ? 'pain' : 'sources' // in the address, so it survives a reload and can be shared
   const [filter, setFilter] = useState<SourceFilter>(NO_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<Set<string>>(new Set())
@@ -88,7 +87,7 @@ export default function Vault() {
     }
   }
 
-  const header = <PageHeader title="Knowledge Vault" subtitle="Upload, review and approve the sources your analysis is built on." actions={campaign && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
+  const header = <PageHeader eyebrow="Knowledge Vault" title={tab === 'pain' ? 'Pain points' : 'Sources'} subtitle={tab === 'pain' ? 'The problems customers raised, each with the quote behind it.' : 'Upload, review and approve the sources your analysis is built on.'} actions={campaign && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
 
   if (campaigns.isLoading) return <>{header}<Loading label="Loading"><ListCardSkeleton /></Loading></>
   if (campaigns.isError) {
@@ -118,8 +117,6 @@ export default function Vault() {
       {header}
       <div className="space-y-4">
         {counts.approved > 0 && <AnalysisPanel campaignId={campaign.id} waiting={waiting} />}
-
-        <SegmentedControl<Tab> label="Vault view" value={tab} onChange={setTab} options={[{ value: 'sources', label: `Sources (${counts.all})` }, { value: 'pain', label: 'Pain points' }]} />
 
         {tab === 'pain' ? (
           <PainPoints campaignId={campaign.id} onOpenSource={setOpenId} />

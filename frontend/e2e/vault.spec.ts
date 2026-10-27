@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,7 +25,7 @@ test.describe('knowledge vault', () => {
     await page.getByLabel('Campaign name').fill(`Vault e2e ${Date.now()}`)
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: /Upload my own data/ }).click()
-    await expect(page).toHaveURL(/\/vault$/, { timeout: 30_000 })
+    await expect(page).toHaveURL(/\/vault\/sources$/, { timeout: 30_000 })
     await expect(page.getByRole('heading', { name: 'No sources yet' })).toBeVisible()
 
     // Add two files and a bad one, plus a pasted note.
@@ -58,7 +59,7 @@ test.describe('knowledge vault', () => {
     await expect(page.getByText('Added 1 source for review.')).toBeVisible()
 
     // Three sources awaiting approval.
-    await expect(page.getByRole('tab', { name: /Sources \(3\)/ })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('tab', { name: /^All 3/ })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('Awaiting approval')).toHaveCount(3)
     await page.screenshot({ path: 'test-results/vault-2-table.png', fullPage: true })
 
@@ -85,7 +86,7 @@ test.describe('knowledge vault', () => {
     await page.screenshot({ path: 'test-results/vault-4-analysed.png', fullPage: true })
 
     // Pain points, with the customers' own words, and the highlight in the source.
-    await page.getByRole('tab', { name: 'Pain points' }).click()
+    await goTo(page, 'Vault', 'Pain points')
     const firstTheme = page.getByRole('button', { expanded: false }).filter({ hasText: /mentions?/ }).first()
     await firstTheme.click()
     await expect(page.locator('blockquote').first()).toBeVisible({ timeout: 30_000 })

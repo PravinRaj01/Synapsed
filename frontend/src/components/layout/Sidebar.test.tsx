@@ -1,0 +1,158 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
+import { MemoryRouter, useLocation } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const auth = vi.hoisted(() => ({ getSession: vi.fn(), signOut: vi.fn() }))
+vi.mock('@/lib/auth', () => ({ authClient: auth, getAccessToken: vi.fn(), clearAccessToken: vi.fn() }))
+
+import { useLayout } from '@/stores/layout'
+import { MobileNav } from './MobileNav'
+import { Sidebar } from './Sidebar'
+import { SidebarNav } from './SidebarNav'
+
+function Where() {
+  const l = useLocation()
+  return <p data-testid="where">{l.pathname}</p>
+}
+
+function show(ui: ReactNode, url = '/dashboard') {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[url]}>
+        {ui}
+        <Where />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return userEvent.setup()
+}
+
+const nav = () => screen.getByRole('navigation', { name: 'Main' })
+
+beforeEach(() => {
+  localStorage.clear()
+  useLayout.setState({ sidebarCollapsed: false })
+  auth.signOut.mockReset()
+})
+
+describe('SidebarNav, full width', () => {
+  it('lists the pages, marks the current one, and shows the open section\'s sub-pages', () => {
+    show(<SidebarNav collapsed={false} />, '/roadmap/board')
+    expect(within(nav()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
+    expect(within(nav()).getByRole('link', { name: 'Chat' })).toBeInTheDocument()
+    expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toHaveAttribute('aria-expanded', 'true')
+    const subpages = within(nav()).getAllByRole('link').map((a) => a.textContent)
+    expect(subpages).toEqual(['Dashboard', 'Chat', 'Problem space', 'Insights Studio', 'Roadmap board', 'Personas'])
+    expect(within(nav()).getByRole('link', { name: 'Roadmap board' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav()).getByRole('link', { name: 'Insights Studio' })).not.toHaveAttribute('aria-current')
+    expect(within(nav()).getByRole('button', { name: 'Vault' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('marks the dashboard as current on the dashboard', () => {
+    show(<SidebarNav collapsed={false} />, '/dashboard')
+    expect(within(nav()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens another section and goes to its first sub-page in one click', async () => {
+    const user = show(<SidebarNav collapsed={false} />, '/dashboard')
+    await user.click(within(nav()).getByRole('button', { name: 'Vault' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/vault/sources')
+    expect(within(nav()).getByRole('button', { name: 'Vault' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav()).getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('folds and unfolds the section you are in, without leaving the page', async () => {
+    const user = show(<SidebarNav collapsed={false} />, '/roadmap/insights')
+    await user.click(within(nav()).getByRole('button', { name: 'Roadmap' }))
+    expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav()).queryByRole('link', { name: 'Personas' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('/roadmap/insights')
+    await user.click(within(nav()).getByRole('button', { name: 'Roadmap' }))
+    expect(within(nav()).getByRole('link', { name: 'Personas' })).toBeInTheDocument()
+  })
+
+  it('moves between sub-pages with a link', async () => {
+    const user = show(<SidebarNav collapsed={false} />, '/roadmap/problem-space')
+    await user.click(within(nav()).getByRole('link', { name: 'Personas' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/roadmap/personas')
+    expect(within(nav()).getByRole('link', { name: 'Personas' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps Settings at the bottom with its own sub-pages', async () => {
+    const user = show(<SidebarNav collapsed={false} />, '/settings/campaign')
+    expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(nav()).getByRole('link', { name: 'Integrations' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings/integrations')
+  })
+})
+
+describe('SidebarNav, icon rail', () => {
+  it('shows every page as an icon with its name, and the current one marked', () => {
+    show(<SidebarNav collapsed />, '/dashboard')
+    expect(within(nav()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav()).getByRole('link', { name: 'Chat' })).toHaveAttribute('title', 'Chat')
+    expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toBeInTheDocument()
+    expect(within(nav()).queryByText('Dashboard')).not.toBeInTheDocument() // icons only
+  })
+
+  it('opens a menu of sub-pages beside a section, and goes to the one chosen', async () => {
+    const user = show(<SidebarNav collapsed />, '/dashboard')
+    await user.click(within(nav()).getByRole('button', { name: 'Roadmap' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Problem space', 'Insights Studio', 'Roadmap board', 'Personas'])
+    await user.click(within(menu).getByRole('menuitem', { name: 'Insights Studio' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/roadmap/insights')
+  })
+})
+
+describe('Sidebar', () => {
+  it('shrinks to an icon rail and back, and remembers it', async () => {
+    const user = show(<Sidebar />)
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    expect(within(nav()).getByText('Dashboard')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(within(nav()).queryByText('Dashboard')).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('synapsed-layout')!).state.sidebarCollapsed).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(within(nav()).getByText('Dashboard')).toBeInTheDocument()
+  })
+
+  it('starts as an icon rail for someone who collapsed it before', () => {
+    useLayout.setState({ sidebarCollapsed: true })
+    show(<Sidebar />)
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+  })
+
+  it('has the theme switch and sign out at the bottom', () => {
+    show(<Sidebar />)
+    expect(screen.getByRole('button', { name: /Switch to (dark|light) theme/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+})
+
+describe('MobileNav', () => {
+  it('opens the menu in a drawer, and a chosen sub-page closes it', async () => {
+    const user = show(<MobileNav />, '/dashboard')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Menu' })
+    // On a phone a section only opens: the person picks the sub-page.
+    await user.click(within(drawer).getByRole('button', { name: 'Laboratory' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/dashboard')
+    await user.click(within(drawer).getByRole('link', { name: 'Scenario' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/laboratory/scenario')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes with its close button', async () => {
+    const user = show(<MobileNav />)
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(await screen.findByRole('button', { name: 'Close menu' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})

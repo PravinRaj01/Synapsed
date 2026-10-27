@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
@@ -38,11 +38,6 @@ const presets = [
 ]
 const made = { spec: spec({ type: 'stacked_bar', x: 'segment', split_by: 'sentiment', title: 'Negative by segment' }), title: 'Negative by segment', model: 'groq:gpt-oss', tokens: 300, result: { x: ['Enterprise', 'Free'], series: [{ name: 'negative', values: [8, 3] }], measure: 'Insights' } }
 
-function Where() {
-  const l = useLocation()
-  return <p data-testid="where">{l.pathname + l.search}</p>
-}
-
 function setup(over: { presetsFail?: boolean; start?: string } = {}) {
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [campaign] }
@@ -54,9 +49,10 @@ function setup(over: { presetsFail?: boolean; start?: string } = {}) {
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[over.start ?? '/roadmap?tab=insights']}>
-        <Roadmap />
-        <Where />
+      <MemoryRouter initialEntries={[over.start ?? '/roadmap/insights']}>
+        <Routes>
+          <Route path="/roadmap/:view?" element={<Roadmap />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -71,24 +67,19 @@ beforeEach(() => {
   useCampaign.setState({ campaignId: 'c1' })
 })
 
-describe('the tabs', () => {
-  it('opens on the report, switches to the studio, and keeps the choice in the address', async () => {
-    const user = setup({ start: '/roadmap' })
+describe('the sub-pages', () => {
+  it('opens the problem space report on the bare section address, with its exports', async () => {
+    setup({ start: '/roadmap' })
     expect(await screen.findByText(/themes?, ranked by/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Problem space' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /CSV/ })).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Insights Studio' }))
-    expect(await screen.findByText('Opportunity matrix')).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/roadmap?tab=insights')
-    expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument() // exports belong to the report
-    await user.click(screen.getByRole('tab', { name: 'Problem space' }))
-    expect(await screen.findByText(/themes?, ranked by/)).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/roadmap$/)
   })
 
-  it('opens straight on the studio from the address', async () => {
+  it('opens straight on the studio from its address, without the report exports', async () => {
     setup()
     expect(await screen.findByText('Opportunity matrix')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Insights Studio' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { level: 1, name: 'Insights Studio' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument() // exports belong to the report
   })
 })
 

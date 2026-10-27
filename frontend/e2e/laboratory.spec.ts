@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test, type Page } from '@playwright/test'
 
 // Needs a signed-in account whose active campaign has customer segments and analysed insights (the demo sandbox is enough).
@@ -10,9 +11,9 @@ async function openLaboratory(page: Page) {
   await page.getByLabel('Password').fill(password!)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
-  await page.getByRole('link', { name: 'Laboratory', exact: true }).click()
-  await expect(page).toHaveURL(/\/laboratory$/)
-  await expect(page.getByRole('heading', { name: 'Discovery Laboratory' })).toBeVisible()
+  await goTo(page, 'Laboratory', 'Pipeline')
+  await expect(page).toHaveURL(/\/laboratory\/pipeline$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Pipeline' })).toBeVisible()
 }
 
 test.describe('laboratory', () => {
@@ -73,8 +74,8 @@ test.describe('laboratory', () => {
   test('the scenario tab forecasts and runs a what-if that moves the ranking', async ({ page, isMobile }) => {
     test.setTimeout(180_000)
     await openLaboratory(page)
-    await page.getByRole('tab', { name: 'Scenario' }).click()
-    await expect(page).toHaveURL(/tab=scenario$/)
+    await goTo(page, 'Laboratory', 'Scenario')
+    await expect(page).toHaveURL(/\/laboratory\/scenario$/)
 
     // The forecast always says what it is, and says why when there are too few weeks.
     await expect(page.getByRole('heading', { name: 'Forecast' })).toBeVisible()

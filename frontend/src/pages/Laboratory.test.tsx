@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ComponentType, ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router'
+import type { ComponentType } from 'react'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
@@ -67,17 +67,13 @@ function setup(over: Partial<typeof state> = {}, url = '/laboratory') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
-        <Laboratory />
-        <Where />
+        <Routes>
+          <Route path="/laboratory/:view?" element={<Laboratory />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
   return userEvent.setup()
-}
-
-function Where(): ReactNode {
-  const l = useLocation()
-  return <p data-testid="where">{l.pathname + l.search}</p>
 }
 
 const where = () => within(screen.getByRole('group', { name: 'Replay' })).getByRole('status')
@@ -256,7 +252,7 @@ const forecast = (over: Record<string, unknown> = {}) => ({
 
 describe('the scenario tab', () => {
   function scenarioSetup(f: unknown = forecast()) {
-    const user = setup({}, '/laboratory?tab=scenario')
+    const user = setup({}, '/laboratory/scenario')
     http.POST.mockImplementation(async (path: string) => (path.endsWith('/forecast') ? (f instanceof Error ? { error: { detail: f.message } } : { data: f }) : { data: {} }))
     return user
   }
@@ -359,14 +355,16 @@ describe('the scenario tab', () => {
   })
 })
 
-describe('the laboratory page', () => {
-  it('keeps the tab in the address', async () => {
-    const user = setup()
+describe('the laboratory sub-pages', () => {
+  it('opens the pipeline on the bare section address', async () => {
+    setup()
     await screen.findByTestId('flow')
-    expect(screen.getByTestId('where')).toHaveTextContent('/laboratory')
-    await user.click(screen.getByRole('tab', { name: 'Scenario' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/laboratory?tab=scenario')
-    await user.click(screen.getByRole('tab', { name: 'Pipeline' }))
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/laboratory$/)
+    expect(screen.getByRole('heading', { level: 1, name: 'Pipeline' })).toBeInTheDocument()
+  })
+
+  it('opens the scenario page from its address', async () => {
+    setup({}, '/laboratory/scenario')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Scenario' })).toBeInTheDocument()
+    expect(screen.queryByTestId('flow')).not.toBeInTheDocument()
   })
 })

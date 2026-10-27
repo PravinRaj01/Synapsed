@@ -1,3 +1,4 @@
+import { goTo } from './helpers/nav.js'
 import { expect, test } from '@playwright/test'
 
 // Needs a signed-in account whose active campaign has approved sources (the demo sandbox is enough).
@@ -15,7 +16,7 @@ test.describe('deep workspace', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
 
-    await page.getByRole('link', { name: 'Chat', exact: true }).click()
+    await goTo(page, 'Chat')
     await expect(page).toHaveURL(/\/chat$/)
     if (!isMobile) {
       await expect(page.getByText('Read the evidence')).toBeVisible({ timeout: 30_000 })
@@ -41,9 +42,9 @@ test.describe('deep workspace', () => {
     await page.screenshot({ path: `test-results/chat-3-quote${isMobile ? '-phone' : ''}.png` })
 
     // The conversation is still there after visiting another page.
-    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await goTo(page, 'Dashboard')
     await expect(page).toHaveURL(/\/dashboard$/)
-    await page.getByRole('link', { name: 'Chat', exact: true }).click()
+    await goTo(page, 'Chat')
     if (isMobile) await page.getByRole('tab', { name: 'Chat' }).click()
     await expect(page.getByText('What are customers struggling with most?').first()).toBeVisible()
   })

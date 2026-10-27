@@ -4,9 +4,11 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
 import { RequireAuth } from '@/components/layout/RequireAuth'
+import { SectionIndex, ViewRoute } from '@/components/layout/SectionRoutes'
 import { PublicLayout } from '@/components/public/PublicLayout'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { authClient } from '@/lib/auth'
+import { NAV_SECTIONS, SETTINGS_SECTION } from '@/lib/nav'
 import Login from '@/pages/Login'
 import { useTheme } from '@/stores/theme'
 
@@ -27,6 +29,8 @@ const Laboratory = lazy(() => import('@/pages/Laboratory'))
 function Page({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>
 }
+
+const section = (id: string) => (id === 'settings' ? SETTINGS_SECTION : NAV_SECTIONS.find((s) => s.id === id)!)
 
 export default function App() {
   const navigate = useNavigate()
@@ -58,11 +62,15 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Page><Dashboard /></Page>} />
-          <Route path="/vault" element={<Page><Vault /></Page>} />
+          <Route path="/vault" element={<SectionIndex section={section('vault')} />} />
+          <Route path="/vault/:view" element={<ViewRoute section={section('vault')}><Page><Vault /></Page></ViewRoute>} />
           <Route path="/chat" element={<Page><Chat /></Page>} />
-          <Route path="/roadmap" element={<Page><Roadmap /></Page>} />
-          <Route path="/laboratory" element={<Page><Laboratory /></Page>} />
-          <Route path="/settings" element={<Page><Settings /></Page>} />
+          <Route path="/roadmap" element={<SectionIndex section={section('roadmap')} />} />
+          <Route path="/roadmap/:view" element={<ViewRoute section={section('roadmap')}><Page><Roadmap /></Page></ViewRoute>} />
+          <Route path="/laboratory" element={<SectionIndex section={section('laboratory')} />} />
+          <Route path="/laboratory/:view" element={<ViewRoute section={section('laboratory')}><Page><Laboratory /></Page></ViewRoute>} />
+          <Route path="/settings" element={<SectionIndex section={section('settings')} />} />
+          <Route path="/settings/:view" element={<ViewRoute section={section('settings')}><Page><Settings /></Page></ViewRoute>} />
           <Route path="/onboarding" element={<Page><Onboarding /></Page>} />
         </Route>
       </Route>

@@ -43,7 +43,7 @@ describe('the tour', () => {
   })
 
   it('points at things that exist in the app shell', () => {
-    expect(TOUR_STEPS.map((s) => s.target).filter(Boolean)).toEqual(['nav-vault', 'nav-chat', 'nav-roadmap', 'nav-laboratory', 'campaign', 'account'])
+    expect(TOUR_STEPS.map((s) => s.target).filter(Boolean)).toEqual([['nav-vault', 'nav-menu'], ['nav-chat', 'nav-menu'], ['nav-roadmap', 'nav-menu'], ['nav-laboratory', 'nav-menu'], 'campaign', 'account'])
   })
 })
 

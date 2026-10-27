@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
@@ -38,7 +38,9 @@ function setup(role = 'owner', url = '/settings') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
-        <Settings />
+        <Routes>
+          <Route path="/settings/:view?" element={<Settings />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -93,7 +95,7 @@ describe('Settings: workspace', () => {
 
 describe('Settings: campaign and segments', () => {
   it('edits the campaign name and goal', async () => {
-    const user = setup('pm', '/settings?tab=campaign')
+    const user = setup('pm', '/settings/campaign')
     const goal = await screen.findByLabelText('What do you want to learn?')
     expect(screen.getByLabelText('Campaign name')).toHaveValue('Launch')
     await user.clear(goal)
@@ -105,7 +107,7 @@ describe('Settings: campaign and segments', () => {
   })
 
   it('lists the segments with how much each is used, and saves a changed weight', async () => {
-    const user = setup('owner', '/settings?tab=campaign')
+    const user = setup('owner', '/settings/campaign')
     const weight = await screen.findByLabelText('Enterprise weight')
     expect(screen.getByText('Used by 4 sources and 7 insights')).toBeInTheDocument()
     expect(screen.getByText('Not used by any source yet')).toBeInTheDocument()
@@ -120,7 +122,7 @@ describe('Settings: campaign and segments', () => {
 
   it('adds a segment', async () => {
     http.POST.mockResolvedValue({ data: segment('s3', 'SME', 2) })
-    const user = setup('owner', '/settings?tab=campaign')
+    const user = setup('owner', '/settings/campaign')
     await user.click(await screen.findByRole('button', { name: 'Add segment' }))
     await user.type(screen.getByLabelText('New segment name'), 'SME')
     await user.clear(screen.getByLabelText('New segment weight'))
@@ -133,7 +135,7 @@ describe('Settings: campaign and segments', () => {
 
   it('warns before removing a segment that is in use, and removes it only when confirmed', async () => {
     http.DELETE.mockResolvedValue({ response: { ok: true } })
-    const user = setup('owner', '/settings?tab=campaign')
+    const user = setup('owner', '/settings/campaign')
     await user.click(await screen.findByRole('button', { name: 'Remove Enterprise' }))
     expect(screen.getByText(/Its sources and insights stay but lose this tag/)).toBeInTheDocument()
     expect(http.DELETE).not.toHaveBeenCalled()
@@ -143,7 +145,7 @@ describe('Settings: campaign and segments', () => {
   })
 
   it('is read-only for members who are not an owner or PM', async () => {
-    setup('viewer', '/settings?tab=campaign')
+    setup('viewer', '/settings/campaign')
     expect(await screen.findByLabelText('Campaign name')).toBeDisabled()
     expect(await screen.findByLabelText('Enterprise weight')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Add segment' })).not.toBeInTheDocument()
@@ -151,18 +153,20 @@ describe('Settings: campaign and segments', () => {
   })
 })
 
-describe('Settings: tabs', () => {
-  it('opens on Workspace and switches tab, keeping it in the address', async () => {
-    const user = setup()
+describe('Settings: sub-pages', () => {
+  it('opens on Workspace, and on the others from their address', async () => {
+    setup()
     expect(await screen.findByLabelText('Company')).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Campaign' }))
-    expect(await screen.findByLabelText('Campaign name')).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Integrations' }))
-    expect(await screen.findByRole('heading', { name: 'Jira' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument()
   })
 
-  it('lands on Integrations when coming back from Atlassian', async () => {
-    setup('owner', '/settings?jira=connected&workspace=w1')
+  it('opens Campaign and Integrations from their addresses', async () => {
+    setup('owner', '/settings/campaign')
+    expect(await screen.findByLabelText('Campaign name')).toBeInTheDocument()
+  })
+
+  it('shows Jira on Integrations, and says how the Atlassian sign-in went', async () => {
+    setup('owner', '/settings/integrations?jira=connected&workspace=w1')
     expect(await screen.findByRole('heading', { name: 'Jira' })).toBeInTheDocument()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Atlassian is connected.'))
   })

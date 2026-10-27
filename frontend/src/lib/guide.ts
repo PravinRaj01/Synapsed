@@ -12,15 +12,15 @@ export function gettingStarted(o: Overview): GuideStep[] {
   ]
 }
 
-/** What the tour points at: an element with data-tour="<target>", or the middle of the screen when there is none. */
-export type TourStep = { target: string | null; title: string; body: string }
+/** What the tour points at: an element with data-tour="<target>" (the first of a list that is on screen), or the middle of the screen when there is none. */
+export type TourStep = { target: string | string[] | null; title: string; body: string }
 
 export const TOUR_STEPS: TourStep[] = [
   { target: null, title: 'Welcome to Synapsed', body: 'A one-minute look at where things are. Interviews, tickets and surveys go in; evidence-backed themes, PRDs and a roadmap come out.' },
-  { target: 'nav-vault', title: 'Vault', body: 'Upload or paste your sources here, approve them, and run the analysis. Names, emails and phone numbers are scrubbed before anything is stored.' },
-  { target: 'nav-chat', title: 'Chat', body: 'Ask questions about your customers. Every answer quotes the source it came from, so you can check it.' },
-  { target: 'nav-roadmap', title: 'Roadmap', body: 'Themes ranked by impact, confidence and ease. Open one to see the evidence, draft a PRD or move it on the board.' },
-  { target: 'nav-laboratory', title: 'Laboratory', body: 'See how the analysis works step by step, replay a run, and ask what would change if you shift a priority.' },
+  { target: ['nav-vault', 'nav-menu'], title: 'Vault', body: 'Upload or paste your sources here, approve them, and run the analysis. Names, emails and phone numbers are scrubbed before anything is stored.' },
+  { target: ['nav-chat', 'nav-menu'], title: 'Chat', body: 'Ask questions about your customers. Every answer quotes the source it came from, so you can check it.' },
+  { target: ['nav-roadmap', 'nav-menu'], title: 'Roadmap', body: 'Themes ranked by impact, confidence and ease. Open one to see the evidence, draft a PRD or move it on the board.' },
+  { target: ['nav-laboratory', 'nav-menu'], title: 'Laboratory', body: 'See how the analysis works step by step, replay a run, and ask what would change if you shift a priority.' },
   { target: 'campaign', title: 'Campaign', body: 'Every page shows the campaign chosen here. Switch it, or start a new one, whenever you like.' },
   { target: 'account', title: 'Your account', body: 'Settings, your workspace and Jira are here, and so is this tour whenever you want to see it again.' },
 ]
