@@ -90,7 +90,7 @@ export function useWorkflow(campaignId: string) {
               : 'saved'
 
   return {
-    doc, edit, resetToStarter, issues, canManage, retryLoad: () => void list.refetch(),
+    doc, edit, resetToStarter, issues, canManage, canvasId: canvas.data?.id ?? null, retryLoad: () => void list.refetch(),
     loading: list.isLoading || (!!chosen && canvas.isLoading) || (!doc && !list.isError),
     loadError: list.isError ? list.error : null,
     save: {
