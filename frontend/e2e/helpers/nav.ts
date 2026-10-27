@@ -14,5 +14,11 @@ export async function goTo(page: Page, section: string, subPage?: string) {
     return
   }
   if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click()
-  if (subPage) await nav.getByRole('link', { name: subPage, exact: true }).click()
+  if (!subPage) return
+  const link = nav.getByRole('link', { name: subPage, exact: true })
+  // Opening a section can land on a full-bleed page (the Laboratory's builder), where the panel is an icon rail: its
+  // sub-pages are then in a flyout from the section's icon.
+  if (await link.waitFor({ timeout: 1500 }).then(() => true, () => false)) return link.click()
+  await nav.getByRole('button', { name: section, exact: true }).click()
+  await page.getByRole('menuitem', { name: subPage, exact: true }).click()
 }

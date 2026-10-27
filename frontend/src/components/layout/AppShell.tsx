@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Tour } from '@/components/tour/Tour'
+import { cn } from '@/lib/cn'
+import { isFullBleed } from '@/lib/nav'
 import { preloadAppPages } from '@/lib/pages'
 import { CampaignScope } from './CampaignScope'
 import { Logo } from './Logo'
@@ -13,6 +15,7 @@ import { UserMenu } from './UserMenu'
 /** The frame around every signed-in page: a slim top bar, the side panel, and the page with a fade between sections. */
 export function AppShell() {
   const location = useLocation()
+  const bleed = isFullBleed(location.pathname) // a canvas: edge to edge from the tablet width up (a phone gets a list in the usual column)
   const section = location.pathname.split('/')[1] // moving between a section's sub-pages keeps the page in place
   useEffect(() => {
     // Fetch the other pages' code once the app is up, so a first visit is rarely a wait.
@@ -35,8 +38,8 @@ export function AppShell() {
 
       <div className="flex">
         <Sidebar />
-        <main className="min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-6">
-          <div className="mx-auto w-full max-w-[1400px]">
+        <main className={cn('min-w-0 flex-1 px-4 pt-6 pb-16 sm:px-6', bleed && 'sm:p-0')}>
+          <div className={cn('mx-auto w-full max-w-[1400px]', bleed && 'sm:max-w-none')}>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={section} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
                 <PageErrorBoundary resetKey={location.pathname}>

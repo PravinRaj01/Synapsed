@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, CloudOff, Loader2, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
 import { ChartCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import type { PromptChart } from '@/lib/charts'
 import { addChartTile, clickToFilter, moveInOrder, nudgeTile, removeTile, sameDoc, setTile, withLayout, type Tile } from '@/lib/dashboard'
-import type { SaveStatus } from '@/lib/canvases'
 import { useWide } from '@/lib/useWide'
 import { useDashboard } from '@/lib/useDashboard'
 import { chartKey } from '@/lib/useChartTiles'
@@ -16,25 +16,6 @@ import { DashboardGrid } from './DashboardGrid'
 import { FilterBar } from './FilterBar'
 import { FullScreenChart } from './FullScreenChart'
 import { MatrixTile } from './MatrixTile'
-
-function SaveNote({ status, problem, onRetry }: { status: SaveStatus; problem: string | null; onRetry: () => void }) {
-  const text: Record<SaveStatus, string> = {
-    saved: 'All changes saved',
-    saving: 'Saving…',
-    dirty: 'Unsaved changes',
-    conflict: 'Not saved: someone else saved first',
-    error: problem ?? 'Could not save',
-    readonly: 'You can filter and arrange this for yourself. Only an owner or PM can save changes.',
-  }
-  const Icon = status === 'saving' ? Loader2 : status === 'saved' ? Check : status === 'error' || status === 'conflict' ? CloudOff : null
-  return (
-    <p role="status" className="flex items-center gap-1.5 text-xs text-muted">
-      {Icon && <Icon className={`size-3.5 ${status === 'saving' ? 'animate-spin' : ''} ${status === 'error' || status === 'conflict' ? 'text-negative' : ''}`} aria-hidden />}
-      {text[status]}
-      {status === 'error' && <button type="button" onClick={onRetry} className="text-accent hover:underline">Try again</button>}
-    </p>
-  )
-}
 
 /**
  * The Insights Studio as a dashboard. Ask for a chart and set the filters at the top; every chart is a tile you can drag,
@@ -91,19 +72,13 @@ function Studio({ campaignId }: { campaignId: string }) {
       <FilterBar page={doc.page} facets={facets.data} onChange={(page) => edit((d) => ({ ...d, page }))} cross={cross} onClearCross={() => setCross(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} />
+        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="You can filter and arrange this for yourself. Only an owner or PM can save changes." />
         {board.standard && !sameDoc(doc, board.standard) && (
           <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
         )}
       </div>
 
-      {save.conflict && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-negative-tint px-4 py-3 text-sm text-ink">
-          <span className="min-w-0 flex-1">Someone else saved this dashboard since you opened it. Keep your version to save over theirs, or load theirs and lose what you changed.</span>
-          <Button size="sm" variant="secondary" onClick={save.loadTheirs}>Load theirs</Button>
-          <Button size="sm" onClick={save.keepMine}>Keep mine</Button>
-        </div>
-      )}
+      <ConflictBanner conflict={save.conflict} what="dashboard" onKeep={save.keepMine} onLoad={save.loadTheirs} />
 
       {doc.tiles.length === 0 ? (
         <Card className="py-12 text-center text-sm text-muted">The dashboard is empty. Ask for a chart above, or go back to the standard dashboard.</Card>
