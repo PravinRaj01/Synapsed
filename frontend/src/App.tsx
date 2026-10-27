@@ -3,31 +3,33 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
+import { PageFallback } from '@/components/layout/PageFallback'
 import { RequireAuth } from '@/components/layout/RequireAuth'
 import { SectionIndex, ViewRoute } from '@/components/layout/SectionRoutes'
 import { PublicLayout } from '@/components/public/PublicLayout'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { authClient } from '@/lib/auth'
 import { NAV_SECTIONS, SETTINGS_SECTION } from '@/lib/nav'
+import { pageLoaders } from '@/lib/pages'
 import Login from '@/pages/Login'
 import { useTheme } from '@/stores/theme'
 
 // Every page except sign-in is its own chunk, so a visitor downloads only the screen they open (React Flow and the
 // charts, for one, load only when the laboratory opens).
-const Landing = lazy(() => import('@/pages/Landing'))
-const Privacy = lazy(() => import('@/pages/Legal').then((m) => ({ default: m.Privacy })))
-const Terms = lazy(() => import('@/pages/Legal').then((m) => ({ default: m.Terms })))
-const Dashboard = lazy(() => import('@/pages/Dashboard'))
-const Onboarding = lazy(() => import('@/pages/Onboarding'))
-const Vault = lazy(() => import('@/pages/Vault'))
-const Chat = lazy(() => import('@/pages/Chat'))
-const Roadmap = lazy(() => import('@/pages/Roadmap'))
-const Settings = lazy(() => import('@/pages/Settings'))
-const Laboratory = lazy(() => import('@/pages/Laboratory'))
+const Landing = lazy(pageLoaders.landing)
+const Privacy = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Privacy })))
+const Terms = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Terms })))
+const Dashboard = lazy(pageLoaders.dashboard)
+const Onboarding = lazy(pageLoaders.onboarding)
+const Vault = lazy(pageLoaders.vault)
+const Chat = lazy(pageLoaders.chat)
+const Roadmap = lazy(pageLoaders.roadmap)
+const Settings = lazy(pageLoaders.settings)
+const Laboratory = lazy(pageLoaders.laboratory)
 
-/** Keeps the surrounding layout on screen while a page's chunk loads. */
+/** Keeps the surrounding layout on screen while a page's chunk loads, with a page-shaped placeholder instead of a blank. */
 function Page({ children }: { children: ReactNode }) {
-  return <Suspense fallback={null}>{children}</Suspense>
+  return <Suspense fallback={<PageFallback />}>{children}</Suspense>
 }
 
 const section = (id: string) => (id === 'settings' ? SETTINGS_SECTION : NAV_SECTIONS.find((s) => s.id === id)!)
