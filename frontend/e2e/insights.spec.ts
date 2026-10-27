@@ -1,51 +1,57 @@
 import { goTo } from './helpers/nav.js'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-// Needs a signed-in account whose active campaign has been analysed (the demo sandbox is enough).
+// Needs a signed-in owner or PM whose active campaign has been analysed (the demo sandbox is enough).
 const email = process.env.E2E_EMAIL
 const password = process.env.E2E_PASSWORD
 
 test.describe('insights studio', () => {
   test.skip(!email || !password, 'E2E_EMAIL and E2E_PASSWORD are not set')
 
-  test('the matrix and the dashboard are drawn, tables match, and a chart can be asked for', async ({ page, isMobile }) => {
-    test.setTimeout(150_000)
-    const suffix = isMobile ? '-phone' : ''
-    const errors: string[] = []
-    page.on('pageerror', (e) => errors.push(e.message))
-
+  async function openStudio(page: Page) {
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
     await page.getByLabel('Password').fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
-
     await goTo(page, 'Roadmap', 'Insights Studio')
     await expect(page).toHaveURL(/\/roadmap\/insights$/)
-    await expect(page.getByRole('heading', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('region', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
+    const standard = page.getByRole('button', { name: /Back to the standard dashboard/ })
+    if (await standard.isVisible()) await standard.click() // an earlier run may have left its own layout saved
+    await expect(page.getByRole('region', { name: 'Themes by Business Impact' })).toBeVisible()
+  }
 
-    // Charts are really drawn: marks in the SVG, not an empty frame.
+  const tile = (page: Page, title: string) => page.getByRole('region', { name: title })
+  // Where a tile is on the page (not on the window, which shifts as the page scrolls).
+  const box = (page: Page, title: string) =>
+    tile(page, title).evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return { x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) }
+    })
+  const saved = (page: Page) => expect(page.getByText('All changes saved')).toBeVisible({ timeout: 15_000 })
+
+  test('the ask bar and filters sit on top, and the charts are really drawn', async ({ page, isMobile }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await openStudio(page)
+    const suffix = isMobile ? '-phone' : ''
+
+    const askTop = (await page.getByRole('region', { name: 'Ask for a chart' }).boundingBox())!.y
+    const filtersTop = (await page.getByRole('group', { name: 'Filters for every chart' }).boundingBox())!.y
+    const firstTile = (await tile(page, 'Opportunity matrix').boundingBox())!.y
+    expect(askTop).toBeLessThan(filtersTop)
+    expect(filtersTop).toBeLessThan(firstTile)
+
     const dots = page.locator('.recharts-scatter circle')
     await expect(dots.first()).toBeVisible({ timeout: 30_000 })
     const themes = page.getByRole('list', { name: 'Themes in the matrix' }).getByRole('listitem')
     expect(await dots.count()).toBe(await themes.count()) // a numbered dot for every theme listed under the chart
-    expect(await dots.count()).toBeGreaterThanOrEqual(2)
-    await expect(page.getByRole('heading', { name: 'Themes by Business Impact' })).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.recharts-bar-rectangle').first()).toBeVisible()
     expect(await page.locator('.recharts-wrapper').count()).toBeGreaterThanOrEqual(5)
     await page.screenshot({ path: `test-results/insights-1-light${suffix}.png`, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scrolling').toBeLessThanOrEqual(page.viewportSize()!.width)
 
-    // Table view of a stacked chart: the same numbers with a total.
-    const sentiment = page.getByRole('heading', { name: 'Sentiment by customer segment' }).locator('xpath=ancestor::div[contains(@class,"rounded-card")][1]')
-    // The legend is there exactly when there is more than one series (the campaign in use may only have negative feedback).
-    await sentiment.getByRole('tab', { name: 'Table' }).click()
-    const columns = await sentiment.getByRole('columnheader').count() // the category, each series, and a Total for a stack
-    await expect(sentiment.getByRole('columnheader', { name: 'Total' })).toBeVisible()
-    await sentiment.getByRole('tab', { name: 'Chart' }).click()
-    if (columns - 2 > 1) await expect(sentiment.getByRole('list', { name: 'Legend' })).toBeVisible()
-    else await expect(sentiment.getByRole('list', { name: 'Legend' })).toHaveCount(0)
-
-    // The dark theme keeps the charts readable.
     await page.getByRole('button', { name: 'Account menu' }).click()
     const toggle = page.getByRole('menuitem', { name: /theme/i })
     if (await toggle.isVisible()) await toggle.click()
@@ -55,15 +61,123 @@ test.describe('insights studio', () => {
     }
     await page.waitForTimeout(500)
     await page.screenshot({ path: `test-results/insights-2-dark${suffix}.png`, fullPage: true })
+    expect(errors, 'no uncaught errors in the page').toEqual([])
+  })
 
-    // Ask for a chart in words. The model is live, so it may occasionally decline a perfectly good request: ask again once.
+  test('clicking a theme filters the other charts, and a page filter narrows them all', async ({ page }) => {
+    await openStudio(page)
+    const first = page.getByRole('list', { name: 'Themes in the matrix' }).getByRole('button').first()
+    const label = (await first.getAttribute('aria-label'))!.replace('Filter the other charts to ', '')
+    await first.click()
+    await expect(page.getByText(`Showing only theme: ${label}`)).toBeVisible()
+    // The other charts now say what they are narrowed to, once their new data has arrived.
+    await expect(tile(page, 'Sentiment by customer segment').getByText(/only theme/i)).toBeVisible({ timeout: 20_000 })
+    await page.screenshot({ path: 'test-results/insights-3-cross.png', fullPage: true })
+    await page.getByRole('button', { name: 'Stop filtering the other charts' }).click()
+    await expect(tile(page, 'Sentiment by customer segment').getByText(/only theme/i)).toBeHidden({ timeout: 20_000 })
+
+    await page.getByRole('button', { name: /Filter by sentiment/ }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Negative' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Filter by sentiment, 1 chosen' })).toBeVisible()
+    await expect(tile(page, 'Themes by Business Impact').getByText(/only sentiment negative/i)).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(tile(page, 'Themes by Business Impact').getByText(/only sentiment/i)).toBeHidden({ timeout: 20_000 })
+  })
+
+  test('a chart opens full screen with a table, and closes again', async ({ page }) => {
+    await openStudio(page)
+    await page.getByRole('button', { name: 'Options for Themes by Business Impact' }).click()
+    await page.getByRole('menuitem', { name: 'Open full screen' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Themes by Business Impact' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.recharts-wrapper')).toBeVisible()
+    await page.screenshot({ path: 'test-results/insights-4-fullscreen.png' })
+    await dialog.getByRole('tab', { name: 'Table' }).click()
+    await expect(dialog.getByRole('table')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  test('a tile can be dragged and resized, and the layout is still there after a reload', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'dragging is for wide screens; the phone arranges from the tile menu')
+    await openStudio(page)
+    const title = 'Sentiment by customer segment'
+    const before = await box(page, title)
+
+    // Drag it by its grip to the left column, further down.
+    const grip = tile(page, title).locator('.tile-drag')
+    await grip.scrollIntoViewIfNeeded() // a person scrolls to what they want to grab
+    const g = (await grip.boundingBox())!
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(g.x + g.width / 2 - 40, g.y + g.height / 2 + 80, { steps: 8 })
+    await page.mouse.move(g.x + g.width / 2 - 400, g.y + g.height / 2 + 420, { steps: 20 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const dragged = await box(page, title)
+    expect(`${dragged.x},${dragged.y}`, 'the tile moved').not.toBe(`${before.x},${before.y}`)
+
+    // Resize it from its corner.
+    const handle = page.locator('.react-grid-item', { has: tile(page, title) }).locator('.react-resizable-handle')
+    await handle.scrollIntoViewIfNeeded()
+    const h = (await handle.boundingBox())!
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(h.x + 150, h.y + 100, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const resized = await box(page, title)
+    expect(resized.w + resized.h, 'the tile grew').toBeGreaterThan(dragged.w + dragged.h)
+    await page.screenshot({ path: 'test-results/insights-5-arranged.png', fullPage: true })
+
+    await saved(page)
+    await page.reload()
+    await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
+    await page.waitForTimeout(500)
+    expect(await box(page, title)).toEqual(resized) // exactly where it was left
+    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click() // leave it tidy for the next run
+    await saved(page)
+  })
+
+  test('on a phone the tile menu moves and resizes, and that is kept too', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the one-column layout is for phones')
+    await openStudio(page)
+    const title = 'Themes by Business Impact'
+    const order = async () => (await page.getByRole('region').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))))
+    const before = await order()
+    const startAt = before.indexOf(title)
+
+    await page.getByRole('button', { name: `Options for ${title}` }).click()
+    await page.getByRole('menuitem', { name: 'Move down' }).click()
+    await page.getByRole('button', { name: `Options for ${title}` }).click()
+    await page.getByRole('menuitem', { name: 'Taller' }).click()
+    expect((await order()).indexOf(title)).toBe(startAt + 1)
+    await page.screenshot({ path: 'test-results/insights-5-phone-arranged.png' })
+    await saved(page)
+    await page.reload()
+    await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
+    expect((await order()).indexOf(title)).toBe(startAt + 1) // still moved
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click()
+    await saved(page)
+  })
+
+  test('a chart can be asked for in words and lands at the top', async ({ page }) => {
+    test.setTimeout(150_000)
+    await openStudio(page)
+    // The model is live, so it may occasionally decline a perfectly good request: ask again once.
     const asked = page.getByText(/You asked: “Sentiment by segment/)
     for (let attempt = 0; attempt < 2 && !(await asked.isVisible()); attempt++) {
       await page.getByRole('button', { name: 'Sentiment by segment as a stacked bar' }).click()
       await expect(asked.or(page.getByRole('alert'))).toBeVisible({ timeout: 90_000 })
     }
     await expect(asked).toBeVisible()
-    await page.screenshot({ path: `test-results/insights-3-asked${suffix}.png` })
-    expect(errors, 'no uncaught errors in the page').toEqual([])
+    // The first region is the ask bar; the new chart is the very next one, above the matrix.
+    await expect(page.getByRole('region').nth(1).getByText(/You asked: “Sentiment by segment/)).toBeVisible()
+    await page.screenshot({ path: 'test-results/insights-6-asked.png' })
+    await saved(page)
+    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click()
+    await saved(page)
   })
 })

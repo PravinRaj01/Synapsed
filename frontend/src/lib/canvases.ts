@@ -88,6 +88,26 @@ export async function saveCanvas(id: string, body: { doc: WorkflowDoc | Dashboar
 
 // ---------------------------------------------------------------- autosave
 
+/**
+ * A document as text, the same for documents that mean the same: keys in a fixed order, and nothing, null and an empty
+ * list treated alike. The server fills in defaults and writes keys in its own order, so comparing plain JSON would see a
+ * change after every save and save again, for ever.
+ */
+export function stableKey(value: unknown): string {
+  const clean = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(clean)
+    if (v && typeof v === 'object') {
+      const entries = Object.entries(v as Record<string, unknown>)
+        .map(([k, x]) => [k, clean(x)] as const)
+        .filter(([, x]) => x !== null && x !== undefined && !(Array.isArray(x) && x.length === 0))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      return Object.fromEntries(entries)
+    }
+    return v
+  }
+  return JSON.stringify(clean(value))
+}
+
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error' | 'readonly'
 type Saved<T> = { doc: T; version: number }
 
@@ -104,6 +124,8 @@ type AutosaveOptions<T> = {
   /** Load the other person's version (the caller refetches, and puts the result on screen). */
   onReload?: () => void
   delay?: number
+  /** How to tell whether two documents are the same (default: stableKey). */
+  keyOf?: (doc: T) => string
 }
 
 /**
@@ -112,7 +134,7 @@ type AutosaveOptions<T> = {
  * first the saving stops and asks: keep mine (save over theirs) or load theirs.
  */
 export function useAutosave<T>(options: AutosaveOptions<T>) {
-  const { id, saved, doc, enabled, delay = 1500 } = options
+  const { id, saved, doc, enabled, delay = 1500, keyOf = stableKey } = options
   const latest = useRef(options)
   latest.current = options
   const base = useRef({ version: 0, json: '' })
@@ -124,18 +146,18 @@ export function useAutosave<T>(options: AutosaveOptions<T>) {
   const [problem, setProblem] = useState<string | null>(null)
   const [conflict, setConflict] = useState<CanvasConflict | null>(null)
 
-  const json = useMemo(() => (doc === undefined ? '' : JSON.stringify(doc)), [doc])
+  const json = useMemo(() => (doc === undefined ? '' : keyOf(doc)), [doc, keyOf])
 
   // Take on what the server has whenever it loads or changes (never from a background refetch: see useCanvas).
   useEffect(() => {
-    if (saved) base.current = { version: saved.version, json: JSON.stringify(saved.doc) }
-  }, [id, saved])
+    if (saved) base.current = { version: saved.version, json: keyOf(saved.doc) }
+  }, [id, saved, keyOf])
 
   async function run(): Promise<void> {
     clearTimeout(timer.current)
     const { doc: current, id: canvasId, save, onSaved, enabled: allowed } = latest.current
     if (!allowed || !canvasId || current === undefined || blocked.current) return
-    const sent = JSON.stringify(current)
+    const sent = latest.current.keyOf ? latest.current.keyOf(current) : stableKey(current)
     if (sent === base.current.json) return setStatus('saved')
     if (busy.current) {
       again.current = true
@@ -172,7 +194,10 @@ export function useAutosave<T>(options: AutosaveOptions<T>) {
   // A change schedules a save for when the person pauses.
   useEffect(() => {
     if (!enabled || !id || doc === undefined || blocked.current) return
-    if (json === base.current.json) return
+    if (json === base.current.json) {
+      setStatus((s) => (s === 'dirty' ? 'saved' : s)) // changed back to what is saved: nothing is waiting any more
+      return
+    }
     setStatus((s) => (s === 'saving' ? s : 'dirty'))
     timer.current = setTimeout(() => void runRef.current(), delay)
     return () => clearTimeout(timer.current)
