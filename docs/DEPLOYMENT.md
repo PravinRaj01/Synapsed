@@ -62,6 +62,19 @@ The home page must be public, describe the app and link the privacy policy, and 
 3. Narrow the storage bucket's CORS rule from `*` to the frontend origin (browsers upload files straight to storage with presigned URLs).
 4. Delete any throwaway test project.
 
+## Testing without using Vercel's CPU
+
+Vercel Hobby includes 4 hours of Active CPU a month for the whole team, and browser tests against the deployed API used it up once. Run the API on your own machine and point the tests at it:
+
+```
+cd backend
+.venv\Scripts\python -m uvicorn app.main:app --port 8000        # needs backend/.env
+cd ../frontend
+$env:E2E_API_URL = 'http://localhost:8000'                        # PowerShell; bash: export E2E_API_URL=...
+npx playwright test e2e/vault.spec.ts --project=desktop
+```
+The tests still sign in through Neon Auth and use the Neon database, so nothing differs but where the API's code runs. Keep runs against the deployed site (`E2E_BASE_URL=https://synapsed-web.vercel.app`) to one short check after a merge. The API itself is trimmed for the allowance: the name models are not loaded at startup, PyTorch runs on one thread and the Malay model is compressed to int8 (`PII_MALAY_INT8=false` turns that off).
+
 ## Limits to know about (Vercel Hobby)
 
 - 2 GB memory and 1 vCPU per function; this API uses about 0.65 GB with both name models loaded.

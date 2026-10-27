@@ -27,10 +27,22 @@ _EDGE_PUNCT = ".,;:!?()[]{}\"'“”‘’…"
 
 @lru_cache
 def _malay():
+    import warnings
+
+    import torch
     from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-    name = get_settings().pii_malay_model
-    return AutoTokenizer.from_pretrained(name), AutoModelForTokenClassification.from_pretrained(name).eval()
+    # One thread: the server has one vCPU, and the host bills the CPU time of every thread, so spreading a small
+    # model over many cores multiplies the bill (measured: 2.4 s vs 0.25 s of CPU for the same 4 KB of text).
+    torch.set_num_threads(1)
+    settings = get_settings()
+    name = settings.pii_malay_model
+    model = AutoModelForTokenClassification.from_pretrained(name).eval()
+    if settings.pii_malay_int8:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # torch warns that this call moved to another library; it still works
+            model = torch.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
+    return AutoTokenizer.from_pretrained(name), model
 
 
 def _trim(text: str, start: int, end: int) -> Span | None:

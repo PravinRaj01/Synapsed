@@ -55,7 +55,8 @@ class Settings(BaseSettings):
 
     # Local name-detection models for non-English text (blank disables a model).
     pii_malay_model: str = "mesolitica/ner-t5-small-standard-bahasa-cased"
-    pii_warmup: bool = False  # load the models at startup instead of on first use
+    pii_warmup: bool = False  # load the models at startup instead of on first use (costs CPU on every cold start)
+    pii_malay_int8: bool = True  # compress the Malay model to int8: about half the CPU, same names found on tests
 
     # Ingestion limits and tools.
     max_upload_mb: int = 50
