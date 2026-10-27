@@ -1,8 +1,8 @@
 """Set (or show) the browser CORS rules on the upload bucket.
 
-Run from backend/ so the settings read .env:
-    python scripts/set_bucket_cors.py --show
-    python scripts/set_bucket_cors.py --origin https://synapsed-web.vercel.app
+Run from backend/ (so the settings read .env) with PYTHONPATH=. :
+    PYTHONPATH=. python scripts/set_bucket_cors.py --show
+    PYTHONPATH=. python scripts/set_bucket_cors.py --origin https://synapsed-web.vercel.app
 Add --dev to also allow http://localhost:5173.
 """
 

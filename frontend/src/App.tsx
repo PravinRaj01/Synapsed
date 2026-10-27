@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
@@ -7,18 +7,26 @@ import { RequireAuth } from '@/components/layout/RequireAuth'
 import { PublicLayout } from '@/components/public/PublicLayout'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { authClient } from '@/lib/auth'
-import Landing from '@/pages/Landing'
-import { Privacy, Terms } from '@/pages/Legal'
 import Login from '@/pages/Login'
-import Dashboard from '@/pages/Dashboard'
-import Onboarding from '@/pages/Onboarding'
-import Vault from '@/pages/Vault'
-import Chat from '@/pages/Chat'
-import Roadmap from '@/pages/Roadmap'
-import Settings from '@/pages/Settings'
 import { useTheme } from '@/stores/theme'
 
-const Laboratory = lazy(() => import('@/pages/Laboratory')) // React Flow and the charts load only when the laboratory opens
+// Every page except sign-in is its own chunk, so a visitor downloads only the screen they open (React Flow and the
+// charts, for one, load only when the laboratory opens).
+const Landing = lazy(() => import('@/pages/Landing'))
+const Privacy = lazy(() => import('@/pages/Legal').then((m) => ({ default: m.Privacy })))
+const Terms = lazy(() => import('@/pages/Legal').then((m) => ({ default: m.Terms })))
+const Dashboard = lazy(() => import('@/pages/Dashboard'))
+const Onboarding = lazy(() => import('@/pages/Onboarding'))
+const Vault = lazy(() => import('@/pages/Vault'))
+const Chat = lazy(() => import('@/pages/Chat'))
+const Roadmap = lazy(() => import('@/pages/Roadmap'))
+const Settings = lazy(() => import('@/pages/Settings'))
+const Laboratory = lazy(() => import('@/pages/Laboratory'))
+
+/** Keeps the surrounding layout on screen while a page's chunk loads. */
+function Page({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}>{children}</Suspense>
+}
 
 export default function App() {
   const navigate = useNavigate()
@@ -43,19 +51,19 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<PublicLayout />}>
-        <Route path="/" element={<Landing />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
+        <Route path="/" element={<Page><Landing /></Page>} />
+        <Route path="/privacy" element={<Page><Privacy /></Page>} />
+        <Route path="/terms" element={<Page><Terms /></Page>} />
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/vault" element={<Vault />} />
-          <Route path="/chat" element={<Chat />} />
-          <Route path="/roadmap" element={<Roadmap />} />
-          <Route path="/laboratory" element={<Suspense fallback={null}><Laboratory /></Suspense>} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/dashboard" element={<Page><Dashboard /></Page>} />
+          <Route path="/vault" element={<Page><Vault /></Page>} />
+          <Route path="/chat" element={<Page><Chat /></Page>} />
+          <Route path="/roadmap" element={<Page><Roadmap /></Page>} />
+          <Route path="/laboratory" element={<Page><Laboratory /></Page>} />
+          <Route path="/settings" element={<Page><Settings /></Page>} />
+          <Route path="/onboarding" element={<Page><Onboarding /></Page>} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
