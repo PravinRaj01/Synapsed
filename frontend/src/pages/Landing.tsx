@@ -12,16 +12,23 @@ const STEPS = [
   { icon: Send, title: 'Hand it to your team', text: 'Write a PRD from the evidence in one click, download it, or send it to your own Jira as an issue.' },
 ] as const
 
+const WORDS = [
+  { term: 'Pain point', text: 'One problem or request a customer mentions, pulled out of an interview, ticket or survey with their own words.' },
+  { term: 'Theme', text: 'A recurring problem. Pain points from different customers that say the same thing are grouped under one name, such as “Report exports time out”, so you see the big problems instead of a pile of quotes.' },
+  { term: 'Business impact', text: 'How a theme ranks: how many customers raise it, how severe it is, and how much their customer group counts for your business.' },
+] as const
+
 const FEATURES = [
   { id: 'dashboard', title: 'See what matters at a glance', text: 'How many problems were found, which themes weigh most, and how customers sounded about them, so you know where to look first.', image: 'dashboard' },
   { id: 'report', title: 'A report that shows its work', text: 'Every theme is ranked by customer weight times severity, split by customer segment, and opens to the exact quotes and the source they came from.', image: 'problem-space' },
-  { id: 'insights', title: 'Ask for a chart in plain words', text: 'The opportunity matrix and ready-made charts, plus a box that turns a request like “severity by segment” into a chart you can check as a table.', image: 'insights' },
+  { id: 'insights', title: 'A dashboard you arrange yourself', text: 'Ask for a chart in plain words, filter every chart at once, click a bar to filter the others, drag and resize the tiles, and open any chart full screen. Your layout is saved for the whole team.', image: 'insights' },
+  { id: 'builder', title: 'Build your own analysis workflow', text: 'On a whole-page canvas, join steps together: choose which sources to look at, narrow them, analyse them, then see the ranked themes, a chart, the roadmap, a forecast or a what-if right inside each step. Press Run and watch it work.', image: 'builder' },
   { id: 'board', title: 'A board your team can act on', text: 'Drag cards between Now, Next and Later, edit the scores, and open a card to write its PRD. Personas for each customer group sit beside it.', image: 'board' },
 ] as const
 
 const MORE = [
   { icon: Sparkles, title: 'Chat with your research', text: 'Ask a question and get an answer built only from your sources, with clickable footnotes. If the evidence is not there, it says so.' },
-  { icon: Layers, title: 'Laboratory', text: 'Watch the analysis pipeline step by step, replay any run, and test what-if scenarios on customer weights and trends.' },
+  { icon: Layers, title: 'Laboratory', text: 'Besides the workflow builder: watch the analysis pipeline step by step, replay any run, and test what-if scenarios on customer weights and trends.' },
   { icon: Quote, title: 'Evidence on every claim', text: 'Quotes are checked to exist in the source text, so a decision always points back to something a customer really said.' },
 ] as const
 
@@ -82,6 +89,20 @@ export default function Landing() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section aria-labelledby="words" className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
+        <Reveal className="rounded-card border border-line bg-inner p-6 sm:p-8">
+          <h2 id="words" className="text-lg font-semibold text-ink">The words, in plain language</h2>
+          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+            {WORDS.map((w) => (
+              <div key={w.term}>
+                <dt className="font-medium text-ink">{w.term}</dt>
+                <dd className="mt-1 text-muted">{w.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </Reveal>
       </section>
 
       <section id="features" className="mx-auto max-w-6xl scroll-mt-20 space-y-16 px-4 py-10 sm:px-6">

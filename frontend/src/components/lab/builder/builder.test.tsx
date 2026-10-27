@@ -105,11 +105,11 @@ describe('the workflow on a small screen', () => {
     await user.click(screen.getByRole('button', { name: 'Edit Source' }))
     const sheet = await screen.findByRole('dialog', { name: 'Source' })
     await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Start from' }), 'pick')
-    expect(await within(sheet).findByRole('checkbox', { name: 'Interview with Dana' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('checkbox', { name: 'Survey export' })).toBeInTheDocument()
-    expect(within(sheet).queryByRole('checkbox', { name: 'Draft notes' })).not.toBeInTheDocument() // staged: it cannot be analysed yet
+    expect(await within(sheet).findByRole('checkbox', { name: /Interview with Dana/ })).toBeInTheDocument()
+    expect(within(sheet).getByRole('checkbox', { name: /Survey export/ })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('checkbox', { name: /Draft notes/ })).not.toBeInTheDocument() // staged: it cannot be analysed yet
     expect(within(sheet).getByText(/Pick at least one source/)).toBeInTheDocument()
-    await user.click(within(sheet).getByRole('checkbox', { name: 'Survey export' }))
+    await user.click(within(sheet).getByRole('checkbox', { name: /Survey export/ }))
     expect(within(sheet).queryByText(/Pick at least one source/)).not.toBeInTheDocument()
   })
 
@@ -124,6 +124,19 @@ describe('the workflow on a small screen', () => {
     expect(within(sheet).getByRole('combobox', { name: 'Measure' })).toHaveValue('impact')
     await user.click(within(sheet).getByRole('button', { name: 'Close settings' }))
     expect(screen.getByText(/6 weeks ahead/)).toBeInTheDocument() // the node shows what it is now set to
+  })
+
+  it('shows each source with its type, and explains the words in a help dialog', async () => {
+    const user = show()
+    await user.click(screen.getByRole('button', { name: 'How the builder works' }))
+    const help = await screen.findByRole('dialog', { name: 'How the builder works' })
+    expect(within(help).getByText(/A recurring problem/)).toBeInTheDocument()
+    expect(within(help).getByText(/Pain points from different sources that say the same thing/)).toBeInTheDocument()
+    await user.click(within(help).getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('button', { name: 'Edit Source' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Source' })
+    await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Start from' }), 'pick')
+    expect(await within(sheet).findByRole('checkbox', { name: 'Survey export (Survey)' })).toBeInTheDocument()
   })
 
   it('removes a node and what was joined to it', async () => {

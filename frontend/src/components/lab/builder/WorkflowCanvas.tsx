@@ -13,6 +13,7 @@ import type { Doc, NodeType, WNode } from '@/lib/workflow/registry'
 import type { useRun } from '@/lib/workflow/useRun'
 import type { useWorkflow } from '@/lib/workflow/useWorkflow'
 import { useTheme } from '@/stores/theme'
+import { HelpDialog } from './HelpDialog'
 import { Inspector } from './Inspector'
 import { RunControls } from './RunControls'
 import { DRAG_TYPE, Palette } from './Palette'
@@ -196,6 +197,7 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
             <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." />
             <Problems issues={issues} onShow={show} />
             <RunControls run={run} canManage={canManage} issues={issues} />
+            <HelpDialog />
             <Button size="sm" variant="ghost" onClick={() => rf.fitView({ ...FIT, duration: 300 })} aria-label="Fit the workflow in view"><Maximize2 className="size-3.5" aria-hidden /></Button>
             {canManage && <Button size="sm" variant="ghost" onClick={() => flow.resetToStarter()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>}
           </div>

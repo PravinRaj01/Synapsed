@@ -39,7 +39,7 @@ export const KINDS: Record<NodeType, Kind> = {
     accepts: ['slice'], gives: 'slice', config: () => ({ join_similarity: null, new_similarity: null, agent_max_steps: null, batch_size: null, roadmap: true }),
   },
   themes: {
-    label: 'Themes', blurb: 'The ranked themes found in these sources.', icon: Waypoints,
+    label: 'Themes', blurb: 'The recurring problems (themes) found in these sources, ranked by business impact.', icon: Waypoints,
     accepts: ['slice'], gives: 'themes', config: () => ({ limit: 8, measure: 'impact' }),
   },
   chart: {

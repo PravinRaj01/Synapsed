@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { inputClass } from '@/components/ui/Field'
 import { cn } from '@/lib/cn'
@@ -83,15 +84,28 @@ export function Check({ label, checked, onChange, hint }: { label: string; check
 /** Several of a list ticked. Nothing ticked means "no rule" for that field. */
 export function CheckList<T extends string | number>({ label, options, value, onChange, empty = 'Nothing to choose from yet.', hint }: { label: string; options: { value: T; label: string }[]; value: T[] | undefined; onChange: (value: T[]) => void; empty?: string; hint?: string }) {
   const chosen = value ?? []
+  const [query, setQuery] = useState('')
+  const searchable = options.length > 8
+  const shown = searchable && query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options
   return (
     <Group label={label} hint={hint}>
       {options.length === 0 ? (
         <p className="text-xs text-muted">{empty}</p>
       ) : (
-        <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-inner bg-inner p-2.5">
-          {options.map((o) => (
+        <div className="space-y-2">
+          {searchable && (
+            <label className="relative block">
+              <span className="sr-only">Search {label.toLowerCase()}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted" aria-hidden />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" className={cn(compact, 'pl-9')} />
+            </label>
+          )}
+          <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-inner bg-inner p-2.5">
+          {shown.length === 0 && <p className="text-xs text-muted">Nothing matches.</p>}
+          {shown.map((o) => (
             <Check key={String(o.value)} label={o.label} checked={chosen.includes(o.value)} onChange={(on) => onChange(on ? [...chosen, o.value] : chosen.filter((v) => v !== o.value))} />
           ))}
+          </div>
         </div>
       )}
     </Group>
