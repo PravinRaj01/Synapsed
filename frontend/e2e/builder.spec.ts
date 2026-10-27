@@ -1,0 +1,136 @@
+import { goTo } from './helpers/nav.js'
+import { expect, test, type Page } from '@playwright/test'
+
+// Needs a signed-in owner or PM whose active campaign exists (no analysis is run here).
+const email = process.env.E2E_EMAIL
+const password = process.env.E2E_PASSWORD
+
+test.describe('laboratory workflow builder', () => {
+  test.skip(!email || !password, 'E2E_EMAIL and E2E_PASSWORD are not set')
+
+  async function open(page: Page) {
+    await page.goto('/login')
+    await page.getByLabel('Email').fill(email!)
+    await page.getByLabel('Password').fill(password!)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
+    await goTo(page, 'Laboratory', 'Workflow builder')
+    await expect(page).toHaveURL(/\/laboratory\/builder$/)
+  }
+  const saved = (page: Page) => expect(page.getByText('All changes saved')).toBeVisible({ timeout: 15_000 })
+  const node = (page: Page, kind: string) => page.getByLabel(`${kind} node`)
+  const edges = (page: Page) => page.locator('.react-flow__edge')
+  const dragHandle = async (page: Page, from: string, to: string) => {
+    const a = (await page.getByLabel(from).boundingBox())!
+    const b = (await page.getByLabel(to).boundingBox())!
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+    await page.mouse.down()
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 6 })
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
+    await page.mouse.up()
+  }
+
+  test('the builder fills the page, with the starter workflow ready', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone gets the list')
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await open(page)
+    const canvas = page.getByRole('group', { name: 'Workflow canvas' })
+    await expect(canvas).toBeVisible()
+    const box = (await canvas.boundingBox())!
+    const view = page.viewportSize()!
+    expect(box.height, 'the canvas runs to the bottom of the window').toBeGreaterThan(view.height - 100)
+    expect(box.width, 'and almost the whole width: only the icon rail sits beside it').toBeGreaterThan(view.width - 100)
+    for (const kind of ['Source', 'Analyse', 'Themes', 'Roadmap', 'Chart', 'Forecast']) await expect(node(page, kind)).toBeVisible()
+    await expect(edges(page)).toHaveCount(5)
+    await expect(page.getByText('No problems')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page itself does not scroll').toBeLessThanOrEqual(view.height)
+    await page.screenshot({ path: 'test-results/builder-1-starter.png' })
+    expect(errors).toEqual([])
+  })
+
+  test('nodes can be added, wired, refused when wrong, set, deleted, and it is all still there after a reload', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone gets the list')
+    await open(page)
+
+    // Add a Filter from the palette: it appears selected, with its settings open and a problem flagged (nothing feeds it).
+    await page.getByRole('button', { name: 'Add Filter' }).click()
+    await expect(node(page, 'Filter')).toBeVisible()
+    const settings = page.getByRole('complementary', { name: 'Filter settings' })
+    await expect(settings).toBeVisible()
+    await expect(settings.getByText(/Filter needs an input/)).toBeVisible()
+
+    // Wire it up by dragging from the Source's output to the Filter's input.
+    await dragHandle(page, 'Source output', 'Filter input')
+    await expect(edges(page)).toHaveCount(6)
+    await expect(settings.getByText(/Filter needs an input/)).toBeHidden()
+
+    // A wrong connection is refused and says why: themes cannot feed a forecast.
+    await dragHandle(page, 'Themes output', 'Forecast input')
+    await expect(edges(page)).toHaveCount(6)
+
+    // Settings change what the node shows.
+    await node(page, 'Themes').click()
+    const themes = page.getByRole('complementary', { name: 'Themes settings' })
+    await themes.getByLabel('How many themes').fill('5')
+    await expect(node(page, 'Themes').getByText('Top 5 by business impact')).toBeVisible()
+    await page.screenshot({ path: 'test-results/builder-2-edited.png' })
+
+    // Delete the new Filter with the keyboard: its connection goes too.
+    await node(page, 'Filter').click()
+    await page.keyboard.press('Delete')
+    await expect(node(page, 'Filter')).toHaveCount(0)
+    await expect(edges(page)).toHaveCount(5)
+
+    // It saved itself; a reload brings the same workflow back.
+    await saved(page)
+    await page.reload()
+    await expect(node(page, 'Themes').getByText('Top 5 by business impact')).toBeVisible({ timeout: 30_000 })
+    await expect(node(page, 'Filter')).toHaveCount(0)
+    await expect(edges(page)).toHaveCount(5)
+    await saved(page)
+  })
+
+  test('a node can be dragged, and where it was left is kept', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone gets the list')
+    await open(page)
+    const before = (await node(page, 'Forecast').boundingBox())!
+    await page.mouse.move(before.x + 40, before.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 120, before.y - 80, { steps: 10 })
+    await page.mouse.up()
+    const after = (await node(page, 'Forecast').boundingBox())!
+    expect(after.x).not.toBe(before.x)
+    await saved(page)
+    await page.reload()
+    await expect(node(page, 'Forecast')).toBeVisible({ timeout: 30_000 })
+    const kept = (await node(page, 'Forecast').boundingBox())!
+    expect(Math.abs(kept.x - after.x)).toBeLessThan(40) // the view refits on load, so compare roughly
+    await page.getByRole('button', { name: 'Start again' }).click()
+    await saved(page)
+  })
+
+  test('on a phone the workflow is a list: add, set, and keep', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the list is for small screens')
+    await open(page)
+    const steps = page.getByRole('list', { name: 'Workflow steps' })
+    await expect(steps.getByRole('listitem')).toHaveCount(6)
+    await page.screenshot({ path: 'test-results/builder-3-phone-list.png', fullPage: true })
+
+    await page.getByRole('button', { name: /Add a node/ }).click()
+    await page.getByRole('menuitem', { name: 'Filter' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Filter' })
+    await sheet.getByRole('combobox', { name: /Input from/ }).selectOption({ label: 'Source: All approved sources' })
+    await sheet.getByRole('button', { name: 'Close settings' }).click()
+    await expect(steps.getByRole('listitem')).toHaveCount(7)
+    await page.screenshot({ path: 'test-results/builder-4-phone-added.png', fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+    await saved(page)
+    await page.reload()
+    await expect(steps.getByRole('listitem')).toHaveCount(7, { timeout: 30_000 })
+    await page.getByRole('button', { name: 'Start again' }).click()
+    await saved(page)
+    await expect(steps.getByRole('listitem')).toHaveCount(6)
+  })
+})

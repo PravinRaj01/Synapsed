@@ -29,7 +29,7 @@ describe('the navigation', () => {
 describe('where a bare section address and an old ?tab= link land', () => {
   it('goes to the first sub-page when no tab was asked for', () => {
     expect(land('roadmap')).toBe('/roadmap/problem-space')
-    expect(land('laboratory')).toBe('/laboratory/pipeline')
+    expect(land('laboratory')).toBe('/laboratory/builder')
     expect(land('settings')).toBe('/settings/workspace')
     expect(land('vault')).toBe('/vault/sources')
   })

@@ -20,6 +20,7 @@ const dl = vi.hoisted(() => ({ downloadText: vi.fn() }))
 vi.mock('@/lib/download', () => dl)
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
+vi.mock('@/components/lab/builder/WorkflowBuilder', () => ({ default: ({ campaignId }: { campaignId: string }) => <div>Workflow builder for {campaignId}</div> })) // its own tests cover it
 // React Flow measures the screen, which jsdom cannot; draw each node with its own component instead (the real canvas is checked in the browser).
 vi.mock('@xyflow/react', () => ({
   ReactFlow: ({ nodes, nodeTypes }: { nodes: { id: string; type: string; data: unknown }[]; nodeTypes: Record<string, ComponentType<{ id: string; data: unknown }>> }) => (
@@ -52,7 +53,7 @@ const finished = {
 
 let state: { runs: ReturnType<typeof run>[]; detail: Record<string, typeof finished>; waiting: number; fail?: string }
 
-function setup(over: Partial<typeof state> = {}, url = '/laboratory') {
+function setup(over: Partial<typeof state> = {}, url = '/laboratory/pipeline') {
   state = { runs: [run('r1')], detail: { r1: finished }, waiting: 0, ...over }
   http.GET.mockImplementation(async (path: string, opts?: { params?: { path?: { run_id?: string } } }) => {
     if (path === '/api/v1/campaigns') return { data: [campaign] }
@@ -356,7 +357,13 @@ describe('the scenario tab', () => {
 })
 
 describe('the laboratory sub-pages', () => {
-  it('opens the pipeline on the bare section address', async () => {
+  it('opens the workflow builder on the bare section address, with the whole page for the canvas', async () => {
+    setup({}, '/laboratory')
+    expect(await screen.findByText('Workflow builder for c1')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument() // the canvas has its own toolbar
+  })
+
+  it('opens the pipeline from its address', async () => {
     setup()
     await screen.findByTestId('flow')
     expect(screen.getByRole('heading', { level: 1, name: 'Pipeline' })).toBeInTheDocument()

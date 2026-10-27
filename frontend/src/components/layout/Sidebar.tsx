@@ -1,5 +1,7 @@
 import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useLocation } from 'react-router'
 import { cn } from '@/lib/cn'
+import { isFullBleed } from '@/lib/nav'
 import { useSignOut } from '@/lib/session'
 import { useLayout } from '@/stores/layout'
 import { SidebarNav } from './SidebarNav'
@@ -7,7 +9,9 @@ import { ThemeToggle } from './ThemeToggle'
 
 /** The desktop side panel: the page navigation, then theme, sign out and a button that shrinks it to an icon rail. */
 export function Sidebar() {
-  const { sidebarCollapsed: collapsed, toggleSidebar } = useLayout()
+  const { sidebarCollapsed, toggleSidebar } = useLayout()
+  const bleed = isFullBleed(useLocation().pathname)
+  const collapsed = sidebarCollapsed || bleed // a canvas wants the room: the rail shows there, without changing the saved choice
   const signOut = useSignOut()
   return (
     <aside
@@ -22,6 +26,7 @@ export function Sidebar() {
         <button type="button" onClick={() => signOut.mutate()} aria-label="Sign out" title="Sign out" className="grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-inner hover:text-ink">
           <LogOut className="size-5" aria-hidden />
         </button>
+        {!bleed && (
         <button
           type="button"
           onClick={toggleSidebar}
@@ -31,6 +36,7 @@ export function Sidebar() {
         >
           {collapsed ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
         </button>
+        )}
       </div>
     </aside>
   )
