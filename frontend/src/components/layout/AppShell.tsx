@@ -1,9 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Tour } from '@/components/tour/Tour'
+import { preloadAppPages } from '@/lib/pages'
 import { CampaignScope } from './CampaignScope'
 import { Logo } from './Logo'
 import { MobileNav } from './MobileNav'
+import { PageErrorBoundary } from './PageErrorBoundary'
 import { Sidebar } from './Sidebar'
 import { UserMenu } from './UserMenu'
 
@@ -11,6 +14,11 @@ import { UserMenu } from './UserMenu'
 export function AppShell() {
   const location = useLocation()
   const section = location.pathname.split('/')[1] // moving between a section's sub-pages keeps the page in place
+  useEffect(() => {
+    // Fetch the other pages' code once the app is up, so a first visit is rarely a wait.
+    const timer = setTimeout(preloadAppPages, 1500)
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <div className="min-h-dvh bg-canvas [--header-h:4rem]">
       <Tour />
@@ -31,7 +39,9 @@ export function AppShell() {
           <div className="mx-auto w-full max-w-[1400px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={section} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-                <Outlet />
+                <PageErrorBoundary resetKey={location.pathname}>
+                  <Outlet />
+                </PageErrorBoundary>
               </motion.div>
             </AnimatePresence>
           </div>

@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { cn } from '@/lib/cn'
 import { defaultPath, NAV_SECTIONS, sectionFor, SETTINGS_SECTION, type NavSection } from '@/lib/nav'
+import { preloadPage } from '@/lib/pages'
 
 const row = 'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors'
 const rest = 'text-muted hover:bg-inner hover:text-ink'
@@ -21,6 +22,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
   useEffect(() => setChosen(null), [active])
   const open = chosen ?? active
   const tour = `nav-${section.id}`
+  const warm = { onPointerEnter: () => preloadPage(section.id), onFocus: () => preloadPage(section.id) } // fetch the page's code as the pointer or focus arrives
 
   if (!section.children) {
     return (
@@ -28,6 +30,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
         <NavLink
           to={section.to}
           data-tour={tour}
+          {...warm}
           title={collapsed ? section.label : undefined}
           aria-label={collapsed ? section.label : undefined}
           onClick={onNavigate}
@@ -45,7 +48,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
     return (
       <li>
         <Menu.Root>
-          <Menu.Trigger data-tour={tour} title={section.label} aria-label={section.label} className={cn(iconButton, active ? 'bg-inner text-ink' : rest)}>
+          <Menu.Trigger data-tour={tour} {...warm} title={section.label} aria-label={section.label} className={cn(iconButton, active ? 'bg-inner text-ink' : rest)}>
             <Icon className="size-5" aria-hidden />
           </Menu.Trigger>
           <Menu.Portal>
@@ -70,6 +73,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
       <button
         type="button"
         data-tour={tour}
+        {...warm}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {
