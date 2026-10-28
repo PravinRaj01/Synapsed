@@ -6,6 +6,7 @@ import { KINDS, withDefaults, type Doc, type Full, type WNode } from '@/lib/work
 import { summarize } from '@/lib/workflow/summary'
 import type { NodeState } from '@/lib/workflow/execute'
 import { SelectField } from './controls'
+import { AddToStudio } from './AddToStudio'
 import { RunInfo } from './RunInfo'
 import { AnalyseForm, ChartForm, FilterForm, ForecastForm, RoadmapForm, SourceForm, ThemesForm, WhatIfForm } from './forms'
 
@@ -52,6 +53,7 @@ export function NodeSettings({ doc, node, campaignId, issues, state, readOnly, o
         </ul>
       )}
       <RunInfo state={state} />
+      <AddToStudio campaignId={campaignId} node={node} state={state} />
       <fieldset disabled={readOnly} className="min-w-0 space-y-5 disabled:opacity-70">
         {kind.accepts.length > 0 && (
           <SelectField

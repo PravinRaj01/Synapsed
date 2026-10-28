@@ -1,35 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/Button'
 import { AskForecast } from './AskForecast'
+import { ForecastChart } from './ForecastChart'
 import { Card, CardTitle } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { formatValue } from '@/lib/charts'
-import { forecastRows, forecastTable, horizonChoices, METRIC_LABEL, trendText, useForecast, type Metric, type Row } from '@/lib/scenario'
+import { forecastRows, forecastTable, horizonChoices, METRIC_LABEL, trendText, useForecast, type Metric } from '@/lib/scenario'
 import { useSegments, useThemes } from '@/lib/vault'
 
 type View = 'chart' | 'table'
-
-/** An actual point is solid; the week still filling up is hollow, because it will keep growing. */
-function ActualDot({ cx, cy, payload }: { cx?: number; cy?: number; payload?: Row }) {
-  if (cx === undefined || cy === undefined || payload?.actual === undefined) return <g />
-  return <circle cx={cx} cy={cy} r={4} fill={payload.partial ? 'var(--card)' : 'var(--series-1)'} stroke="var(--series-1)" strokeWidth={2} />
-}
-
-function Tip({ active, payload }: { active?: boolean; payload?: { payload: Row }[] }) {
-  const row = payload?.[0]?.payload
-  if (!active || !row) return null
-  return (
-    <div className="rounded-inner border border-line bg-card px-3 py-2 text-xs shadow-card">
-      <p className="font-medium text-ink">Week of {row.label}{row.partial ? ' (so far)' : ''}</p>
-      {row.actual !== undefined && <p className="text-muted">Actual {formatValue(row.actual)}</p>}
-      {row.range && <p className="text-muted">Forecast {formatValue(row.forecast ?? 0)} (range {formatValue(row.range[0])} to {formatValue(row.range[1])})</p>}
-    </div>
-  )
-}
 
 /** The weekly history of pain points (or business impact) and a short forecast with its range, always labelled an estimate. */
 export function ForecastCard({ campaignId }: { campaignId: string }) {
@@ -108,20 +89,7 @@ export function ForecastCard({ campaignId }: { campaignId: string }) {
         ) : f && rows.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted">There are no pain points for this selection yet, so there is nothing to chart.</p>
         ) : f && view === 'chart' ? (
-          <div className="h-72 w-full" role="img" aria-label={`${METRIC_LABEL[metric]} by week with a forecast. ${trend ?? f.note} The same numbers are in the table view.`}>
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted)' }} tickLine={false} axisLine={{ stroke: 'var(--line)' }} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<Tip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                {f.forecast && <Area dataKey="range" name="80% range" stroke="none" fill="var(--series-2)" fillOpacity={0.18} isAnimationActive={false} legendType="square" />}
-                <Line dataKey="actual" name="Actual" stroke="var(--series-1)" strokeWidth={2} dot={<ActualDot />} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls />
-                {f.forecast && <Line dataKey="forecast" name="Forecast" stroke="var(--series-2)" strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
+          <div className="h-72 w-full"><ForecastChart forecast={f} rows={rows} /></div>
         ) : f ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
@@ -14,6 +15,12 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+const studio = vi.hoisted(() => ({ changeDashboard: vi.fn() }))
+vi.mock('@/lib/studio', () => studio)
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+
+import type { NodeState } from '@/lib/workflow/execute'
 import type { Doc } from '@/lib/workflow/registry'
 import { STARTER } from '@/lib/workflow/starter'
 import { validate } from '@/lib/workflow/compile'
@@ -21,15 +28,17 @@ import { WorkflowList } from './WorkflowList'
 
 const source = (id: string, title: string, over = {}) => ({ id, title, source_type: 'interview', language: 'en', status: 'approved', segment_id: null, segment: null, ...over })
 
+let workspaceRole = 'owner'
 http.GET.mockImplementation(async (path: string) => {
   if (path === '/api/v1/resources') return { data: [source('r1', 'Interview with Dana'), source('r2', 'Survey export', { source_type: 'survey', language: 'ms' }), source('r3', 'Draft notes', { status: 'staged' })] }
   if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [{ id: 's1', name: 'Enterprise', weight: 3 }] }
   if (path === '/api/v1/campaigns/{campaign_id}/themes') return { data: [{ id: 't1', label: 'Exports' }] }
+  if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'W', role: workspaceRole }] }
   return { data: [] }
 })
 
 /** The list with a real, editable workflow behind it (the saving is covered with the hook). */
-function Harness({ canManage = true, start = STARTER }: { canManage?: boolean; start?: Doc }) {
+function Harness({ canManage = true, start = STARTER, states = {} }: { canManage?: boolean; start?: Doc; states?: Record<string, NodeState> }) {
   const [doc, setDoc] = useState<Doc>(start)
   const flow = {
     doc,
@@ -39,15 +48,17 @@ function Harness({ canManage = true, start = STARTER }: { canManage?: boolean; s
     canManage,
     save: { status: canManage ? ('saved' as const) : ('readonly' as const), problem: null, conflict: null, keepMine: vi.fn(), loadTheirs: vi.fn(), retry: vi.fn() },
   }
-  const run = { states: {}, status: 'idle', announcement: '', previewing: false, running: false, run: vi.fn(), stop: vi.fn() }
+  const run = { states, status: 'idle', announcement: '', previewing: false, running: false, run: vi.fn(), stop: vi.fn() }
   return <WorkflowList flow={flow as never} run={run as never} campaignId="c1" />
 }
 
 const show = (props = {}) => {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <Harness {...props} />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Harness {...props} />
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
   return userEvent.setup()
 }
@@ -150,6 +161,57 @@ describe('the workflow on a small screen', () => {
     expect(within(sheet).getByText(/Only very close complaints are merged/)).toBeInTheDocument()
     await user.click(within(sheet).getByRole('button', { name: 'Close settings' }))
     expect(screen.getByText('Stricter theme grouping')).toBeInTheDocument()
+  })
+
+  it('offers a chart for the Insights Studio only once it has been drawn, with the sources it was built on', async () => {
+    studio.changeDashboard.mockResolvedValue({ added: true })
+    const user = show()
+    await user.click(screen.getByRole('button', { name: 'Edit Chart' }))
+    const before = await screen.findByRole('dialog', { name: 'Chart' })
+    expect(within(before).getByRole('button', { name: /Add to Insights Studio/ })).toBeDisabled()
+    expect(within(before).getByText(/Run the workflow first/)).toBeInTheDocument()
+  })
+
+  it('adds a drawn chart to the dashboard, and says so', async () => {
+    studio.changeDashboard.mockReset()
+    studio.changeDashboard.mockImplementation(async (_client: unknown, _campaign: string, change: (d: { tiles: unknown[] }) => { tiles: { kind: string; spec?: { resources: string[] } }[] }) => {
+      const next = change({ tiles: [] })
+      expect(next.tiles[0]).toMatchObject({ kind: 'chart', spec: { resources: ['r2'] } }) // exactly what was drawn, scoped as it was
+      return { added: true }
+    })
+    const drawn = { status: 'done', log: [], result: { kind: 'chart', spec: { type: 'bar', x: 'theme', y: 'insights', split_by: null, filters: [], limit: 8, title: 'Mine', since: null, until: null, resources: ['r2'] }, result: { x: ['A'], series: [{ name: 's', values: [1] }], measure: 'm' } } } as NodeState
+    const user = show({ states: { 'chart-1': drawn } })
+    await user.click(screen.getByRole('button', { name: 'Edit Chart' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Chart' })
+    await user.click(within(sheet).getByRole('button', { name: /Add to Insights Studio/ }))
+    expect(studio.changeDashboard).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledWith('Chart added to the Insights Studio.', expect.objectContaining({ action: expect.objectContaining({ label: 'Open it' }) }))
+  })
+
+  it('adds a forecast with the settings on the node, titled with the names it covers, and warns when the dashboard is full', async () => {
+    studio.changeDashboard.mockReset()
+    studio.changeDashboard.mockImplementation(async (_c: unknown, _id: string, change: (d: { tiles: unknown[] }) => { tiles: { kind: string; title: string; forecast: { horizon_weeks: number } }[] }) => {
+      const next = change({ tiles: [] })
+      expect(next.tiles[0]).toMatchObject({ kind: 'forecast', forecast: { horizon_weeks: 4 } })
+      expect(next.tiles[0].title).toBe('New pain points per week, 4 weeks ahead')
+      return { added: false, reason: 'full' }
+    })
+    const user = show()
+    await user.click(screen.getByRole('button', { name: 'Edit Forecast' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Forecast' })
+    const add = within(sheet).getByRole('button', { name: /Add to Insights Studio/ })
+    expect(add).toBeEnabled() // a forecast needs no run: its settings are all it needs
+    await user.click(add)
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/most tiles it can hold/))
+  })
+
+  it('does not offer it to someone who cannot change the shared dashboard', async () => {
+    workspaceRole = 'viewer'
+    const user = show({ canManage: false })
+    await user.click(screen.getByRole('button', { name: 'View Chart' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Chart' })
+    expect(within(sheet).queryByRole('button', { name: /Add to Insights Studio/ })).not.toBeInTheDocument()
+    workspaceRole = 'owner'
   })
 
   it('removes a node and what was joined to it', async () => {

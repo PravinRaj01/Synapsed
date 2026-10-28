@@ -1636,12 +1636,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "chart" | "matrix";
+            kind: "chart" | "matrix" | "forecast";
             /** Title */
             title?: string | null;
             /** Prompt */
             prompt?: string | null;
             spec?: components["schemas"]["ChartSpec"] | null;
+            forecast?: components["schemas"]["ForecastTileConfig"] | null;
             layout: components["schemas"]["TileLayout"];
         };
         /** DemoLoadedOut */
@@ -1907,6 +1908,32 @@ export interface components {
             /**
              * Narrative
              * @default true
+             */
+            narrative: boolean;
+        };
+        /**
+         * ForecastTileConfig
+         * @description A forecast on the dashboard: the settings the forecast already takes. The written summary stays off unless asked for.
+         */
+        ForecastTileConfig: {
+            /**
+             * Metric
+             * @default insights
+             * @enum {string}
+             */
+            metric: "insights" | "impact";
+            /** Theme Id */
+            theme_id?: string | null;
+            /** Segment Id */
+            segment_id?: string | null;
+            /**
+             * Horizon Weeks
+             * @default 4
+             */
+            horizon_weeks: number;
+            /**
+             * Narrative
+             * @default false
              */
             narrative: boolean;
         };

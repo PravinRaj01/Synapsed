@@ -50,20 +50,32 @@ class TileLayout(Strict):
         return self
 
 
+class ForecastTileConfig(ForecastRequest):
+    """A forecast on the dashboard: the settings the forecast already takes. The written summary stays off unless asked for."""
+
+    model_config = ConfigDict(extra="forbid")
+    narrative: bool = False
+
+
 class DashboardTile(Strict):
     id: Id
-    kind: Literal["chart", "matrix"]
+    kind: Literal["chart", "matrix", "forecast"]
     title: str | None = Field(None, max_length=120)
     prompt: str | None = Field(None, max_length=400)  # what was asked for, when the chart came from a request
     spec: ChartSpec | None = None
+    forecast: ForecastTileConfig | None = None
     layout: TileLayout
 
     @model_validator(mode="after")
-    def spec_goes_with_charts(self) -> "DashboardTile":
+    def content_goes_with_its_kind(self) -> "DashboardTile":
         if self.kind == "chart" and self.spec is None:
             raise ValueError("a chart tile needs a spec")
-        if self.kind == "matrix" and self.spec is not None:
-            raise ValueError("the matrix tile has no spec")
+        if self.kind != "chart" and self.spec is not None:
+            raise ValueError(f"the {self.kind} tile has no spec")
+        if self.kind == "forecast" and self.forecast is None:
+            raise ValueError("a forecast tile needs its forecast settings")
+        if self.kind != "forecast" and self.forecast is not None:
+            raise ValueError(f"the {self.kind} tile has no forecast settings")
         return self
 
 

@@ -92,6 +92,11 @@ def test_a_workflow_that_could_not_run_or_carries_anything_odd_is_refused(name, 
     ("duplicate tile ids", lambda d: d["tiles"][1].update(id="m"), "tile id"),
     ("a chart tile with no spec", lambda d: d["tiles"][1].pop("spec"), "needs a spec"),
     ("a matrix tile with a spec", lambda d: d["tiles"][0].update(spec={"x": "theme"}), "no spec"),
+    ("a forecast tile without settings", lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}), "forecast settings"),
+    ("a forecast tile with a spec", lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "spec": {"x": "theme"}, "forecast": {}, "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}), "no spec"),
+    ("a chart tile with forecast settings", lambda d: d["tiles"][1].update(forecast={"metric": "insights"}), "no forecast settings"),
+    ("a forecast too far ahead", lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "forecast": {"horizon_weeks": 500}, "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}), "horizon_weeks"),
+    ("an unknown forecast setting", lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "forecast": {"sql": "1=1"}, "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}), "sql"),
     ("an unknown tile kind", lambda d: d["tiles"][0].update(kind="iframe"), "kind"),
     ("too many tiles", lambda d: d.update(tiles=[{"id": f"t{i}", "kind": "chart", "spec": {"x": "theme"}, "layout": {"x": 0, "y": i, "w": 4, "h": 4}} for i in range(25)]), "tiles"),
     ("the same page filter twice", lambda d: d["page"]["filters"].append({"field": "sentiment", "values": ["neutral"]}), "once"),
@@ -116,3 +121,10 @@ def test_the_first_problem_is_reported_with_where_it_is():
     with pytest.raises(BadDocument) as why:
         validated("workflow", {"nodes": [node("a", "themes", {"limit": 99})]})
     assert str(why.value).startswith("nodes.0.themes.config.limit")
+
+
+def test_a_forecast_tile_is_stored_with_its_defaults_and_no_written_summary():
+    doc = changed(DASHBOARD, lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "forecast": {"metric": "impact", "horizon_weeks": 8}, "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}))
+    stored = validated("dashboard", doc)["tiles"][-1]
+    assert stored["forecast"] == {"metric": "impact", "theme_id": None, "segment_id": None, "horizon_weeks": 8, "narrative": False}
+    assert stored["spec"] is None

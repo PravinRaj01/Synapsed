@@ -199,7 +199,7 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable ariaLabel="Overview of the workflow" className="!hidden md:!block" position="bottom-right" style={one ? { right: 340 } : undefined} />
+        <MiniMap pannable zoomable ariaLabel="Overview of the workflow" className="!hidden md:!block" position="bottom-right" style={{ width: 140, height: 96, ...(one ? { right: 340 } : {}) }} />
         <Panel position="top-left" className="!m-3">
           <Palette onAdd={(type) => add(type)} disabled={!canManage} full={doc.nodes.length >= MAX_NODES} />
         </Panel>
