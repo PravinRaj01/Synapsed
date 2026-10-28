@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { cn } from '@/lib/cn'
-import { SENTIMENT } from '@/lib/report'
+import { SENTIMENT, severityText } from '@/lib/report'
 import { useWide } from '@/lib/useWide'
 import type { ThemeRow } from '@/lib/vault'
 import { ThemeInsights } from './ThemeEvidence'
@@ -94,7 +94,7 @@ export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOp
                     <ImpactBar value={t.business_impact} />
                     <span className="text-right text-sm tabular-nums text-ink">{t.frequency}</span>
                     <span className="text-right text-sm tabular-nums text-ink">{t.sources}</span>
-                    <span className="text-right text-sm tabular-nums text-ink">{t.average_severity ?? '–'}</span>
+                    <span className="text-right text-sm tabular-nums text-ink">{severityText(t.average_severity)}</span>
                     <Chip tone={SENTIMENT[t.sentiment].tone} className="justify-self-start">{SENTIMENT[t.sentiment].label}</Chip>
                     {chevron}
                   </span>
@@ -109,7 +109,7 @@ export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOp
                       <ImpactBar value={t.business_impact} />
                       <span>{t.frequency} {t.frequency === 1 ? 'mention' : 'mentions'}</span>
                       <span>{t.sources} {t.sources === 1 ? 'source' : 'sources'}</span>
-                      <span>severity {t.average_severity ?? '–'}</span>
+                      <span>severity {severityText(t.average_severity)}</span>
                       <Chip tone={SENTIMENT[t.sentiment].tone}>{SENTIMENT[t.sentiment].label}</Chip>
                     </span>
                   </span>

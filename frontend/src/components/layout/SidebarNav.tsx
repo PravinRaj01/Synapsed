@@ -109,7 +109,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
 /** The page navigation, shared by the desktop side panel (full or icon rail) and the phone drawer. */
 export function SidebarNav(props: Props) {
   return (
-    <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
       <ul className={cn('space-y-1', props.collapsed && 'flex flex-col items-center')}>
         {NAV_SECTIONS.map((section) => <Item key={section.id} section={section} {...props} />)}
       </ul>

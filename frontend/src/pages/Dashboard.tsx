@@ -153,7 +153,7 @@ export default function Dashboard() {
           {o.telemetry.calls > 0 && (
             <p className="px-1 text-xs text-muted">
               Models used so far: {o.telemetry.calls.toLocaleString()} calls, {o.telemetry.tokens.toLocaleString()} tokens
-              {o.telemetry.fallbacks ? `, ${o.telemetry.fallbacks} provider switches` : ''}. <Link to="/laboratory" className="text-accent hover:underline">See the pipeline</Link>
+              {o.telemetry.fallbacks ? `, ${o.telemetry.fallbacks} provider switches` : ''}. <Link to="/laboratory/builder" className="text-accent hover:underline">Open the Laboratory</Link>
             </p>
           )}
         </FadeIn>
