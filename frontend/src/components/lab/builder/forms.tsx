@@ -86,7 +86,8 @@ export function ThemesForm({ config, set }: Omit<FormProps<'themes'>, 'campaignI
   return (
     <div className="space-y-4">
       <NumberField label="How many themes" allowBlank={false} min={1} max={30} value={config.limit} onChange={(limit) => set({ ...config, limit: limit ?? 8 })} placeholder="8" />
-      <SelectField label="Rank by" value={config.measure ?? 'impact'} onChange={(measure) => set({ ...config, measure })} options={[{ value: 'impact', label: 'Business impact' }, { value: 'insights', label: 'Number of pain points' }]} />
+      <SelectField label="Rank by" value={config.measure ?? 'impact'} onChange={(measure) => set({ ...config, measure })} options={[{ value: 'impact', label: 'Impact (the theme score)' }, { value: 'insights', label: 'Number of mentions' }]} />
+      <p className="-mt-2 text-xs text-muted">With every source and no rules, this is the campaign's own impact score (0 to 100). For a chosen set of sources it counts weighted pain points instead (severity x segment weight), since the 0 to 100 score only exists for the whole campaign.</p>
     </div>
   )
 }
@@ -106,7 +107,7 @@ export function ChartForm({ config, set }: Omit<FormProps<'chart'>, 'campaignId'
       </label>
       <SelectField label="Chart type" value={spec.type} onChange={(type) => change({ type, split_by: type === 'pie' ? null : type === 'stacked_bar' ? (spec.split_by ?? (spec.x === 'sentiment' ? 'theme' : 'sentiment')) : spec.split_by })} options={[{ value: 'bar', label: 'Bar' }, { value: 'stacked_bar', label: 'Stacked bar' }, { value: 'pie', label: 'Pie' }, { value: 'line', label: 'Line' }]} />
       <SelectField label="Group by" value={spec.x} onChange={(x) => change({ x, split_by: spec.split_by === x ? null : spec.split_by })} options={DIMENSIONS} />
-      <SelectField label="Measure" value={spec.y} onChange={(y) => change({ y })} options={[{ value: 'insights', label: 'Pain points and requests' }, { value: 'impact', label: 'Business impact' }, { value: 'avg_severity', label: 'Average severity' }, { value: 'resources', label: 'Distinct sources' }]} />
+      <SelectField label="Measure" value={spec.y} onChange={(y) => change({ y })} options={[{ value: 'insights', label: 'Pain points and requests' }, { value: 'impact', label: 'Weighted pain points' }, { value: 'avg_severity', label: 'Average severity' }, { value: 'resources', label: 'Distinct sources' }]} />
       {spec.type !== 'pie' && (
         <SelectField label="Split by" value={spec.split_by ?? ''} onChange={(split) => change({ split_by: (split || null) as ChartSpec['split_by'] })} options={[{ value: '', label: 'No split' } as { value: ChartSpec['x'] | ''; label: string }, ...DIMENSIONS.filter((d) => d.value !== spec.x)]} />
       )}

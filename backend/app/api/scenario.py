@@ -225,7 +225,7 @@ def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = De
               **forecast.forecast_series(series, body.horizon_weeks)}
     result["narrative"] = None
     if body.narrative and result["forecast"]:
-        facts = {"metric": "Business Impact points" if body.metric == "impact" else "new pain points and requests per week",
+        facts = {"metric": "weighted pain points (severity x segment weight)" if body.metric == "impact" else "new pain points and requests per week",
                  "scope": names or "whole campaign", "recent_weeks": [p["value"] for p in series if not p["partial"]][-8:],
                  "trend": result["trend"], "weekly_change": result["weekly_change"], "method": result["method"],
                  "interval": result["interval"], "forecast": [{"week": p["week"], "value": p["value"], "range": [p["lower"], p["upper"]]} for p in result["forecast"]]}

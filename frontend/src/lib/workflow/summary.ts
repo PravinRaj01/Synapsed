@@ -27,7 +27,7 @@ export function summarize(node: WNode): string {
       return `${own ? plural(own, 'custom setting') : 'Default settings'}${c.roadmap === false ? ', roadmap untouched' : ''}`
     }
     case 'themes':
-      return `Top ${withDefaults(node).limit} by ${withDefaults(node).measure === 'insights' ? 'pain points' : 'business impact'}`
+      return `Top ${withDefaults(node).limit} by ${withDefaults(node).measure === 'insights' ? 'mentions' : 'impact score'}`
     case 'chart': {
       const s = node.config.spec
       return s.title || describeSpec(s, s.y)

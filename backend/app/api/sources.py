@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from ai_pipeline.analysis.theme_nodes import score_themes
+from ai_pipeline.analysis.theme_nodes import refresh_scores
 from app.api.common import require_campaign
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
@@ -76,12 +76,7 @@ def apply_segment(conn, campaign_id, resource_ids: list, segment_id) -> bool:
     ).rowcount
     if not moved:
         return False
-    score_themes(conn, campaign_id)
-    conn.execute(  # roadmap items follow their theme's impact; confidence, ease and the PM's horizon are left alone
-        """update roadmap_items ri set impact_score = greatest(1, least(10, floor(t.business_impact / 10 + 0.5)::int))
-           from themes t where ri.theme_id = t.id and ri.campaign_id = %s""",
-        (campaign_id,),
-    )
+    refresh_scores(conn, campaign_id)
     return True
 
 

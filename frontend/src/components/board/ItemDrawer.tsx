@@ -52,6 +52,7 @@ function EditForm({ item, campaignId, onSaved }: { item: RoadmapItem; campaignId
           </label>
         ))}
       </div>
+      <p className="text-xs text-muted">Impact and confidence are recalculated after each analysis, and impact when a customer group's weight changes. Ease and the column stay as you set them.</p>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted">
           ICE <strong className="text-ink tabular-nums">{iceScore(edit.impact_score, edit.confidence_score, edit.ease_score)}</strong> of 1000

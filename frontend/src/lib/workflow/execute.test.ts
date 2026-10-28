@@ -16,7 +16,7 @@ function fakes(over: Partial<Deps> = {}) {
   const calls = { analyse: [] as { ids: string[]; origin?: unknown; options?: unknown }[], charts: [] as unknown[][], roadmap: 0, forecast: 0, whatif: 0 }
   const deps: Deps = {
     sources: async () => SOURCES,
-    themes: async () => [{ id: 't1', label: 'Exports' }],
+    themes: async () => [{ id: 't1', label: 'Exports', business_impact: 80.4, frequency: 3 }, { id: 't2', label: 'Approvals', business_impact: 41.2, frequency: 5 }],
     analyse: async ({ ids, origin, options }) => {
       calls.analyse.push({ ids, origin, options })
       return { summary: summary({ selected: ids.length, analysed: ids.length }) as never, batches: 1, stopped: 'finished' }
@@ -78,17 +78,43 @@ describe('running the starter workflow', () => {
     expect(r.states.get('source-1')!.result).toMatchObject({ kind: 'slice', count: 3 })
   })
 
-  it('sends the theme list and the chart as one batch, and the roadmap once', async () => {
+  it('answers the whole-campaign themes from the stored theme scores, with no query, and sends only the chart', async () => {
     const { deps, calls } = fakes()
-    await run(STARTER, deps)
+    const r = await run(STARTER, deps)
     expect(calls.charts).toHaveLength(1)
-    expect(calls.charts[0]).toHaveLength(2)
+    expect(calls.charts[0]).toHaveLength(1) // just the chart: the theme scores are already known
+    expect(r.states.get('themes-1')!.result).toEqual({
+      kind: 'themes', measure: 'impact', unit: 'impact',
+      rows: [{ label: 'Exports', mentions: 3, value: 80 }, { label: 'Approvals', mentions: 5, value: 41 }], // whole numbers, ranked by impact
+    })
     expect(calls.roadmap).toBe(1)
     expect(calls.forecast).toBe(1)
   })
 
+  it('can rank the whole-campaign themes by mentions instead', async () => {
+    const r = await run(setConfig(STARTER, 'themes-1', { limit: 8, measure: 'insights' }), fakes().deps)
+    const result = r.states.get('themes-1')!.result as { rows: { label: string; value: number }[]; unit: string }
+    expect(result.unit).toBe('mentions')
+    expect(result.rows.map((x) => [x.label, x.value])).toEqual([['Approvals', 5], ['Exports', 3]])
+  })
+
+  it('for a chosen set of sources counts weighted pain points, and sends the theme query with the chart as one batch', async () => {
+    const some = setConfig(STARTER, 'source-1', { mode: 'pick', resource_ids: ['r2'], segment_ids: [], source_types: [], languages: [] })
+    const seen: unknown[][] = []
+    const { deps } = fakes({
+      charts: async (specs) => {
+        seen.push(specs)
+        return specs.map((x) => (x.x === 'theme' ? { x: ['Exports'], series: [{ name: 'w', values: [57.6] }] } : chart('c'))) as never
+      },
+    })
+    const r = await run(some, deps)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toHaveLength(2)
+    expect(r.states.get('themes-1')!.result).toMatchObject({ unit: 'weighted', rows: [{ label: 'Exports', value: 58 }] })
+  })
+
   it('keeps the roadmap to the themes that fed it', async () => {
-    const r = await run(STARTER, fakes({ charts: async (s) => s.map((x) => (x.x === 'theme' ? { x: ['Exports'], series: [{ name: 'impact', values: [4] }] } : chart('c'))) as never }).deps)
+    const r = await run(STARTER, fakes({ themes: async () => [{ id: 't1', label: 'Exports', business_impact: 90, frequency: 4 }] }).deps)
     const result = r.states.get('roadmap-1')!.result
     expect(result).toMatchObject({ kind: 'roadmap' })
     expect((result as { items: { title: string }[] }).items.map((i) => i.title)).toEqual(['Better exports'])

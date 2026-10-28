@@ -10,7 +10,7 @@ export type ScenarioTheme = components['schemas']['ScenarioThemeOut']
 export type ForecastChoice = components['schemas']['ForecastChoiceOut']
 
 export type Metric = 'insights' | 'impact'
-export const METRIC_LABEL: Record<Metric, string> = { insights: 'New pain points per week', impact: 'Business impact per week' }
+export const METRIC_LABEL: Record<Metric, string> = { insights: 'New pain points per week', impact: 'Weighted pain points per week' }
 export const HORIZONS = [2, 4, 8] as const
 /** The usual choices, plus a length asked for in words (6 weeks) so the menu can show it. */
 export const horizonChoices = (current: number): number[] => [...new Set<number>([...HORIZONS, current])].sort((a, b) => a - b)

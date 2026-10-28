@@ -7,6 +7,7 @@ const TERMS: { term: string; text: string }[] = [
   { term: 'Pain point', text: 'One problem or request a customer mentions. The analysis reads each source and pulls these out.' },
   { term: 'Theme', text: 'A recurring problem. Pain points from different sources that say the same thing are grouped under one name, such as "Report exports time out", so you see the big problems instead of a pile of quotes.' },
   { term: 'Business impact', text: 'How a theme ranks: how many customers raise it, how severe it is, and how much their customer segment counts.' },
+  { term: 'Weighted pain points', text: 'The same idea for a chosen set of sources: each pain point counts its severity times how much its customer group counts, added up. The 0 to 100 impact score only exists for the whole campaign.' },
   { term: 'Roadmap', text: 'Product work drafted from the themes, sorted into Now, Next and Later.' },
 ]
 

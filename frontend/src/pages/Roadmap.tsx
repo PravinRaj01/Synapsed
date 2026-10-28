@@ -1,3 +1,4 @@
+import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Lightbulb } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -104,7 +105,7 @@ export default function Roadmap() {
       </div>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <p className="text-sm text-muted">{sorted.length} {sorted.length === 1 ? 'theme' : 'themes'}, ranked by</p>
+          <p className="flex items-center gap-1 text-sm text-muted">{sorted.length} {sorted.length === 1 ? 'theme' : 'themes'}, ranked by <ImpactHelp /></p>
           <SegmentedControl<SortKey>
             label="Rank themes by"
             value={sort}

@@ -97,7 +97,7 @@ describe('the workflow on a small screen', () => {
     await user.clear(how)
     await user.type(how, '3')
     await user.click(within(sheet).getByRole('button', { name: 'Close settings' }))
-    expect(screen.getByText('Top 3 by business impact')).toBeInTheDocument()
+    expect(screen.getByText('Top 3 by impact score')).toBeInTheDocument()
   })
 
   it('offers the real sources, approved ones only, when picking by hand', async () => {

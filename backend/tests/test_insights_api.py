@@ -223,7 +223,7 @@ def series(result, name=None):
 @needs_db
 @pytest.mark.parametrize("x,measure,expected", [
     ("theme", "insights", {"Slow export": 3, "Onboarding": 1, "Unthemed": 1}),
-    ("theme", "impact", {"Slow export": 28.0, "Onboarding": 3.0, "Unthemed": 0.5}),  # 3x5 + 3x4 + 0.5x2
+    ("theme", "impact", {"Slow export": 28.0, "Onboarding": 3.0, "Unthemed": 1.0}),  # 3x5 + 3x4 + 0.5x2 = 1, shown as a whole number
     ("segment", "insights", {"Enterprise": 2, "Free": 2, "No segment": 1}),
     ("segment", "avg_severity", {"Enterprise": 4.5, "Free": 1.5, "No segment": 3.0}),
     ("sentiment", "insights", {"negative": 2, "neutral": 2, "positive": 1}),
@@ -354,7 +354,7 @@ def test_the_preset_dashboard_runs_every_chart(world):
     for p in presets:
         assert p["title"] and p["spec"]["x"] and set(p["result"]) == {"x", "series", "measure"}
         assert all(len(s["values"]) == len(p["result"]["x"]) for s in p["result"]["series"])
-    assert series(presets[0]["result"]) == {"Slow export": 28.0, "Onboarding": 3.0, "Unthemed": 0.5}
+    assert series(presets[0]["result"]) == {"Slow export": 28.0, "Onboarding": 3.0, "Unthemed": 1.0}
 
 
 @needs_db
