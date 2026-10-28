@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SEGMENTS,
+  TIER_WEIGHT,
+  weightText,
   EMPTY_SETUP,
   greeting,
   percentChange,
@@ -107,5 +109,15 @@ describe('greeting', () => {
     expect(greeting(new Date(2026, 9, 24, 8))).toBe('Good morning')
     expect(greeting(new Date(2026, 9, 24, 13))).toBe('Good afternoon')
     expect(greeting(new Date(2026, 9, 24, 21))).toBe('Good evening')
+  })
+})
+
+describe('weights by type', () => {
+  it('agree with the starting segments, and read as a multiple', () => {
+    for (const seg of DEFAULT_SEGMENTS) expect(TIER_WEIGHT[seg.tier]).toBe(seg.weight)
+    expect(TIER_WEIGHT.other).toBe(1)
+    expect(weightText(3)).toBe('3×')
+    expect(weightText('0.5')).toBe('0.5×')
+    expect(weightText(2.25)).toBe('2.3×') // one decimal is as fine as weights go
   })
 })

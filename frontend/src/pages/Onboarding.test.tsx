@@ -72,6 +72,10 @@ describe('first-time setup', () => {
     expect(await screen.findByLabelText('Segment 1 name')).toHaveValue('Enterprise')
     expect(screen.getByLabelText('Segment 1 weight')).toHaveValue(3)
     expect(screen.getByLabelText('Segment 3 name')).toHaveValue('Free')
+    await user.selectOptions(screen.getByLabelText('Segment 3 type'), 'mid_market') // choosing a type fills in its usual weight
+    expect(screen.getByLabelText('Segment 3 weight')).toHaveValue(2)
+    await user.selectOptions(screen.getByLabelText('Segment 3 type'), 'free')
+    expect(screen.getByLabelText('Segment 3 weight')).toHaveValue(1)
     await user.type(screen.getByLabelText('Campaign name'), 'Q4 churn research')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 

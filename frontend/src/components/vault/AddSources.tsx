@@ -7,6 +7,7 @@ import { Field, inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { cn } from '@/lib/cn'
 import { samplePath, SAMPLES } from '@/lib/guide'
+import { weightText } from '@/lib/onboarding'
 import { noteFile, uploadSource } from '@/lib/upload'
 import { useRefreshVault, useResearch, type Segment } from '@/lib/vault'
 import { ACCEPT, addedMessage, CHOSEN_TYPES, checkFile, formatBytes, ingestNote, isTable, sourceTypeFor, type ChosenType, type Ingested } from '@/lib/vaultLogic'
@@ -27,7 +28,7 @@ function SegmentSelect({ segments, value, onChange }: { segments: Segment[]; val
         <option value="">Not set</option>
         {segments.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name} (weight {s.weight})
+            {s.name} (counts {weightText(s.weight)})
           </option>
         ))}
       </select>

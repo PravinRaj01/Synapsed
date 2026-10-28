@@ -120,6 +120,34 @@ describe('Settings: campaign and segments', () => {
     expect(http.PATCH.mock.calls[0][1].body).toEqual({ name: 'Enterprise', tier: 'enterprise', weight: 5 })
   })
 
+  it('fills in a usual weight when a type is chosen, which can still be changed, and says what it means', async () => {
+    const user = setup('owner', '/settings/campaign')
+    const weight = await screen.findByLabelText('Enterprise weight')
+    expect(screen.getByText(/One Enterprise customer counts as 3× a typical one/)).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Enterprise type'), 'free')
+    expect(weight).toHaveValue(1)
+    expect(screen.getByText(/One Enterprise customer counts as 1× a typical one/)).toBeInTheDocument()
+    await user.clear(weight)
+    await user.type(weight, '2.5')
+    expect(screen.getByText(/counts as 2.5× a typical one/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save Enterprise' }))
+    await waitFor(() => expect(http.PATCH).toHaveBeenCalled())
+    expect(http.PATCH.mock.calls[0][1].body).toEqual({ name: 'Enterprise', tier: 'free', weight: 2.5 })
+  })
+
+  it('a new segment takes the usual weight of the type chosen', async () => {
+    http.POST.mockResolvedValue({ data: segment('s3', 'Big', 3) })
+    const user = setup('owner', '/settings/campaign')
+    await user.click(await screen.findByRole('button', { name: 'Add segment' }))
+    expect(screen.getByLabelText('New segment weight')).toHaveValue(1)
+    await user.selectOptions(screen.getByLabelText('New segment type'), 'enterprise')
+    expect(screen.getByLabelText('New segment weight')).toHaveValue(3)
+    await user.type(screen.getByLabelText('New segment name'), 'Big')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(http.POST).toHaveBeenCalled())
+    expect(http.POST.mock.calls[0][1].body).toEqual({ name: 'Big', tier: 'enterprise', weight: 3 })
+  })
+
   it('adds a segment', async () => {
     http.POST.mockResolvedValue({ data: segment('s3', 'SME', 2) })
     const user = setup('owner', '/settings/campaign')

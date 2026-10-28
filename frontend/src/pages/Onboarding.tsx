@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Field'
 import { cn } from '@/lib/cn'
-import { DEFAULT_SEGMENTS, EMPTY_SETUP, MAX_SEGMENTS, setupSchema, TIERS, type SetupValues } from '@/lib/onboarding'
+import { DEFAULT_SEGMENTS, EMPTY_SETUP, MAX_SEGMENTS, setupSchema, TIER_WEIGHT, TIERS, type SetupValues } from '@/lib/onboarding'
 import { useCreateSetup, useWorkspaces } from '@/lib/workspaces'
 import { zodResolver } from '@/lib/zodResolver'
 import { Loading, Skeleton } from '@/components/ui/Skeleton'
@@ -137,7 +137,7 @@ export default function Onboarding() {
                 {segments.fields.map((field, i) => (
                   <li key={field.id} className="grid grid-cols-[1fr_5.5rem_auto] gap-2 sm:grid-cols-[1fr_9rem_5.5rem_auto]">
                     <input aria-label={`Segment ${i + 1} name`} className={cn(inputClass, 'col-span-3 sm:col-span-1')} {...register(`campaign.segments.${i}.name`)} />
-                    <select aria-label={`Segment ${i + 1} type`} className={inputClass} {...register(`campaign.segments.${i}.tier`)}>
+                    <select aria-label={`Segment ${i + 1} type`} className={inputClass} {...register(`campaign.segments.${i}.tier`, { onChange: (e) => form.setValue(`campaign.segments.${i}.weight`, TIER_WEIGHT[e.target.value as keyof typeof TIER_WEIGHT] ?? 1, { shouldDirty: true }) })}>
                       {TIERS.map((t) => (
                         <option key={t.value} value={t.value}>
                           {t.label}
