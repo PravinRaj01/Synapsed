@@ -14,6 +14,12 @@ export const TIERS: { value: NonNullable<Tier>; label: string }[] = [
   { value: 'other', label: 'Other' },
 ]
 
+/** How much each kind of customer counts when problems are ranked, unless it is changed by hand. */
+export const TIER_WEIGHT: Record<NonNullable<Tier>, number> = { enterprise: 3, mid_market: 2, free: 1, other: 1 }
+
+/** A weight as people read it: 3 as "3×" (one customer of this group counts as three typical ones). */
+export const weightText = (weight: number | string): string => `${Number(weight).toLocaleString(undefined, { maximumFractionDigits: 1 })}×`
+
 /** The starting customer groups: bigger customers count for more when problems are ranked. */
 export const DEFAULT_SEGMENTS = [
   { name: 'Enterprise', tier: 'enterprise' as const, weight: 3 },

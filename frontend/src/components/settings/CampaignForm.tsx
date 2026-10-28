@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Field'
 import { Skeleton } from '@/components/ui/Skeleton'
 import type { Campaign } from '@/lib/campaigns'
-import { campaignSchema, MAX_SEGMENTS, MAX_WEIGHT, segmentSchema, TIERS } from '@/lib/onboarding'
+import { campaignSchema, MAX_SEGMENTS, MAX_WEIGHT, segmentSchema, TIER_WEIGHT, TIERS, weightText } from '@/lib/onboarding'
 import { campaignPatch, useCreateSegment, useDeleteSegment, useUpdateCampaign, useUpdateSegment } from '@/lib/settings'
 import { useSegments, type Segment } from '@/lib/vault'
 import { zodResolver } from '@/lib/zodResolver'
@@ -70,7 +70,7 @@ function SegmentRow({ segment, canManage }: { segment: Segment; canManage: boole
     <li className="space-y-2">
       <div className="grid grid-cols-[1fr_5.5rem_auto] gap-2 sm:grid-cols-[1fr_9rem_5.5rem_auto_auto]">
         <input aria-label={`${segment.name} name`} className={`${inputClass} col-span-3 sm:col-span-1`} value={name} disabled={!canManage} onChange={(e) => setName(e.target.value)} />
-        <select aria-label={`${segment.name} type`} className={inputClass} value={tier} disabled={!canManage} onChange={(e) => setTier(e.target.value as Segment['tier'])}>
+        <select aria-label={`${segment.name} type`} className={inputClass} value={tier} disabled={!canManage} onChange={(e) => { setTier(e.target.value as Segment['tier']); setWeight(String(TIER_WEIGHT[e.target.value as keyof typeof TIER_WEIGHT] ?? 1)) }}>
           {TIERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
         <input aria-label={`${segment.name} weight`} type="number" step="0.5" min="0.1" max={MAX_WEIGHT} className={inputClass} value={weight} disabled={!canManage} onChange={(e) => setWeight(e.target.value)} />
@@ -88,6 +88,7 @@ function SegmentRow({ segment, canManage }: { segment: Segment; canManage: boole
         )}
       </div>
       {!parsed.success && changed && <p role="alert" className="px-2 text-xs text-negative">{parsed.error.issues[0].message}</p>}
+      <p className="px-2 text-xs text-muted">One {segment.name} customer counts as {weightText(weight || 0)} a typical one. Choosing a type fills in a usual weight; you can change it.</p>
       <p className="px-2 text-xs text-muted">{used === 0 ? 'Not used by any source yet' : `Used by ${segment.resources} ${segment.resources === 1 ? 'source' : 'sources'} and ${segment.insights} ${segment.insights === 1 ? 'insight' : 'insights'}`}</p>
       {confirming && (
         <div className="flex flex-wrap items-center gap-2 rounded-inner bg-inner p-3 text-sm">
@@ -112,7 +113,7 @@ function AddSegment({ campaignId }: { campaignId: string }) {
     <div className="space-y-2">
       <div className="grid grid-cols-[1fr_5.5rem] gap-2 sm:grid-cols-[1fr_9rem_5.5rem]">
         <input aria-label="New segment name" className={`${inputClass} col-span-2 sm:col-span-1`} value={name} placeholder="Segment name" onChange={(e) => setName(e.target.value)} />
-        <select aria-label="New segment type" className={inputClass} value={tier} onChange={(e) => setTier(e.target.value as Segment['tier'])}>
+        <select aria-label="New segment type" className={inputClass} value={tier} onChange={(e) => { setTier(e.target.value as Segment['tier']); setWeight(String(TIER_WEIGHT[e.target.value as keyof typeof TIER_WEIGHT] ?? 1)) }}>
           {TIERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
         <input aria-label="New segment weight" type="number" step="0.5" min="0.1" max={MAX_WEIGHT} className={inputClass} value={weight} onChange={(e) => setWeight(e.target.value)} />
