@@ -16,7 +16,7 @@ export const HORIZONS = [2, 4, 8] as const
 export const horizonChoices = (current: number): number[] => [...new Set<number>([...HORIZONS, current])].sort((a, b) => a - b)
 
 /** The forecast is asked for again only when one of these changes. The model-written narrative is part of the answer. */
-export function useForecast(campaignId: string | null | undefined, params: { metric: Metric; themeId: string; segmentId: string; horizon: number }) {
+export function useForecast(campaignId: string | null | undefined, params: { metric: Metric; themeId: string; segmentId: string; horizon: number; narrative?: boolean }) {
   return useQuery({
     queryKey: ['forecast', campaignId, params],
     enabled: !!campaignId,
@@ -25,7 +25,7 @@ export function useForecast(campaignId: string | null | undefined, params: { met
     queryFn: () =>
       unwrap(api.POST('/api/v1/campaigns/{campaign_id}/forecast', {
         params: { path: { campaign_id: campaignId! } },
-        body: { metric: params.metric, theme_id: params.themeId || null, segment_id: params.segmentId || null, horizon_weeks: params.horizon, narrative: true },
+        body: { metric: params.metric, theme_id: params.themeId || null, segment_id: params.segmentId || null, horizon_weeks: params.horizon, narrative: params.narrative ?? true },
       })),
   })
 }
@@ -73,6 +73,12 @@ export function trendText(f: Forecast): string | null {
   if (f.trend === 'flat') return `Flat: about the same number of ${unit} each week`
   const amount = Math.abs(f.weekly_change).toLocaleString(undefined, { maximumFractionDigits: 1 })
   return `${f.trend === 'rising' ? 'Rising' : 'Falling'} by about ${amount} ${unit} a week`
+}
+
+/** What a forecast is of, in a line: "Weighted pain points per week about Exports, from Enterprise, 4 weeks ahead". */
+export function forecastTitle(metric: Metric, weeks: number, theme?: string | null, segment?: string | null): string {
+  const scope = [theme ? 'about ' + theme : null, segment ? 'from ' + segment : null].filter(Boolean).join(', ')
+  return METRIC_LABEL[metric] + (scope ? ' ' + scope : '') + ', ' + weeks + ' weeks ahead'
 }
 
 export type TableRow = string[]

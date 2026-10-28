@@ -15,7 +15,7 @@ export function toDoc(raw: DashboardDoc | null | undefined): Doc {
 
 export const COLUMNS = 12
 export const ROW_HEIGHT = 48 // px per grid row; a tile of height 6 is about 330 px with its gaps
-const MAX_TILES = 24
+export const MAX_TILES = 24
 const MAX_ROWS = 500
 const MIN_H = 2
 const MAX_H = 16
@@ -154,6 +154,14 @@ export const newTileId = () => `chart-${Date.now().toString(36)}-${(counter++).t
 export function addChartTile(doc: Doc, chart: { spec: ChartSpec; title?: string | null; prompt?: string | null }, id = newTileId()): Doc {
   const h = 7
   const tile: Tile = { id, kind: 'chart', title: chart.title ?? chart.spec.title ?? null, prompt: chart.prompt ?? null, spec: chart.spec, layout: { x: 0, y: 0, w: 6, h } }
+  const moved = doc.tiles.map((t) => ({ ...t, layout: { ...t.layout, y: Math.min(MAX_ROWS, t.layout.y + h) } }))
+  return { ...doc, tiles: [tile, ...moved].slice(0, MAX_TILES) }
+}
+
+/** A forecast as a tile (it covers the whole campaign, so the page filters do not apply to it). It goes to the top, like a new chart. */
+export function addForecastTile(doc: Doc, forecast: NonNullable<Tile['forecast']>, title: string, id = newTileId()): Doc {
+  const h = 8
+  const tile: Tile = { id, kind: 'forecast', title, forecast, layout: { x: 0, y: 0, w: 6, h } }
   const moved = doc.tiles.map((t) => ({ ...t, layout: { ...t.layout, y: Math.min(MAX_ROWS, t.layout.y + h) } }))
   return { ...doc, tiles: [tile, ...moved].slice(0, MAX_TILES) }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChartSpec } from './charts'
 import {
-  addChartTile, clampLayout, clickToFilter, COLUMNS, defaultDashboard, describeCross, effectiveSpec, EMPTY_DOC, inReadingOrder, moveInOrder, nudgeTile, removeTile, setTile,
+  addChartTile, addForecastTile, clampLayout, clickToFilter, COLUMNS, defaultDashboard, describeCross, effectiveSpec, EMPTY_DOC, inReadingOrder, moveInOrder, nudgeTile, removeTile, setTile,
   specKey, themeCross, toDoc, valueLabel, withLayout, type Cross, type Doc, type Page, type Tile,
 } from './dashboard'
 
@@ -187,6 +187,13 @@ describe('changing a dashboard', () => {
 
   it('names a new chart after its spec when it has no title of its own', () => {
     expect(addChartTile(base, { spec: spec({ title: 'From the spec' }) }, 'n').tiles[0].title).toBe('From the spec')
+  })
+
+  it('adds a forecast tile the same way, with its settings', () => {
+    const forecast = { metric: 'impact' as const, theme_id: null, segment_id: null, horizon_weeks: 8, narrative: false }
+    const d = addForecastTile(base, forecast, 'Weighted pain points per week, 8 weeks ahead', 'f')
+    expect(d.tiles[0]).toMatchObject({ id: 'f', kind: 'forecast', title: 'Weighted pain points per week, 8 weeks ahead', forecast, layout: { x: 0, y: 0, w: 6, h: 8 } })
+    expect(d.tiles.slice(1).map((t) => t.layout.y)).toEqual([8, 8])
   })
 
   it('never holds more than 24 tiles', () => {

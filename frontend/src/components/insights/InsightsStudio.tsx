@@ -14,6 +14,7 @@ import { AskBar } from './AskBar'
 import { ChartTile } from './ChartTile'
 import { DashboardGrid } from './DashboardGrid'
 import { FilterBar } from './FilterBar'
+import { ForecastTile } from './ForecastTile'
 import { FullScreenChart } from './FullScreenChart'
 import { MatrixTile } from './MatrixTile'
 
@@ -63,6 +64,7 @@ function Studio({ campaignId }: { campaignId: string }) {
       onMove: (direction: -1 | 1) => edit((d) => moveInOrder(d, tile.id, direction)),
     }
     if (tile.kind === 'matrix') return <MatrixTile {...common} matrix={matrix} />
+    if (tile.kind === 'forecast') return <ForecastTile tile={tile} campaignId={campaignId} wide={wide} onRemove={common.onRemove} onNudge={common.onNudge} onMove={common.onMove} />
     return <ChartTile {...common} spec={effective[tile.id] ?? null} query={results[tile.id]} facets={facets.data} onChange={(change) => edit((d) => setTile(d, tile.id, change))} onFullScreen={() => setFullscreen(tile.id)} />
   }
 
