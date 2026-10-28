@@ -28,7 +28,7 @@ const FEATURES = [
 
 const MORE = [
   { icon: Sparkles, title: 'Chat with your research', text: 'Ask a question and get an answer built only from your sources, with clickable footnotes. If the evidence is not there, it says so.' },
-  { icon: Layers, title: 'Laboratory', text: 'Besides the workflow builder: watch the analysis pipeline step by step, replay any run, and test what-if scenarios on customer weights and trends.' },
+  { icon: Layers, title: 'Laboratory', text: 'Besides the workflow builder: forecast where a theme is heading, and test what-if scenarios on customer weights and trends.' },
   { icon: Quote, title: 'Evidence on every claim', text: 'Quotes are checked to exist in the source text, so a decision always points back to something a customer really said.' },
 ] as const
 

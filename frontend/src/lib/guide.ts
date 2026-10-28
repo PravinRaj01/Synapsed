@@ -20,7 +20,7 @@ export const TOUR_STEPS: TourStep[] = [
   { target: ['nav-vault', 'nav-menu'], title: 'Vault', body: 'Upload or paste your sources here, approve them, and run the analysis. Names, emails and phone numbers are scrubbed before anything is stored.' },
   { target: ['nav-chat', 'nav-menu'], title: 'Chat', body: 'Ask questions about your customers. Every answer quotes the source it came from, so you can check it.' },
   { target: ['nav-roadmap', 'nav-menu'], title: 'Roadmap', body: 'Themes ranked by impact, confidence and ease. Open one to see the evidence, draft a PRD or move it on the board.' },
-  { target: ['nav-laboratory', 'nav-menu'], title: 'Laboratory', body: 'Build your own workflow on a whole-page canvas, see how the analysis works step by step, and ask what would change if you shift a priority.' },
+  { target: ['nav-laboratory', 'nav-menu'], title: 'Laboratory', body: 'Build your own workflow on a whole-page canvas, forecast where a theme is heading, and ask what would change if you shift a priority.' },
   { target: 'campaign', title: 'Campaign', body: 'Every page shows the campaign chosen here. Switch it, or start a new one, whenever you like.' },
   { target: 'account', title: 'Your account', body: 'Settings, your workspace and Jira are here, and so is this tour whenever you want to see it again.' },
 ]

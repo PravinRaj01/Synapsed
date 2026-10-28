@@ -107,7 +107,6 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
                 campaignId={campaignId}
                 issues={issuesFor(issues, open.id)}
                 state={run.states[open.id]}
-                workflowId={flow.canvasId}
                 readOnly={!canManage}
                 onConfig={(config) => edit((d) => setConfig(d, open.id, config))}
                 onInput={(source) => edit((d) => setInput(d, open.id, source))}

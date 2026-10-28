@@ -12,7 +12,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'roadmap', label: 'Roadmap', to: '/roadmap', icon: MapIcon,
     children: [{ slug: 'problem-space', label: 'Problem space' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'personas', label: 'Personas' }],
   },
-  { id: 'laboratory', label: 'Laboratory', to: '/laboratory', icon: FlaskConical, children: [{ slug: 'builder', label: 'Workflow builder' }, { slug: 'pipeline', label: 'Pipeline' }, { slug: 'scenario', label: 'Scenario' }] },
+  { id: 'laboratory', label: 'Laboratory', to: '/laboratory', icon: FlaskConical, children: [{ slug: 'builder', label: 'Workflow builder' }, { slug: 'scenario', label: 'Scenario' }] },
 ]
 
 /** Pinned to the bottom of the panel. */
@@ -33,7 +33,7 @@ export const isFullBleed = (pathname: string) => pathname === '/laboratory/build
 /** What the in-page tabs used to put in the address (`?tab=`), mapped to the sub-page that replaced them. */
 const LEGACY_TABS: Record<string, Record<string, string>> = {
   roadmap: { report: 'problem-space', insights: 'insights', board: 'board', personas: 'personas' },
-  laboratory: { pipeline: 'pipeline', scenario: 'scenario', builder: 'builder' },
+  laboratory: { pipeline: 'builder', scenario: 'scenario', builder: 'builder' }, // the Pipeline page is gone: its old links open the builder
   settings: { workspace: 'workspace', campaign: 'campaign', integrations: 'integrations' },
 }
 

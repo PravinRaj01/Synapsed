@@ -1,6 +1,6 @@
 import { describeSpec } from '../charts'
 import { METRIC_LABEL } from '../scenario'
-import { withDefaults, type WNode } from './registry'
+import { GROUPING_LABEL, groupingOf, withDefaults, type WNode } from './registry'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -23,8 +23,7 @@ export function summarize(node: WNode): string {
     }
     case 'analyse': {
       const c = withDefaults(node)
-      const own = [c.join_similarity, c.new_similarity, c.agent_max_steps, c.batch_size].filter((v) => v != null).length
-      return `${own ? plural(own, 'custom setting') : 'Default settings'}${c.roadmap === false ? ', roadmap untouched' : ''}`
+      return `${GROUPING_LABEL[groupingOf(c)]} theme grouping${c.roadmap === false ? ', roadmap untouched' : ''}`
     }
     case 'themes':
       return `Top ${withDefaults(node).limit} by ${withDefaults(node).measure === 'insights' ? 'pain points' : 'business impact'}`

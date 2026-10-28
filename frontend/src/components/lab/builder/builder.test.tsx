@@ -139,6 +139,19 @@ describe('the workflow on a small screen', () => {
     expect(await within(sheet).findByRole('checkbox', { name: 'Survey export (Survey)' })).toBeInTheDocument()
   })
 
+  it('offers one grouping choice instead of raw numbers, and shows old exact numbers as custom', async () => {
+    const user = show()
+    await user.click(screen.getByRole('button', { name: 'Edit Analyse' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Analyse' })
+    expect(within(sheet).queryByLabelText(/Join an existing theme/)).not.toBeInTheDocument()
+    const grouping = within(sheet).getByRole('combobox', { name: 'Theme grouping' })
+    expect(grouping).toHaveValue('balanced')
+    await user.selectOptions(grouping, 'stricter')
+    expect(within(sheet).getByText(/Only very close complaints are merged/)).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Close settings' }))
+    expect(screen.getByText('Stricter theme grouping')).toBeInTheDocument()
+  })
+
   it('removes a node and what was joined to it', async () => {
     const user = show()
     await user.click(screen.getByRole('button', { name: 'Edit Forecast' }))

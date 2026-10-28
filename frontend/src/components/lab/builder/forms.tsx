@@ -5,7 +5,7 @@ import { inputClass } from '@/components/ui/Field'
 import type { ChartSpec } from '@/lib/charts'
 import { horizonChoices, METRIC_LABEL } from '@/lib/scenario'
 import { useSegments, useSources, useThemes } from '@/lib/vault'
-import type { Full } from '@/lib/workflow/registry'
+import { GROUPING_LABEL, groupingNumbers, groupingOf, type Full, type Grouping } from '@/lib/workflow/registry'
 import { Check, CheckList, DateField, Group, NumberField, SelectField } from './controls'
 
 export type FormProps<K extends 'source' | 'filter' | 'analyse' | 'themes' | 'chart' | 'roadmap' | 'forecast' | 'whatif'> = { campaignId: string; config: Full<K>; set: (config: Full<K>) => void }
@@ -68,15 +68,25 @@ export function FilterForm({ campaignId, config, set }: FormProps<'filter'>) {
   )
 }
 
+const GROUPING_HINT: Record<Grouping, string> = {
+  broader: 'Complaints that are fairly alike are merged into fewer, bigger themes.',
+  balanced: 'The standard: similar complaints are grouped, clearly different ones stay apart.',
+  stricter: 'Only very close complaints are merged, so you get more, narrower themes.',
+  custom: 'This node was set up with exact numbers earlier. Pick one of the choices above to replace them.',
+}
+
 export function AnalyseForm({ config, set }: Omit<FormProps<'analyse'>, 'campaignId'>) {
   const c = config ?? {}
+  const grouping = groupingOf(c)
+  const options: { value: Grouping; label: string }[] = [
+    ...(['broader', 'balanced', 'stricter'] as const).map((value) => ({ value, label: GROUPING_LABEL[value] })),
+    ...(grouping === 'custom' ? [{ value: 'custom' as const, label: 'Custom (set earlier)' }] : []),
+  ]
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted">Leave a box empty to use the standard setting. Analysing writes campaign-wide themes and scores, and rewrites the roadmap unless you switch that off.</p>
-      <NumberField label="Join an existing theme at" hint="0.80 to 0.97. Higher means stricter matching." min={0.8} max={0.97} step={0.01} value={c.join_similarity} onChange={(join_similarity) => set({ ...c, join_similarity })} />
-      <NumberField label="Start a new theme below" hint="0.60 to 0.95, and at least 0.02 under the join setting." min={0.6} max={0.95} step={0.01} value={c.new_similarity} onChange={(new_similarity) => set({ ...c, new_similarity })} />
-      <NumberField label="Agent steps for close calls" hint="0 to 6. Zero never asks the model." min={0} max={6} value={c.agent_max_steps} onChange={(agent_max_steps) => set({ ...c, agent_max_steps })} />
-      <NumberField label="Sources per request" min={1} max={200} value={c.batch_size} onChange={(batch_size) => set({ ...c, batch_size })} />
+      <p className="text-xs text-muted">Analysing reads the new sources that reach this node and adds their pain points to the campaign's themes. It updates themes and scores for the whole campaign, and drafts roadmap cards unless you switch that off.</p>
+      <SelectField label="Theme grouping" value={grouping} onChange={(g) => g !== 'custom' && set({ ...c, ...groupingNumbers(g) })} options={options} />
+      <p className="-mt-2 text-xs text-muted">{GROUPING_HINT[grouping]} It applies to sources analysed from now on; themes already made are not regrouped.</p>
       <Check label="Update the roadmap" hint="Off leaves the roadmap exactly as it is." checked={c.roadmap !== false} onChange={(roadmap) => set({ ...c, roadmap })} />
     </div>
   )
