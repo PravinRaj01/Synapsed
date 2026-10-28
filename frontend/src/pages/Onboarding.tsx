@@ -144,7 +144,7 @@ export default function Onboarding() {
                         </option>
                       ))}
                     </select>
-                    <input aria-label={`Segment ${i + 1} weight`} type="number" step="0.5" min="0.1" max="20" className={inputClass} {...register(`campaign.segments.${i}.weight`, { valueAsNumber: true })} />
+                    <input aria-label={`Segment ${i + 1} weight`} type="number" step="0.5" min="0.5" max="20" className={inputClass} {...register(`campaign.segments.${i}.weight`, { valueAsNumber: true })} />
                     <button
                       type="button"
                       onClick={() => segments.remove(i)}

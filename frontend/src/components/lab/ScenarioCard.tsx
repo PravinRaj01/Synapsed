@@ -13,6 +13,8 @@ import { impactChangeText, rankChangeText, scenarioBody, scenarioRows, useScenar
 import { useSegments, useThemes } from '@/lib/vault'
 
 type View = 'chart' | 'table'
+/** Business impact is a score out of 100: whole numbers read better than 58.3. */
+const whole = (n: number) => Math.round(n).toLocaleString()
 let nextId = 0
 const newRow = (): ExtraRow => ({ id: `extra-${nextId++}`, themeId: '', segmentId: '', count: '5', severity: '' })
 
@@ -45,7 +47,7 @@ function Result({ result }: { result: Scenario }) {
               <CartesianGrid stroke="var(--line)" horizontal={false} />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--muted)' }} tickLine={false} axisLine={{ stroke: 'var(--line)' }} />
               <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 11, fill: 'var(--ink)' }} tickLine={false} axisLine={false} />
-              <Tooltip formatter={(v) => formatValue(Number(v))} />
+              <Tooltip formatter={(v) => whole(Number(v))} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="before" name="Before" fill="var(--series-1)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               <Bar dataKey="after" name="After" fill="var(--series-2)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
@@ -65,8 +67,8 @@ function Result({ result }: { result: Scenario }) {
               {result.themes.map((t) => (
                 <tr key={t.theme_id} className="border-t border-line">
                   <th scope="row" className="px-2 py-1.5 text-left font-medium text-ink">{t.label}</th>
-                  <td className="px-2 py-1.5 tabular-nums">{formatValue(t.before.business_impact)}</td>
-                  <td className="px-2 py-1.5 tabular-nums">{formatValue(t.after.business_impact)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{whole(t.before.business_impact)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{whole(t.after.business_impact)}</td>
                   <td className="px-2 py-1.5 tabular-nums">{impactChangeText(t.impact_change)}</td>
                   <td className="px-2 py-1.5 tabular-nums">{t.before.rank}</td>
                   <td className="px-2 py-1.5 tabular-nums">{t.after.rank}</td>
@@ -137,8 +139,8 @@ export function ScenarioCard({ campaignId }: { campaignId: string }) {
               return (
                 <li key={s.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[10rem_1fr_5rem]">
                   <span className="text-sm text-ink">{s.name} <span className="text-xs text-muted">now {formatValue(Number(s.weight))}</span>{moved && <span className="ml-1.5 text-xs font-medium text-accent">changed</span>}</span>
-                  <input type="number" aria-label={`${s.name} weight`} min={0.1} max={20} step={0.5} value={value} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className={`${inputClass} h-10 sm:order-3`} />
-                  <input type="range" aria-label={`${s.name} weight slider`} min={0.1} max={20} step={0.5} value={Number(value) || 0.1} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className="col-span-2 w-full accent-[var(--accent)] sm:col-span-1 sm:order-2" />
+                  <input type="number" aria-label={`${s.name} weight`} min={0.5} max={20} step={0.5} value={value} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className={`${inputClass} h-10 sm:order-3`} />
+                  <input type="range" aria-label={`${s.name} weight slider`} min={0.5} max={20} step={0.5} value={Number(value) || 0.5} onChange={(e) => setWeights({ ...weights, [s.id]: e.target.value })} className="col-span-2 w-full accent-[var(--accent)] sm:col-span-1 sm:order-2" />
                 </li>
               )
             })}

@@ -17,7 +17,7 @@ export function Sidebar() {
     <aside
       className={cn(
         'sticky top-[var(--header-h)] hidden h-[calc(100dvh-var(--header-h))] shrink-0 flex-col border-r border-line/60 py-4 transition-[width] duration-200 motion-reduce:transition-none lg:flex print:hidden',
-        collapsed ? 'w-16 px-3' : 'w-60 px-3',
+        collapsed ? 'w-16 px-2' : 'w-60 px-3',
       )}
     >
       <SidebarNav collapsed={collapsed} />

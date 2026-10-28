@@ -3,6 +3,7 @@ import type { RoadmapItem } from '../board'
 import type { ChartResult, ChartSpec } from '../charts'
 import type { Forecast, ForecastRequest, Scenario, ScenarioRequest } from '../scenario'
 import type { RunSummary, Source, TraceEvent } from '../vaultLogic'
+import { formatDuration } from '../lab'
 import { stepLabel } from '../vaultLogic'
 import { inputOf, runOrder, validate } from './compile'
 import { withDefaults, type Doc, type WNode } from './registry'
@@ -151,7 +152,7 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
             ids: todo.slice(i, i + ANALYSE_CHUNK), options, origin, signal,
             onTrace: (e) => {
               const label = stepLabel(e.node)
-              if (label && e.status !== 'running') say(n.id, `${label}: ${e.status === 'error' ? 'failed' : 'done'}${e.latency_ms ? ` (${(e.latency_ms / 1000).toFixed(1)}s)` : ''}`)
+              if (label && e.status !== 'running') say(n.id, `${label}: ${e.status === 'error' ? 'failed' : 'done'}${e.latency_ms ? ` (${formatDuration(e.latency_ms)})` : ''}`)
             },
           })
           totals.push(last.summary)

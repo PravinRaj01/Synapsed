@@ -73,7 +73,7 @@ function SegmentRow({ segment, canManage }: { segment: Segment; canManage: boole
         <select aria-label={`${segment.name} type`} className={inputClass} value={tier} disabled={!canManage} onChange={(e) => setTier(e.target.value as Segment['tier'])}>
           {TIERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
-        <input aria-label={`${segment.name} weight`} type="number" step="0.5" min="0.1" max={MAX_WEIGHT} className={inputClass} value={weight} disabled={!canManage} onChange={(e) => setWeight(e.target.value)} />
+        <input aria-label={`${segment.name} weight`} type="number" step="0.5" min="0.5" max={MAX_WEIGHT} className={inputClass} value={weight} disabled={!canManage} onChange={(e) => setWeight(e.target.value)} />
         {canManage && (
           <>
             <Button type="button" variant="secondary" size="sm" className="h-11" disabled={!changed || !parsed.success} loading={update.isPending}
@@ -115,7 +115,7 @@ function AddSegment({ campaignId }: { campaignId: string }) {
         <select aria-label="New segment type" className={inputClass} value={tier} onChange={(e) => setTier(e.target.value as Segment['tier'])}>
           {TIERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
-        <input aria-label="New segment weight" type="number" step="0.5" min="0.1" max={MAX_WEIGHT} className={inputClass} value={weight} onChange={(e) => setWeight(e.target.value)} />
+        <input aria-label="New segment weight" type="number" step="0.5" min="0.5" max={MAX_WEIGHT} className={inputClass} value={weight} onChange={(e) => setWeight(e.target.value)} />
       </div>
       <div className="flex gap-2">
         <Button type="button" size="sm" disabled={!parsed.success} loading={create.isPending}

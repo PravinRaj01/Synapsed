@@ -103,3 +103,6 @@ export const SENTIMENT: Record<ThemeRow['sentiment'], { label: string; tone: Ton
   neutral: { label: 'Neutral', tone: 'neutral' },
   mixed: { label: 'Mixed', tone: 'warning' },
 }
+
+/** An average severity for reading: "3.6 / 5", or a dash when there is none. */
+export const severityText = (v: number | null | undefined): string => (v == null ? '–' : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} / 5`)

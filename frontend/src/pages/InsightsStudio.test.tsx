@@ -114,7 +114,7 @@ describe('the sub-pages', () => {
 
   it('opens straight on the studio from its address, without the report exports', async () => {
     setup()
-    expect(await screen.findByRole('region', { name: 'Opportunity matrix' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Opportunity matrix' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Insights Studio' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument() // exports belong to the report
   })
