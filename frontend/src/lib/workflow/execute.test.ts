@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Source } from '../vaultLogic'
 import { runWorkflow, IDLE, type Deps, type NodeState, type RunOutcome } from './execute'
-import { addNode, connect, setConfig } from './edit'
+import { addNode, connect, setConfig, setInput } from './edit'
 import type { Doc } from './registry'
 import { filterSlice, sliceSpec, sourceSlice } from './slice'
 import { STARTER } from './starter'
@@ -13,7 +13,7 @@ const summary = (over = {}) => ({ selected: 2, analysed: 2, insights: 5, themed:
 const chart = (name: string) => ({ x: ['A', 'B'], series: [{ name, values: [3, 1] }] })
 
 function fakes(over: Partial<Deps> = {}) {
-  const calls = { analyse: [] as { ids: string[]; origin?: unknown; options?: unknown }[], charts: [] as unknown[][], roadmap: 0, forecast: 0, whatif: 0 }
+  const calls = { analyse: [] as { ids: string[]; origin?: unknown; options?: unknown }[], charts: [] as unknown[][], roadmap: 0, forecast: 0, whatif: 0, forecastBodies: [] as Record<string, unknown>[], whatifBodies: [] as Record<string, unknown>[] }
   const deps: Deps = {
     sources: async () => SOURCES,
     themes: async () => [{ id: 't1', label: 'Exports', business_impact: 80.4, frequency: 3 }, { id: 't2', label: 'Approvals', business_impact: 41.2, frequency: 5 }],
@@ -29,12 +29,14 @@ function fakes(over: Partial<Deps> = {}) {
       calls.roadmap++
       return [{ id: 'i1', title: 'Better exports', horizon: 'now', theme: 'Exports', ice_score: 90 }, { id: 'i2', title: 'Later thing', horizon: 'later', theme: 'Other', ice_score: 10 }] as never
     },
-    forecast: async () => {
+    forecast: async (body) => {
       calls.forecast++
+      calls.forecastBodies.push(body as never)
       return { series: [], forecast: null } as never
     },
-    whatif: async () => {
+    whatif: async (body) => {
       calls.whatif++
+      calls.whatifBodies.push(body as never)
       return { themes: [] } as never
     },
     refresh: vi.fn(),
@@ -268,5 +270,84 @@ describe('the other ways of starting', () => {
     const r = await run(STARTER, fakes({ sources: async () => { throw new Error('Offline') } }).deps)
     expect(r.outcome).toBe('failed')
     expect(r.states.get('source-1')!.message).toMatch(/Offline/)
+  })
+})
+
+describe('following the sources that reach a node', () => {
+  const pick = (ids: string[]) => ({ mode: 'pick' as const, resource_ids: ids, segment_ids: [], source_types: [], languages: [] })
+  /** The starter with a What-if node fed from the analysis, and the Source set as given. */
+  function withWhatIf(source: ReturnType<typeof pick> | null) {
+    let doc: Doc = addNode(STARTER, 'whatif', { x: 0, y: 900 }).doc
+    doc = connect(doc, { source: 'analyse-1', target: 'whatif-1' })
+    doc = setConfig(doc, 'whatif-1', { segment_weights: { s1: 2 }, extra_insights: [], narrative: false })
+    return source ? setConfig(doc, 'source-1', source) : doc
+  }
+
+  it('limits a forecast and a what-if to the chosen sources', async () => {
+    const { deps, calls } = fakes()
+    await run(withWhatIf(pick(['r2'])), deps)
+    expect(calls.forecastBodies[0]).toMatchObject({ resource_ids: ['r2'], horizon_weeks: 4 })
+    expect(calls.whatifBodies[0]).toMatchObject({ resource_ids: ['r2'], segment_weights: { s1: 2 } })
+  })
+
+  it('sends no limit when the selection is every approved source', async () => {
+    const { deps, calls } = fakes()
+    await run(withWhatIf(null), deps)
+    expect(calls.forecastBodies[0].resource_ids).toEqual([])
+    expect(calls.whatifBodies[0].resource_ids).toEqual([])
+  })
+
+  it('asks nothing for an empty selection, because an empty limit would mean every source', async () => {
+    const none = setConfig(withWhatIf(null), 'source-1', { mode: 'filter', resource_ids: [], segment_ids: [], source_types: ['survey'], languages: [] })
+    const { deps, calls } = fakes()
+    const r = await run(none, deps)
+    expect(calls.forecast + calls.whatif).toBe(0)
+    expect(r.status('forecast-1')).toBe('done')
+    expect(r.states.get('forecast-1')!.message).toBe('Nothing to show')
+    expect(r.states.get('whatif-1')!.message).toBe('Nothing to show')
+  })
+
+  it('refuses, with a reason, more sources than a query can follow', async () => {
+    const many = Array.from({ length: 205 }, (_, i) => source(`x${i}`))
+    const { deps, calls } = fakes({ sources: async () => [...many, source('extra', { status: 'staged' })] })
+    const picked = withWhatIf(pick(many.slice(0, 201).map((m) => m.id)))
+    const r = await run(picked, deps)
+    expect(calls.forecast).toBe(0)
+    expect(r.status('forecast-1')).toBe('error')
+    expect(r.states.get('forecast-1')!.message).toMatch(/up to 200 chosen sources/)
+  })
+
+  it('says when rules about the pain points cannot apply to a forecast', async () => {
+    let doc: Doc = addNode(STARTER, 'filter', { x: 0, y: 900 }).doc
+    doc = setInput(doc, 'filter-1', 'analyse-1')
+    doc = setConfig(doc, 'filter-1', { sentiments: ['negative'], segment_ids: [], source_types: [], languages: [], kinds: [], severities: [], theme_ids: [], since: null, until: null })
+    doc = setInput(doc, 'forecast-1', 'filter-1')
+    const r = await run(doc, fakes().deps)
+    expect(r.states.get('forecast-1')!.log.join(' ')).toMatch(/do not apply here: only the sources are followed/)
+  })
+
+  it('shows only the roadmap cards for themes found in the chosen sources', async () => {
+    // Roadmap fed straight from the analysis (not from a Themes node), over one chosen source
+    let doc: Doc = setConfig(STARTER, 'source-1', pick(['r2']))
+    doc = setInput(doc, 'roadmap-1', 'analyse-1')
+    const seen: unknown[][] = []
+    const { deps } = fakes({
+      charts: async (specs) => {
+        seen.push(specs)
+        return specs.map((x) => (x.x === 'theme' && x.y === 'insights' ? { x: ['Exports', 'Other'], series: [{ name: 'n', values: [2, 0] }] } : chart('c'))) as never
+      },
+    })
+    const r = await run(doc, deps)
+    const items = (r.states.get('roadmap-1')!.result as { items: { title: string }[] }).items
+    expect(items.map((i) => i.title)).toEqual(['Better exports']) // 'Later thing' belongs to a theme with no pain points in R2
+    expect(seen.flat().some((x) => (x as { resources: string[] }).resources?.includes('r2'))).toBe(true)
+  })
+
+  it('leaves the roadmap whole, and asks nothing extra, when every source reaches it', async () => {
+    const doc = setInput(STARTER, 'roadmap-1', 'analyse-1')
+    const { deps, calls } = fakes()
+    const r = await run(doc, deps)
+    expect((r.states.get('roadmap-1')!.result as { items: unknown[] }).items).toHaveLength(2)
+    expect(calls.charts).toHaveLength(1) // only the chart node's own request
   })
 })

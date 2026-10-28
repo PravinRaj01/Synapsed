@@ -64,7 +64,7 @@ export function NodeResultView({ state }: { state: NodeState }) {
           {r.items.slice(0, 5).map((item) => (
             <li key={item.id} className="flex items-start gap-2 text-xs"><Chip className="shrink-0">{horizonLabel(item.horizon)}</Chip><span className="min-w-0 text-ink">{item.title}</span></li>
           ))}
-          {r.items.length > 5 && <li className="text-xs text-muted">and {r.items.length - 5} more. The roadmap covers the whole campaign.</li>}
+          {r.items.length > 5 && <li className="text-xs text-muted">and {r.items.length - 5} more</li>}
         </ul>
       )
     case 'forecast': {
@@ -82,7 +82,7 @@ export function NodeResultView({ state }: { state: NodeState }) {
               </ResponsiveContainer>
             </div>
           )}
-          <p className="text-xs text-muted">An estimate. Covers the whole campaign.</p>
+          <p className="text-xs text-muted">An estimate{r.scope ? `, from ${r.scope.length} chosen ${r.scope.length === 1 ? 'source' : 'sources'}` : ''}.</p>
         </div>
       )
     }

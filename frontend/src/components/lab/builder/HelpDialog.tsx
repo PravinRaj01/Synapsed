@@ -48,7 +48,7 @@ export function HelpDialog({ className }: { className?: string }) {
               )
             })}
           </ul>
-          <p className="mt-5 text-xs text-muted">Analysing reads sources with an AI model and updates the campaign's themes and roadmap, so it only runs on sources that have not been analysed yet. Roadmap, Forecast and What-if look at the whole campaign.</p>
+          <p className="mt-5 text-xs text-muted">Analysing reads sources with an AI model and updates the campaign's themes and roadmap, so it only runs on sources that have not been analysed yet. Roadmap, Forecast and What-if follow the sources that reach them: a forecast and a what-if count only pain points quoted from those sources (rules about sentiment, severity or dates do not apply to them), and the roadmap shows cards for the themes found in them.</p>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

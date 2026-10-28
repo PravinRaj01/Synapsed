@@ -188,19 +188,29 @@ describe('the workflow on a small screen', () => {
     expect(toast.success).toHaveBeenCalledWith('Chart added to the Insights Studio.', expect.objectContaining({ action: expect.objectContaining({ label: 'Open it' }) }))
   })
 
-  it('adds a forecast with the settings on the node, titled with the names it covers, and warns when the dashboard is full', async () => {
+  it('waits for a forecast to run before it can be added, since the sources it follows are not known until then', async () => {
+    // before it has run, the sources it follows are not known yet
+    const first = show()
+    await first.click(screen.getByRole('button', { name: 'Edit Forecast' }))
+    const waiting = await screen.findByRole('dialog', { name: 'Forecast' })
+    expect(within(waiting).getByRole('button', { name: /Add to Insights Studio/ })).toBeDisabled()
+    await first.click(within(waiting).getByRole('button', { name: 'Close settings' }))
+  })
+
+  it('adds a run forecast to the dashboard', async () => {
     studio.changeDashboard.mockReset()
-    studio.changeDashboard.mockImplementation(async (_c: unknown, _id: string, change: (d: { tiles: unknown[] }) => { tiles: { kind: string; title: string; forecast: { horizon_weeks: number } }[] }) => {
+    studio.changeDashboard.mockImplementation(async (_c: unknown, _id: string, change: (d: { tiles: unknown[] }) => { tiles: { kind: string; title: string; forecast: { horizon_weeks: number; resource_ids: string[] } }[] }) => {
       const next = change({ tiles: [] })
-      expect(next.tiles[0]).toMatchObject({ kind: 'forecast', forecast: { horizon_weeks: 4 } })
+      expect(next.tiles[0]).toMatchObject({ kind: 'forecast', forecast: { horizon_weeks: 4, resource_ids: ['r2'] } })
       expect(next.tiles[0].title).toBe('New pain points per week, 4 weeks ahead')
       return { added: false, reason: 'full' }
     })
-    const user = show()
+    const ran = { status: 'done', log: [], result: { kind: 'forecast', forecast: { metric: 'insights', series: [], forecast: null }, scope: ['r2'] } } as unknown as NodeState
+    const user = show({ states: { 'forecast-1': ran } })
     await user.click(screen.getByRole('button', { name: 'Edit Forecast' }))
     const sheet = await screen.findByRole('dialog', { name: 'Forecast' })
     const add = within(sheet).getByRole('button', { name: /Add to Insights Studio/ })
-    expect(add).toBeEnabled() // a forecast needs no run: its settings are all it needs
+    expect(add).toBeEnabled()
     await user.click(add)
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/most tiles it can hold/))
   })
