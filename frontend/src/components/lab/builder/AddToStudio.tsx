@@ -28,7 +28,8 @@ export function AddToStudio({ campaignId, node, state }: { campaignId: string; n
   if (!canManage) return null
 
   const drawn = state?.result?.kind === 'chart' && state.result.result ? state.result : null
-  const ready = node.type === 'forecast' || !!drawn
+  const forecasted = state?.result?.kind === 'forecast' ? state.result : null // a forecast follows its sources, which are known once it has run
+  const ready = node.type === 'forecast' ? !!forecasted : !!drawn
 
   async function add() {
     setBusy(true)
@@ -38,7 +39,7 @@ export function AddToStudio({ campaignId, node, state }: { campaignId: string; n
         const c = withDefaults(node as Extract<WNode, { type: 'forecast' }>)
         const theme = themes.data?.find((t) => t.id === c.theme_id)?.label
         const segment = segments.data?.find((s) => s.id === c.segment_id)?.name
-        return addForecastTile(doc, { metric: c.metric, theme_id: c.theme_id, segment_id: c.segment_id, horizon_weeks: c.horizon_weeks, narrative: false }, forecastTitle(c.metric, c.horizon_weeks, theme, segment))
+        return addForecastTile(doc, { metric: c.metric, theme_id: c.theme_id, segment_id: c.segment_id, horizon_weeks: c.horizon_weeks, narrative: false, resource_ids: forecasted?.scope ?? [] }, forecastTitle(c.metric, c.horizon_weeks, theme, segment))
       })
       if (!outcome.added) {
         toast.error('The dashboard already has the most tiles it can hold. Remove one in the Insights Studio first.')
@@ -56,7 +57,7 @@ export function AddToStudio({ campaignId, node, state }: { campaignId: string; n
     <section aria-label="Add to Insights Studio" className="space-y-1.5">
       <Button size="sm" variant="secondary" onClick={() => void add()} loading={busy} disabled={!ready}><LayoutDashboard className="size-3.5" aria-hidden /> Add to Insights Studio</Button>
       <p className="text-xs text-muted">
-        {!ready ? 'Run the workflow first, then add the chart you see.' : node.type === 'chart' ? 'Adds this chart to the dashboard your team shares, limited to the same sources.' : 'Adds this forecast to the dashboard your team shares. It covers the whole campaign.'}
+        {!ready ? 'Run the workflow first, then add what you see.' : 'Adds this to the dashboard your team shares, limited to the same sources.'}
       </p>
     </section>
   )

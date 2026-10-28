@@ -25,6 +25,7 @@ export function ForecastTile({ tile, campaignId, wide, onRemove, onNudge, onMove
     segmentId: cfg?.segment_id ?? '',
     horizon: cfg?.horizon_weeks ?? 4,
     narrative: cfg?.narrative ?? false,
+    resourceIds: cfg?.resource_ids ?? [],
   })
   const f = forecast.data
   const rows = useMemo(() => (f ? forecastRows(f) : []), [f])
@@ -52,7 +53,7 @@ export function ForecastTile({ tile, campaignId, wide, onRemove, onNudge, onMove
         <div className="flex h-full min-h-0 flex-col gap-2">
           {trend && <p className="shrink-0 text-sm font-medium text-ink">{trend}</p>}
           <div className="min-h-32 flex-1"><ForecastChart forecast={f} rows={rows} /></div>
-          <p className="shrink-0 text-xs text-muted">{f.note} Covers the whole campaign.</p>
+          <p className="shrink-0 text-xs text-muted">{f.note} {cfg?.resource_ids?.length ? `From ${cfg.resource_ids.length} chosen ${cfg.resource_ids.length === 1 ? 'source' : 'sources'}.` : 'Covers the whole campaign.'}</p>
         </div>
       ) : null}
     </TileFrame>

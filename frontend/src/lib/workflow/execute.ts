@@ -7,7 +7,7 @@ import { formatDuration } from '../lab'
 import { stepLabel } from '../vaultLogic'
 import { inputOf, runOrder, validate } from './compile'
 import { withDefaults, type Doc, type WNode } from './registry'
-import { filterSlice, sliceSpec, sourceSlice, type Slice } from './slice'
+import { filterSlice, hasPainPointRules, scopeIds, sliceSpec, sourceSlice, type Slice } from './slice'
 
 export type Status = 'idle' | 'queued' | 'running' | 'done' | 'skipped' | 'error'
 
@@ -16,8 +16,8 @@ export type NodeResult =
   | { kind: 'analysis'; summary: RunSummary | null; earlier: number; stopped?: AnalysisOutcome['stopped'] }
   | { kind: 'chart'; spec: ChartSpec; result: ChartResult | null }
   | { kind: 'themes'; rows: { label: string; value: number; mentions?: number }[]; measure: 'impact' | 'insights'; unit: ThemeUnit }
-  | { kind: 'roadmap'; items: RoadmapItem[]; wholeCampaign: true }
-  | { kind: 'forecast'; forecast: Forecast }
+  | { kind: 'roadmap'; items: RoadmapItem[] }
+  | { kind: 'forecast'; forecast: Forecast; scope: string[] | null }
   | { kind: 'whatif'; scenario: Scenario }
 
 /** What a theme's number is: the campaign's 0-100 impact score, a count of mentions, or (for a chosen slice) severity x segment weight added up. */
@@ -252,21 +252,41 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
         if (n.type === 'roadmap') {
           const c = withDefaults(n)
           roadmap ??= deps.roadmap()
-          const labels = feeder?.type === 'themes' ? new Set((themeRows.get(feeder.id) ?? []).map((r) => r.label)) : null
+          const slice = sliceOf(n)
+          let labels: Set<string> | null = null
+          if (feeder?.type === 'themes') {
+            labels = new Set((themeRows.get(feeder.id) ?? []).map((r) => r.label))
+          } else if (slice && !wholeCampaign(slice)) {
+            // Only the themes found in the chosen sources: ask which those are (an empty slice has none, so ask nothing).
+            const spec = slice.ids.length ? sliceSpec({ type: 'bar', x: 'theme', y: 'insights', filters: [], limit: 30 } as ChartSpec, slice, approvedCount) : null
+            if (spec && 'error' in spec) throw new Error(spec.error)
+            const found = spec ? (await deps.charts([spec]))[0] : null
+            labels = new Set((found?.x ?? []).filter((_, i) => (found?.series[0]?.values[i] ?? 0) > 0))
+          }
           const items = (await roadmap).filter((i) => c.horizons.includes(i.horizon) && (!labels || (i.theme !== null && labels.has(i.theme)))).sort((a, b) => b.ice_score - a.ice_score).slice(0, c.limit)
-          say(n.id, `${plural(items.length, 'roadmap item')}. The roadmap covers the whole campaign.`)
-          set(n.id, { status: 'done', result: { kind: 'roadmap', items, wholeCampaign: true } })
+          say(n.id, `${plural(items.length, 'roadmap item')}${labels ? ' for the themes in these sources' : ''}.`)
+          set(n.id, { status: 'done', result: { kind: 'roadmap', items } })
         } else if (preview && (n.type === 'forecast' || n.type === 'whatif')) {
           set(n.id, { status: 'idle', message: 'Run to compute' })
-        } else if (n.type === 'forecast') {
-          const c = withDefaults(n)
-          say(n.id, 'Forecasting from the whole campaign.')
-          const forecast = await deps.forecast({ metric: c.metric, theme_id: c.theme_id, segment_id: c.segment_id, horizon_weeks: c.horizon_weeks, narrative: c.narrative })
-          set(n.id, { status: 'done', result: { kind: 'forecast', forecast } })
-        } else if (n.type === 'whatif') {
-          say(n.id, 'Testing against the whole campaign.')
-          const scenario = await deps.whatif(withDefaults(n))
-          set(n.id, { status: 'done', result: { kind: 'whatif', scenario } })
+        } else if (n.type === 'forecast' || n.type === 'whatif') {
+          const slice = sliceOf(n)!
+          if (slice.ids.length === 0) {
+            say(n.id, 'There are no sources in this slice.')
+            set(n.id, { status: 'done', message: 'Nothing to show' }) // an empty list would mean every source, so nothing is asked
+            return
+          }
+          const scope = scopeIds(slice, approvedCount)
+          if (!Array.isArray(scope)) return fail(n.id, new Error(scope.error))
+          say(n.id, scope.length ? `Using only the pain points quoted from ${plural(scope.length, 'source')}.` : 'Using every source.')
+          if (hasPainPointRules(slice)) say(n.id, 'Rules about sentiment, severity, themes or dates do not apply here: only the sources are followed.')
+          if (n.type === 'forecast') {
+            const c = withDefaults(n)
+            const forecast = await deps.forecast({ metric: c.metric, theme_id: c.theme_id, segment_id: c.segment_id, horizon_weeks: c.horizon_weeks, narrative: c.narrative, resource_ids: scope })
+            set(n.id, { status: 'done', result: { kind: 'forecast', forecast, scope: scope.length ? scope : null } })
+          } else {
+            const scenario = await deps.whatif({ ...withDefaults(n), resource_ids: scope })
+            set(n.id, { status: 'done', result: { kind: 'whatif', scenario } })
+          }
         }
       } catch (e) {
         fail(n.id, e)

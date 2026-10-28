@@ -1828,6 +1828,8 @@ export interface components {
              * @default false
              */
             narrative: boolean;
+            /** Resource Ids */
+            resource_ids?: string[];
         };
         /** ForecastNode */
         ForecastNode: {
@@ -1910,6 +1912,8 @@ export interface components {
              * @default true
              */
             narrative: boolean;
+            /** Resource Ids */
+            resource_ids?: string[];
         };
         /**
          * ForecastTileConfig
@@ -1936,6 +1940,8 @@ export interface components {
              * @default false
              */
             narrative: boolean;
+            /** Resource Ids */
+            resource_ids?: string[];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -2808,6 +2814,8 @@ export interface components {
              * @default true
              */
             narrative: boolean;
+            /** Resource Ids */
+            resource_ids?: string[];
         };
         /** ScenarioThemeOut */
         ScenarioThemeOut: {
@@ -3342,6 +3350,8 @@ export interface components {
              * @default false
              */
             narrative: boolean;
+            /** Resource Ids */
+            resource_ids?: string[];
         };
         /** WhatIfNode */
         WhatIfNode: {

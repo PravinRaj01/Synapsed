@@ -428,3 +428,69 @@ def test_the_endpoint_failures_are_clear_and_a_foreign_campaign_is_not_found(wor
     assert world.post(path, json={"prompt": "pain points next month"}).status_code == 502
     assert world.post(path, json={"prompt": "hi"}).status_code == 422  # too short
     assert world.post(f"/api/v1/campaigns/{uuid4()}/forecast/interpret", json={"prompt": "pain points next month"}).status_code == 404
+
+
+# ---------------------------------------------------------------- following a workflow's selection of sources
+
+@pytest.fixture
+def cited(world):
+    """The two Onboarding insights are quoted from one source (R1); nothing else cites anything."""
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        r1 = conn.execute(
+            "insert into resources (campaign_id, title, source_type, content, content_hash, status) values (%s, 'R1', 'transcript', 'text', %s, 'approved') returning id",
+            (w.campaign, uuid4().hex)).fetchone()["id"]
+        r2 = conn.execute(
+            "insert into resources (campaign_id, title, source_type, content, content_hash, status) values (%s, 'R2', 'transcript', 'text', %s, 'approved') returning id",
+            (w.campaign, uuid4().hex)).fetchone()["id"]
+        for row in conn.execute("select id from insights where theme_id = %s", (w.t2,)).fetchall():
+            conn.execute("insert into citations (insight_id, resource_id, text_snippet, start_offset, end_offset) values (%s, %s, 'q', 0, 1)", (row["id"], r1))
+    w.r1, w.r2 = str(r1), str(r2)
+    return world
+
+
+@needs_db
+def test_a_forecast_can_follow_the_chosen_sources(cited, monkeypatch):
+    w = cited.world
+    path = f"/api/v1/campaigns/{w.campaign}/forecast"
+    whole = cited.post(path, json={"narrative": False}).json()
+    scoped = cited.post(path, json={"narrative": False, "resource_ids": [w.r1]}).json()
+    assert sum(p["value"] for p in whole["series"]) == 24  # every pain point in the campaign
+    assert [(p["week"], p["value"]) for p in scoped["series"] if p["value"]] == [("2026-10-05", 2.0)]  # only the two quoted from R1
+    none = cited.post(path, json={"narrative": False, "resource_ids": [w.r2]}).json()
+    assert sum(p["value"] for p in none["series"]) == 0  # a source nothing was found in
+    stranger = cited.post(path, json={"narrative": False, "resource_ids": [str(uuid4())]}).json()
+    assert sum(p["value"] for p in stranger["series"]) == 0  # an id that is not a source of this campaign matches nothing
+    assert cited.post(path, json={"resource_ids": [str(uuid4()) for _ in range(201)]}).status_code == 422
+
+
+@needs_db
+def test_the_scoped_forecast_combines_with_theme_segment_and_the_impact_measure(cited):
+    w = cited.world
+    body = {"narrative": False, "metric": "impact", "resource_ids": [w.r1], "segment_id": w.seg["Free"]}
+    series = cited.post(f"/api/v1/campaigns/{w.campaign}/forecast", json=body).json()["series"]
+    assert [p["value"] for p in series if p["value"]] == [1.0]  # one Free insight of severity 2 at weight 0.5, in the selection
+
+
+@needs_db
+def test_a_what_if_can_follow_the_chosen_sources(cited):
+    w = cited.world
+    path = f"/api/v1/campaigns/{w.campaign}/scenario"
+    change = {"segment_weights": {w.seg["Free"]: 4}, "narrative": False}
+    whole = cited.post(path, json=change).json()
+    scoped = cited.post(path, json={**change, "resource_ids": [w.r1]}).json()
+    assert {t["label"] for t in whole["themes"]} == {"Slow export", "Onboarding"}
+    assert [t["label"] for t in scoped["themes"]] == ["Onboarding"]  # only the theme found in the chosen source
+    assert cited.post(path, json={**change, "resource_ids": [w.r2]}).json()["themes"] == []
+
+
+def test_a_saved_workflow_never_holds_the_selection_but_a_dashboard_forecast_may():
+    import pytest as _pytest
+
+    from app.models.canvas_docs import BadDocument, validated
+
+    node = {"id": "f", "type": "forecast", "position": {"x": 0, "y": 0}, "config": {"resource_ids": [str(uuid4())]}}
+    with _pytest.raises(BadDocument, match="resource_ids"):
+        validated("workflow", {"nodes": [node]})
+    tile = {"id": "f", "kind": "forecast", "forecast": {"resource_ids": [str(uuid4())]}, "layout": {"x": 0, "y": 0, "w": 6, "h": 8}}
+    assert validated("dashboard", {"tiles": [tile]})["tiles"][0]["forecast"]["resource_ids"]

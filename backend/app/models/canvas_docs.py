@@ -168,11 +168,13 @@ class ForecastConfig(ForecastRequest):
 
     model_config = ConfigDict(extra="forbid")
     narrative: bool = False
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=0)  # the run supplies the selection; a saved node never holds one
 
 
 class WhatIfConfig(ScenarioRequest):
     model_config = ConfigDict(extra="forbid")
     narrative: bool = False
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=0)  # as for a forecast node
 
 
 class _Node(Strict):

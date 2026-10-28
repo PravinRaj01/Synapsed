@@ -126,5 +126,5 @@ def test_the_first_problem_is_reported_with_where_it_is():
 def test_a_forecast_tile_is_stored_with_its_defaults_and_no_written_summary():
     doc = changed(DASHBOARD, lambda d: d["tiles"].append({"id": "f", "kind": "forecast", "forecast": {"metric": "impact", "horizon_weeks": 8}, "layout": {"x": 0, "y": 20, "w": 6, "h": 6}}))
     stored = validated("dashboard", doc)["tiles"][-1]
-    assert stored["forecast"] == {"metric": "impact", "theme_id": None, "segment_id": None, "horizon_weeks": 8, "narrative": False}
+    assert stored["forecast"] == {"metric": "impact", "theme_id": None, "segment_id": None, "horizon_weeks": 8, "narrative": False, "resource_ids": []}
     assert stored["spec"] is None

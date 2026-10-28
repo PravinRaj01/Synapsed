@@ -92,3 +92,17 @@ export function sliceSpec(spec: ChartSpec, slice: Slice, allApproved: number): C
 }
 
 export const describeSlice = (slice: Slice) => `${slice.ids.length} ${slice.ids.length === 1 ? 'source' : 'sources'}${slice.filters.length || slice.since || slice.until ? ', with rules on what is kept' : ''}`
+
+/**
+ * The sources a forecast or what-if is limited to: an empty list for every source (no limit needed), the slice's own
+ * sources otherwise, or an error when there are more than a query can be limited to. Callers handle an empty slice
+ * themselves (an empty list here means "everything", so it must never be sent for a slice with no sources).
+ */
+export function scopeIds(slice: Slice, allApproved: number): string[] | { error: string } {
+  if (slice.ids.length === allApproved) return []
+  if (slice.ids.length > MAX_SCOPED) return { error: `A forecast can follow up to ${MAX_SCOPED} chosen sources; this slice has ${slice.ids.length}. Filter it down or use all sources.` }
+  return slice.ids
+}
+
+/** Whether a slice carries rules about the pain points themselves (sentiment, severity, themes, dates). */
+export const hasPainPointRules = (slice: Slice) => slice.filters.length > 0 || !!slice.since || !!slice.until

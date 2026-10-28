@@ -50,8 +50,15 @@ describe('a forecast tile on the dashboard', () => {
     expect(within(region).getByText(/An estimate from past weekly counts only. Covers the whole campaign./)).toBeInTheDocument()
     expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/forecast', {
       params: { path: { campaign_id: 'c1' } },
-      body: { metric: 'impact', theme_id: 't1', segment_id: null, horizon_weeks: 8, narrative: false }, // no model call just to open the dashboard
+      body: { metric: 'impact', theme_id: 't1', segment_id: null, horizon_weeks: 8, narrative: false, resource_ids: [] }, // no model call just to open the dashboard
     })
+  })
+
+  it('follows the sources it was saved with, and says so', async () => {
+    http.POST.mockResolvedValue({ data: forecast })
+    show({ forecast: { ...tile.forecast!, resource_ids: ['r1', 'r2'] } })
+    expect(await screen.findByText(/From 2 chosen sources\./)).toBeInTheDocument()
+    expect(http.POST.mock.calls[0][1].body.resource_ids).toEqual(['r1', 'r2'])
   })
 
   it('says why there is nothing to draw, and offers another try when it fails', async () => {

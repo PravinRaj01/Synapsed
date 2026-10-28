@@ -16,7 +16,7 @@ export const HORIZONS = [2, 4, 8] as const
 export const horizonChoices = (current: number): number[] => [...new Set<number>([...HORIZONS, current])].sort((a, b) => a - b)
 
 /** The forecast is asked for again only when one of these changes. The model-written narrative is part of the answer. */
-export function useForecast(campaignId: string | null | undefined, params: { metric: Metric; themeId: string; segmentId: string; horizon: number; narrative?: boolean }) {
+export function useForecast(campaignId: string | null | undefined, params: { metric: Metric; themeId: string; segmentId: string; horizon: number; narrative?: boolean; resourceIds?: string[] }) {
   return useQuery({
     queryKey: ['forecast', campaignId, params],
     enabled: !!campaignId,
@@ -25,7 +25,7 @@ export function useForecast(campaignId: string | null | undefined, params: { met
     queryFn: () =>
       unwrap(api.POST('/api/v1/campaigns/{campaign_id}/forecast', {
         params: { path: { campaign_id: campaignId! } },
-        body: { metric: params.metric, theme_id: params.themeId || null, segment_id: params.segmentId || null, horizon_weeks: params.horizon, narrative: params.narrative ?? true },
+        body: { metric: params.metric, theme_id: params.themeId || null, segment_id: params.segmentId || null, horizon_weeks: params.horizon, narrative: params.narrative ?? true, resource_ids: params.resourceIds ?? [] },
       })),
   })
 }

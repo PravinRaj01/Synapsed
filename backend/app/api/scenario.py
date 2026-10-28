@@ -25,6 +25,10 @@ logger = logging.getLogger("synapsed.scenario")
 router = APIRouter(prefix="/api/v1", tags=["scenario"])
 
 MAX_WEIGHT = 20.0
+MAX_SCOPED_RESOURCES = 200  # the most sources a forecast or what-if can be limited to (as for a chart)
+
+# Insights quoted from at least one of the chosen sources; an empty list chooses everything.
+IN_SOURCES = "(cardinality(%(sources)s::uuid[]) = 0 or exists (select 1 from citations c where c.insight_id = i.id and c.resource_id = any(%(sources)s::uuid[])))"
 
 
 class WeekPointOut(BaseModel):
@@ -105,6 +109,8 @@ class ForecastRequest(BaseModel):
     segment_id: UUID | None = None
     horizon_weeks: int = Field(4, ge=1, le=forecast.MAX_HORIZON)
     narrative: bool = True
+    # Only the pain points quoted from these sources (a Laboratory workflow's selection). Empty means the whole campaign.
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=MAX_SCOPED_RESOURCES)
 
 
 class ExtraInsights(BaseModel):
@@ -118,6 +124,7 @@ class ScenarioRequest(BaseModel):
     segment_weights: dict[UUID, float] = Field(default_factory=dict, max_length=20)
     extra_insights: list[ExtraInsights] = Field(default_factory=list, max_length=20)
     narrative: bool = True
+    resource_ids: list[UUID] = Field(default_factory=list, max_length=MAX_SCOPED_RESOURCES)  # as for a forecast
 
     @field_validator("segment_weights")
     @classmethod
@@ -214,11 +221,12 @@ def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = De
                 raise HTTPException(422, "That segment is not part of this campaign")
             names["segment"] = row["name"]
         rows = conn.execute(
-            """select (i.created_at at time zone 'utc')::date as day,
-                      case when %s::text = 'impact' then coalesce(s.weight, 1) * i.severity else 1 end as value
+            f"""select (i.created_at at time zone 'utc')::date as day,
+                      case when %(metric)s::text = 'impact' then coalesce(s.weight, 1) * i.severity else 1 end as value
                from insights i left join segments s on s.id = i.segment_id
-               where i.campaign_id = %s and (%s::uuid is null or i.theme_id = %s) and (%s::uuid is null or i.segment_id = %s)""",
-            (body.metric, campaign_id, body.theme_id, body.theme_id, body.segment_id, body.segment_id),
+               where i.campaign_id = %(campaign)s and (%(theme)s::uuid is null or i.theme_id = %(theme)s)
+                 and (%(segment)s::uuid is null or i.segment_id = %(segment)s) and {IN_SOURCES}""",
+            {"metric": body.metric, "campaign": campaign_id, "theme": body.theme_id, "segment": body.segment_id, "sources": body.resource_ids},
         ).fetchall()
     series = forecast.weekly_series([(r["day"], float(r["value"])) for r in rows], today().date())
     result = {"metric": body.metric, "scope": names, "estimate": True, "series": series,
@@ -226,7 +234,7 @@ def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = De
     result["narrative"] = None
     if body.narrative and result["forecast"]:
         facts = {"metric": "weighted pain points (severity x segment weight)" if body.metric == "impact" else "new pain points and requests per week",
-                 "scope": names or "whole campaign", "recent_weeks": [p["value"] for p in series if not p["partial"]][-8:],
+                 "scope": names or ("the chosen sources" if body.resource_ids else "whole campaign"), "recent_weeks": [p["value"] for p in series if not p["partial"]][-8:],
                  "trend": result["trend"], "weekly_change": result["weekly_change"], "method": result["method"],
                  "interval": result["interval"], "forecast": [{"week": p["week"], "value": p["value"], "range": [p["lower"], p["upper"]]} for p in result["forecast"]]}
         result["narrative"] = _narrate(user.id, campaign_id, facts)
@@ -244,8 +252,9 @@ def scenario(campaign_id: UUID, body: ScenarioRequest, user: AuthUser = Depends(
         themes = {str(r["id"]): r["label"] for r in conn.execute("select id, label from themes where campaign_id = %s", (campaign_id,)).fetchall()}
         cells = {(str(r["theme_id"]), str(r["segment_id"]) if r["segment_id"] else None): {"count": r["n"], "severity_sum": r["sev"]}
                  for r in conn.execute(
-                     "select theme_id, segment_id, count(*) as n, sum(severity) as sev from insights "
-                     "where campaign_id = %s and theme_id is not null group by 1, 2", (campaign_id,)).fetchall()}
+                     f"select i.theme_id, i.segment_id, count(*) as n, sum(i.severity) as sev from insights i "
+                     f"where i.campaign_id = %(campaign)s and i.theme_id is not null and {IN_SOURCES} group by 1, 2",
+                     {"campaign": campaign_id, "sources": body.resource_ids}).fetchall()}
     unknown_segments = {str(k) for k in body.segment_weights} | {str(e.segment_id) for e in body.extra_insights if e.segment_id}
     if not unknown_segments <= segments.keys():
         raise HTTPException(422, "Some of those segments are not part of this campaign")
