@@ -9,21 +9,19 @@ import { useCampaigns } from '@/lib/campaigns'
 import { useWide } from '@/lib/useWide'
 import { useCampaign } from '@/stores/campaign'
 
-const PipelineTab = lazy(() => import('@/components/lab/PipelineTab'))
 const ScenarioTab = lazy(() => import('@/components/lab/ScenarioTab'))
 const WorkflowBuilder = lazy(() => import('@/components/lab/builder/WorkflowBuilder'))
 
-type View = 'builder' | 'pipeline' | 'scenario'
+type View = 'builder' | 'scenario'
 const HEADING: Record<View, { title: string; subtitle: string }> = {
   builder: { title: 'Workflow builder', subtitle: 'Wire sources, filters, analysis and results into a workflow of your own.' },
-  pipeline: { title: 'Pipeline', subtitle: 'Watch the analysis pipeline run, and replay a past run step by step.' },
   scenario: { title: 'Scenario', subtitle: 'Forecast a theme, and test what-if scenarios on the evidence.' },
 }
 
-/** Watch the analysis pipeline run, and test what-if scenarios on the evidence. */
+/** Build analysis workflows, and test forecasts and what-if scenarios on the evidence. */
 export default function Laboratory() {
   const view = useParams().view
-  const tab: View = view === 'scenario' ? 'scenario' : view === 'pipeline' ? 'pipeline' : 'builder' // in the address, so it survives a reload and can be shared
+  const tab: View = view === 'scenario' ? 'scenario' : 'builder' // in the address, so it survives a reload and can be shared
   const wide = useWide()
   const bleed = tab === 'builder' && wide // the builder fills the window on a wide screen: no title above it, the canvas has its own
   const campaigns = useCampaigns()
@@ -63,7 +61,7 @@ export default function Laboratory() {
     <>
       {header}
       <Suspense fallback={<Loading label="Loading">{bleed ? <Skeleton className="h-[calc(100dvh-var(--header-h))] w-full rounded-none" /> : <ChartCardSkeleton className="h-96" />}</Loading>}>
-        {tab === 'builder' ? <WorkflowBuilder campaignId={campaign.id} /> : tab === 'pipeline' ? <PipelineTab campaignId={campaign.id} /> : <ScenarioTab campaignId={campaign.id} />}
+        {tab === 'builder' ? <WorkflowBuilder campaignId={campaign.id} /> : <ScenarioTab campaignId={campaign.id} />}
       </Suspense>
     </>
   )

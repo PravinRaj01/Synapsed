@@ -6,7 +6,7 @@ import { KINDS, withDefaults, type Doc, type Full, type WNode } from '@/lib/work
 import { summarize } from '@/lib/workflow/summary'
 import type { NodeState } from '@/lib/workflow/execute'
 import { SelectField } from './controls'
-import { EarlierRuns, RunInfo } from './RunInfo'
+import { RunInfo } from './RunInfo'
 import { AnalyseForm, ChartForm, FilterForm, ForecastForm, RoadmapForm, SourceForm, ThemesForm, WhatIfForm } from './forms'
 
 type Props = {
@@ -15,7 +15,6 @@ type Props = {
   campaignId: string
   issues: Issue[]
   state?: NodeState
-  workflowId?: string | null
   readOnly: boolean
   onConfig: (config: WNode['config']) => void
   onInput: (source: string | null) => void
@@ -24,7 +23,7 @@ type Props = {
 }
 
 /** Settings for the selected node. The same content fills the side panel on a wide screen and a sheet on a small one. */
-export function NodeSettings({ doc, node, campaignId, issues, state, workflowId = null, readOnly, onConfig, onInput, onRemove }: Omit<Props, 'onClose'>) {
+export function NodeSettings({ doc, node, campaignId, issues, state, readOnly, onConfig, onInput, onRemove }: Omit<Props, 'onClose'>) {
   const kind = KINDS[node.type]
   const feeder = inputOf(doc, node.id)
   // Any node that could feed this one (the menu is the keyboard and phone way to wire things).
@@ -53,7 +52,6 @@ export function NodeSettings({ doc, node, campaignId, issues, state, workflowId 
         </ul>
       )}
       <RunInfo state={state} />
-      {node.type === 'analyse' && <EarlierRuns campaignId={campaignId} workflowId={workflowId} nodeId={node.id} />}
       <fieldset disabled={readOnly} className="min-w-0 space-y-5 disabled:opacity-70">
         {kind.accepts.length > 0 && (
           <SelectField

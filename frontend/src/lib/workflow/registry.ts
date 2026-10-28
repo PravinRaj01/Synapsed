@@ -73,3 +73,32 @@ export type Config<T extends NodeType> = Extract<WNode, { type: T }>['config']
 /** The same with every field present, which is what the settings forms work with: `withDefaults` fills the gaps. */
 export type Full<T extends NodeType> = Required<NonNullable<Config<T>>>
 export const withDefaults = <T extends NodeType>(node: Extract<WNode, { type: T }>): Full<T> => ({ ...KINDS[node.type].config(), ...node.config }) as Full<T>
+
+/**
+ * How firmly the analysis groups similar pain points into one theme. The server's own settings are "balanced"; the other
+ * two move the two similarity lines (see ai_pipeline/analysis/options.py) and leave the rest at the server's defaults.
+ */
+export type Grouping = 'broader' | 'balanced' | 'stricter' | 'custom'
+export const GROUPING_LINES: Record<'broader' | 'stricter', { join: number; fresh: number }> = {
+  broader: { join: 0.86, fresh: 0.75 },
+  stricter: { join: 0.94, fresh: 0.86 },
+}
+export const GROUPING_LABEL: Record<Grouping, string> = { broader: 'Broader', balanced: 'Balanced', stricter: 'Stricter', custom: 'Custom' }
+
+type Tuning = { join_similarity?: number | null; new_similarity?: number | null; agent_max_steps?: number | null; batch_size?: number | null }
+
+/** Which grouping a node's saved numbers amount to; "custom" for anything set by hand earlier. */
+export function groupingOf(c: Tuning): Grouping {
+  if (c.agent_max_steps != null || c.batch_size != null) return 'custom'
+  const { join_similarity: j = null, new_similarity: n = null } = c
+  if (j === null && n === null) return 'balanced'
+  for (const key of ['broader', 'stricter'] as const) if (j === GROUPING_LINES[key].join && n === GROUPING_LINES[key].fresh) return key
+  return 'custom'
+}
+
+/** The numbers a grouping stands for, all other tuning cleared. */
+export function groupingNumbers(g: Exclude<Grouping, 'custom'>): { join_similarity: number | null; new_similarity: number | null; agent_max_steps: null; batch_size: null } {
+  return g === 'balanced'
+    ? { join_similarity: null, new_similarity: null, agent_max_steps: null, batch_size: null }
+    : { join_similarity: GROUPING_LINES[g].join, new_similarity: GROUPING_LINES[g].fresh, agent_max_steps: null, batch_size: null }
+}

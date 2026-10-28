@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { stableKey } from '../canvases'
 import { canConnect, inputOf, runOrder, validate, whyNot } from './compile'
 import { addNode, connect, freeSpot, moveNode, removeEdges, removeNodes, setConfig, setInput } from './edit'
-import { KINDS, NODE_TYPES, toDoc, type Doc } from './registry'
+import { groupingNumbers, groupingOf, KINDS, NODE_TYPES, toDoc, type Doc } from './registry'
 import { STARTER } from './starter'
 import { summarize } from './summary'
 
@@ -190,5 +190,32 @@ describe('the saved document', () => {
       expect(doc.nodes[0].config, type).toBeTruthy()
       expect(summarize(doc.nodes[0]), type).toBeTruthy()
     }
+  })
+})
+
+describe('theme grouping', () => {
+  it('reads the saved numbers as a choice, and anything else as custom', () => {
+    expect(groupingOf({})).toBe('balanced')
+    expect(groupingOf({ join_similarity: null, new_similarity: null })).toBe('balanced')
+    expect(groupingOf({ join_similarity: 0.86, new_similarity: 0.75 })).toBe('broader')
+    expect(groupingOf({ join_similarity: 0.94, new_similarity: 0.86 })).toBe('stricter')
+    expect(groupingOf({ join_similarity: 0.9, new_similarity: 0.8 })).toBe('custom')
+    expect(groupingOf({ agent_max_steps: 0 })).toBe('custom') // tuning set by hand earlier
+    expect(groupingOf({ batch_size: 5 })).toBe('custom')
+  })
+
+  it('round-trips each choice, clearing any other tuning, and every choice passes the same checks as the server', () => {
+    for (const g of ['broader', 'balanced', 'stricter'] as const) {
+      expect(groupingOf(groupingNumbers(g))).toBe(g)
+      const doc = setConfig(line('source', 'analyse'), 'analyse-1', { ...groupingNumbers(g), roadmap: true })
+      expect(validate(doc).some((i) => /below the join/.test(i.message))).toBe(false)
+    }
+    expect(groupingNumbers('stricter')).toMatchObject({ agent_max_steps: null, batch_size: null })
+  })
+
+  it('names the choice on the node', () => {
+    const doc = setConfig(line('source', 'analyse'), 'analyse-1', { ...groupingNumbers('stricter'), roadmap: false })
+    expect(summarize(doc.nodes[1])).toBe('Stricter theme grouping, roadmap untouched')
+    expect(summarize(line('source', 'analyse').nodes[1])).toBe('Balanced theme grouping')
   })
 })

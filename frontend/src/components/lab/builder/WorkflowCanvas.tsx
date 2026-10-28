@@ -126,7 +126,19 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
       }
       const made = addNode(doc, type, where)
       edit(() => made.doc)
-      if (made.id) setSelected(new Set([made.id]))
+      if (made.id) {
+        setSelected(new Set([made.id]))
+        // It may have been pushed clear of other nodes, off screen: bring it into view (left of the settings panel that opens).
+        const spot = made.doc.nodes.find((n) => n.id === made.id)?.position
+        const box = wrapper.current?.getBoundingClientRect()
+        if (spot && !at && box) {
+          const p = rf.flowToScreenPosition(spot)
+          // Clear of the palette (left), the settings panel that opens (right) and the toolbar (top)? Then leave the view alone.
+          const visible = p.x > box.left + 210 && p.x + 240 < box.right - 350 && p.y > box.top + 110 && p.y + 100 < box.bottom - 20
+          const zoom = rf.getZoom()
+          if (!visible) void rf.setCenter(spot.x + 120 + 170 / zoom, spot.y + 40, { zoom, duration: 300 })
+        }
+      }
     },
     [canManage, doc, edit, rf],
   )
@@ -212,7 +224,6 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
           campaignId={campaignId}
           issues={issuesFor(issues, one.id)}
           state={run.states[one.id]}
-          workflowId={flow.canvasId}
           readOnly={!canManage}
           onConfig={(config) => edit((d) => setConfig(d, one.id, config as WNode['config']))}
           onInput={(source) => edit((d) => setInput(d, one.id, source))}

@@ -60,6 +60,9 @@ test.describe('laboratory workflow builder', () => {
 
     // Add a Filter from the palette: it appears selected, with its settings open and a problem flagged (nothing feeds it).
     await page.getByRole('button', { name: 'Add Filter' }).click()
+    await page.waitForTimeout(600) // the view may glide to the new node
+    await page.getByRole('button', { name: 'Fit the workflow in view' }).click() // so the Source is on screen too
+    await page.waitForTimeout(500)
     await expect(node(page, 'Filter')).toBeVisible()
     const settings = page.getByRole('complementary', { name: 'Filter settings' })
     await expect(settings).toBeVisible()
