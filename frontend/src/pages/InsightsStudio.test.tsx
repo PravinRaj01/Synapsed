@@ -33,7 +33,7 @@ const matrix = {
   quadrants: [{ key: 'priority', label: 'Frequent and high impact' }, { key: 'high_stakes', label: 'High impact, mentioned less often' }, { key: 'common_annoyance', label: 'Frequent, lower impact' }, { key: 'monitor', label: 'Lower impact, less frequent' }],
 }
 const presets = [
-  { key: 'top_themes', title: 'Themes by Business Impact', spec: spec(), result: { x: ['Report exports time out', 'Approvals are opaque'], series: [{ name: 'Business impact', values: [100, 66] }], measure: 'Business impact' } },
+  { key: 'top_themes', title: 'Themes by weighted pain points', spec: spec(), result: { x: ['Report exports time out', 'Approvals are opaque'], series: [{ name: 'Weighted pain points', values: [100, 66] }], measure: 'Weighted pain points' } },
   { key: 'sentiment_by_segment', title: 'Sentiment by customer segment', spec: spec({ type: 'stacked_bar', x: 'segment', split_by: 'sentiment' }), result: { x: ['Enterprise', 'Free'], series: [{ name: 'negative', values: [8, 3] }, { name: 'positive', values: [1, 2] }], measure: 'Insights' } },
   { key: 'severity', title: 'How severe are the problems?', spec: spec({ x: 'severity' }), result: { x: ['1', '2', '3'], series: [{ name: 'Insights', values: [0, 0, 0] }], measure: 'Insights' } },
 ]
@@ -132,17 +132,17 @@ describe('the layout of the studio', () => {
 
   it('shows the matrix and each preset as a tile with what it counts, and a legend where there is more than one series', async () => {
     setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
-    expect(tile('Themes by Business Impact').getByText('Business impact by theme')).toBeInTheDocument()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    expect(tile('Themes by weighted pain points').getByText('Weighted pain points by theme')).toBeInTheDocument()
     expect(tile('Sentiment by customer segment').getByText('Insights by segment, split by sentiment')).toBeInTheDocument()
     expect(within(tile('Sentiment by customer segment').getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['negative', 'positive'])
-    expect(tile('Themes by Business Impact').queryByRole('list', { name: 'Legend' })).not.toBeInTheDocument() // one series: the title says what it is
+    expect(tile('Themes by weighted pain points').queryByRole('list', { name: 'Legend' })).not.toBeInTheDocument() // one series: the title says what it is
     expect(screen.getByRole('region', { name: 'Opportunity matrix' })).toHaveTextContent('All themes') // the matrix does not follow the filters
   })
 
   it('does not ask the server again for charts that came with their data', async () => {
     setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await new Promise((r) => setTimeout(r, 400))
     expect(posts('/charts/batch')).toHaveLength(0)
   })
@@ -239,7 +239,7 @@ describe('asking for a chart', () => {
 describe('filters', () => {
   it('a page filter narrows every chart, in one request, once the person pauses', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await chooseFilter(user, /Filter by sentiment/, 'Negative')
     await waitFor(() => expect(posts('/charts/batch')).toHaveLength(1), { timeout: 3000 })
     const specs = posts('/charts/batch')[0][1].body.specs!
@@ -250,7 +250,7 @@ describe('filters', () => {
 
   it('several filters and a date range go together, and clearing them brings the standard charts back', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await chooseFilter(user, /Filter by segment/, 'Enterprise')
     await user.type(screen.getByLabelText('Analysed from'), '2026-10-10')
     await waitFor(() => expect(posts('/charts/batch').length).toBeGreaterThan(0), { timeout: 3000 })
@@ -265,9 +265,9 @@ describe('filters', () => {
 
   it('a chart can have a filter of its own, which only that chart obeys', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
-    await openMenu(user, 'Themes by Business Impact', 'Filter this chart')
-    const group = within(screen.getByRole('group', { name: 'Filters for Themes by Business Impact' }))
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Filter this chart')
+    const group = within(screen.getByRole('group', { name: 'Filters for Themes by weighted pain points' }))
     await user.click(group.getByRole('button', { name: /Filter by segment/ }))
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Free' }))
     await user.keyboard('{Escape}')
@@ -275,7 +275,7 @@ describe('filters', () => {
     const specs = posts('/charts/batch')[0][1].body.specs!
     expect(specs).toHaveLength(1) // only this chart asked again
     expect(specs[0]).toMatchObject({ x: 'theme', filters: [{ field: 'segment', values: ['free'] }] })
-    expect(tile('Themes by Business Impact').getByText('1 filter')).toBeInTheDocument()
+    expect(tile('Themes by weighted pain points').getByText('1 filter')).toBeInTheDocument()
   })
 
   it('clicking a value in one chart filters the others but not itself, and clicking again undoes it', async () => {
@@ -306,12 +306,12 @@ describe('filters', () => {
 
   it('filters that exclude each other show a message and ask for nothing', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await chooseFilter(user, /Filter by theme/, 'Report exports time out')
     await waitFor(() => expect(posts('/charts/batch')).toHaveLength(1), { timeout: 3000 })
     await user.click(screen.getByRole('button', { name: 'Filter the other charts to Approvals are opaque' }))
     // The page says one theme; the matrix click says another: nothing can be both, so the charts say so.
-    expect(await tile('Themes by Business Impact').findByText(/No data matches these filters/, undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(await tile('Themes by weighted pain points').findByText(/No data matches these filters/, undefined, { timeout: 3000 })).toBeInTheDocument()
     const calls = posts('/charts/batch').length
     await new Promise((r) => setTimeout(r, 500))
     expect(posts('/charts/batch')).toHaveLength(calls) // no request for a combination that cannot match
@@ -334,8 +334,8 @@ describe('full screen', () => {
 describe('arranging and saving', () => {
   it('a manager\'s first change saves the dashboard as "Main", with the new layout', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
-    await openMenu(user, 'Themes by Business Impact', 'Wider')
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Wider')
     await waitFor(() => expect(posts('/canvases')).toHaveLength(1), { timeout: 4000 })
     const saved = posts('/canvases')[0][1].body as { kind: string; name: string; doc: { tiles: { id: string; layout: { w: number } }[] } }
     expect(saved).toMatchObject({ kind: 'dashboard', name: 'Main' })
@@ -345,7 +345,7 @@ describe('arranging and saving', () => {
 
   it('does not save a dashboard nobody has changed', async () => {
     setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await new Promise((r) => setTimeout(r, 2000))
     expect(posts('/canvases')).toHaveLength(0)
   })
@@ -354,7 +354,7 @@ describe('arranging and saving', () => {
     http.PUT.mockImplementation(putEcho)
     const user = setup({ saved: { id: 'sv', version: 4, doc: savedDoc } })
     expect(await screen.findByRole('region', { name: 'My one chart' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Themes by Business Impact' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Themes by weighted pain points' })).not.toBeInTheDocument()
     await openMenu(user, 'My one chart', 'Taller')
     await waitFor(() => expect(http.PUT).toHaveBeenCalledTimes(1), { timeout: 4000 })
     const body = http.PUT.mock.calls[0][1].body as { version: number; doc: { tiles: { layout: { h: number } }[] } }
@@ -365,9 +365,9 @@ describe('arranging and saving', () => {
 
   it('tells a viewer they can look and filter but nothing is kept', async () => {
     const user = setup({ role: 'viewer' })
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     expect(await screen.findByText(/Only an owner or PM can save changes/)).toBeInTheDocument()
-    await openMenu(user, 'Themes by Business Impact', 'Wider')
+    await openMenu(user, 'Themes by weighted pain points', 'Wider')
     await new Promise((r) => setTimeout(r, 2200))
     expect(posts('/canvases')).toHaveLength(0)
     expect(http.PUT).not.toHaveBeenCalled()
@@ -389,10 +389,10 @@ describe('arranging and saving', () => {
 
   it('goes back to the standard dashboard on request', async () => {
     const user = setup()
-    await screen.findByRole('region', { name: 'Themes by Business Impact' })
-    await openMenu(user, 'Themes by Business Impact', 'Remove from dashboard')
-    expect(screen.queryByRole('region', { name: 'Themes by Business Impact' })).not.toBeInTheDocument()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Remove from dashboard')
+    expect(screen.queryByRole('region', { name: 'Themes by weighted pain points' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Back to the standard dashboard/ }))
-    expect(await screen.findByRole('region', { name: 'Themes by Business Impact' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Themes by weighted pain points' })).toBeInTheDocument()
   })
 })

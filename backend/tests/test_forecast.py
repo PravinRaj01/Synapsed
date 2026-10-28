@@ -370,7 +370,7 @@ def test_a_question_becomes_settings_with_real_ids_and_a_readable_summary():
     out = fp.request_from_prompt("How is enterprise impact for exports trending over two months?", THEMES, SEGMENTS, llm)
     assert out["metric"] == "impact" and out["horizon_weeks"] == 8
     assert out["theme_id"] == THEMES[0]["id"] and out["segment_id"] == SEGMENTS[0]["id"]  # matched case-insensitively, to ids the server knows
-    assert out["summary"] == "Business impact per week about Slow export, from Enterprise, 8 weeks ahead"
+    assert out["summary"] == "Weighted pain points per week about Slow export, from Enterprise, 8 weeks ahead"
     assert "Slow export" in llm.calls[0][1]["content"] and "Enterprise" in llm.calls[0][1]["content"]  # the model is shown this campaign's names
 
 

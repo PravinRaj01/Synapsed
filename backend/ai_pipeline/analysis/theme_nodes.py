@@ -214,6 +214,18 @@ def score_themes(conn, campaign_id) -> int:
     return len(rows)
 
 
+def refresh_scores(conn, campaign_id) -> int:
+    """Recalculate theme scores after something they depend on changed outside an analysis (a source's segment, a
+    segment's weight). Roadmap items follow their theme's impact; confidence, ease and the PM's horizon are left alone."""
+    count = score_themes(conn, campaign_id)
+    conn.execute(
+        """update roadmap_items ri set impact_score = greatest(1, least(10, floor(t.business_impact / 10 + 0.5)::int))
+           from themes t where ri.theme_id = t.id and ri.campaign_id = %s""",
+        (campaign_id,),
+    )
+    return count
+
+
 @traced("score")
 def score_node(state: RunState, deps: Deps) -> dict:
     """Frequency and Business Impact for every theme in the campaign (impact is relative to the top theme)."""

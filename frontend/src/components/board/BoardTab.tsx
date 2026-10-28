@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { IceHelp } from '@/components/ui/ScoringHelp'
 import { BoardSkeleton, FadeIn, Loading } from '@/components/ui/Skeleton'
 import { horizonLabel, untouchedCards, type Horizon } from '@/lib/board'
 import { useMoveItem, useRewordCards, useRoadmap } from '@/lib/roadmap'
@@ -67,7 +68,7 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
     <FadeIn>
       <p className="mb-4 text-sm text-muted">
         {items.length} {items.length === 1 ? 'item' : 'items'}, highest ICE first in each column.{' '}
-        {wide ? 'Drag a card to another column, or open it to edit it and write its PRD.' : 'Open a card to edit it and write its PRD; use its menu to move it.'}
+        {wide ? 'Drag a card to another column, or open it to edit it and write its PRD.' : 'Open a card to edit it and write its PRD; use its menu to move it.'} <IceHelp />
       </p>
       {canManage && untouchedCards(items).length > 0 && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-inner bg-inner px-4 py-3">

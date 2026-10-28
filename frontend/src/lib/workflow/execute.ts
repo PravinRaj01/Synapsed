@@ -15,10 +15,13 @@ export type NodeResult =
   | { kind: 'slice'; count: number; slice: Slice; note?: string }
   | { kind: 'analysis'; summary: RunSummary | null; earlier: number; stopped?: AnalysisOutcome['stopped'] }
   | { kind: 'chart'; spec: ChartSpec; result: ChartResult | null }
-  | { kind: 'themes'; rows: { label: string; value: number }[]; measure: 'impact' | 'insights' }
+  | { kind: 'themes'; rows: { label: string; value: number; mentions?: number }[]; measure: 'impact' | 'insights'; unit: ThemeUnit }
   | { kind: 'roadmap'; items: RoadmapItem[]; wholeCampaign: true }
   | { kind: 'forecast'; forecast: Forecast }
   | { kind: 'whatif'; scenario: Scenario }
+
+/** What a theme's number is: the campaign's 0-100 impact score, a count of mentions, or (for a chosen slice) severity x segment weight added up. */
+export type ThemeUnit = 'impact' | 'mentions' | 'weighted'
 
 export type NodeState = { status: Status; message?: string; log: string[]; result?: NodeResult }
 
@@ -27,7 +30,7 @@ export const IDLE: NodeState = { status: 'idle', log: [] }
 /** Everything a run needs from the outside, so it can be tested without a server. */
 export type Deps = {
   sources: () => Promise<Source[]>
-  themes: () => Promise<{ id: string; label: string }[]>
+  themes: () => Promise<{ id: string; label: string; business_impact?: number; frequency?: number }[]>
   analyse: (args: { ids: string[]; options?: AnalysisOptions; origin?: AnalysisOrigin; onTrace: (event: TraceEvent) => void; signal: AbortSignal }) => Promise<AnalysisOutcome>
   charts: (specs: ChartSpec[]) => Promise<ChartResult[]>
   roadmap: () => Promise<RoadmapItem[]>
@@ -86,13 +89,15 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
   const stopped = () => signal.aborted
 
   let sources: Source[]
-  let themes: { id: string; label: string }[]
+  let themes: Awaited<ReturnType<Deps['themes']>>
   try {
     ;[sources, themes] = await Promise.all([deps.sources(), deps.themes()])
   } catch (e) {
     for (const n of order) block(n.id, `Could not start: ${messageOf(e)}`)
     return 'failed'
   }
+  /** Whether a slice is the whole campaign, so the campaign's own theme scores describe it exactly. */
+  const wholeCampaign = (slice: Slice) => slice.ids.length > 0 && slice.ids.length === approvedCount && slice.filters.length === 0 && !slice.since && !slice.until
   const themeLabel = (id: string) => themes.find((t) => t.id === id)?.label
   const approvedCount = sources.filter((s) => s.status === 'approved').length
   const staged = sources.filter((s) => s.status === 'staged').length
@@ -186,6 +191,20 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
     const wanted: { node: WNode; spec: ChartSpec }[] = []
     for (const n of live().filter((x) => OUTPUT_CHART.has(x.type))) {
       const slice = sliceOf(n)!
+      if (n.type === 'themes' && wholeCampaign(slice)) {
+        // Every source, no rules: the campaign's own theme scores are exactly right, so no query is needed.
+        const c = withDefaults(n as Extract<WNode, { type: 'themes' }>)
+        const unit: ThemeUnit = c.measure === 'insights' ? 'mentions' : 'impact'
+        const rows = themes
+          .map((t) => ({ label: t.label, mentions: t.frequency ?? 0, value: unit === 'impact' ? Math.round(Number(t.business_impact ?? 0)) : (t.frequency ?? 0) }))
+          .filter((r) => r.value > 0)
+          .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+          .slice(0, c.limit)
+        themeRows.set(n.id, rows)
+        say(n.id, `${plural(rows.length, 'theme')} ranked by ${unit === 'impact' ? 'impact score' : 'mentions'}.`)
+        set(n.id, { status: 'done', result: { kind: 'themes', rows, measure: c.measure, unit } })
+        continue
+      }
       const config = n.type === 'chart' ? n.config.spec : { type: 'bar', x: 'theme', y: withDefaults(n as Extract<WNode, { type: 'themes' }>).measure === 'insights' ? 'insights' : 'impact', filters: [], limit: withDefaults(n as Extract<WNode, { type: 'themes' }>).limit } as ChartSpec
       set(n.id, { status: 'running' })
       const spec = sliceSpec(config, slice, approvedCount)
@@ -194,7 +213,7 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
       } else if (!spec) {
         say(n.id, slice.ids.length ? 'No pain points match this slice.' : 'There are no sources in this slice.')
         if (n.type === 'themes') themeRows.set(n.id, [])
-        set(n.id, { status: 'done', message: 'Nothing to show', result: n.type === 'chart' ? { kind: 'chart', spec: config, result: null } : { kind: 'themes', rows: [], measure: withDefaults(n as Extract<WNode, { type: 'themes' }>).measure } })
+        set(n.id, { status: 'done', message: 'Nothing to show', result: n.type === 'chart' ? { kind: 'chart', spec: config, result: null } : { kind: 'themes', rows: [], measure: withDefaults(n as Extract<WNode, { type: 'themes' }>).measure, unit: 'weighted' } })
       } else {
         wanted.push({ node: n, spec })
       }
@@ -209,10 +228,10 @@ export async function runWorkflow(doc: Doc, deps: Deps, { workflowId, preview = 
             say(node.id, 'Chart drawn.')
             set(node.id, { status: 'done', result: { kind: 'chart', spec, result } })
           } else {
-            const rows = (result?.series[0]?.values ?? []).map((value, j) => ({ label: result!.x[j], value })).filter((r) => r.value > 0)
+            const rows = (result?.series[0]?.values ?? []).map((value, j) => ({ label: result!.x[j], value: Math.round(value) })).filter((r) => r.value > 0)
             themeRows.set(node.id, rows)
             say(node.id, `${plural(rows.length, 'theme')} ranked.`)
-            set(node.id, { status: 'done', result: { kind: 'themes', rows, measure: withDefaults(node as Extract<WNode, { type: 'themes' }>).measure } })
+            set(node.id, { status: 'done', result: { kind: 'themes', rows, measure: withDefaults(node as Extract<WNode, { type: 'themes' }>).measure, unit: withDefaults(node as Extract<WNode, { type: 'themes' }>).measure === 'insights' ? 'mentions' : 'weighted' } })
           }
         })
       } catch (e) {

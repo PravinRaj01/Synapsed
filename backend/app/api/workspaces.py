@@ -13,6 +13,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from ai_pipeline.analysis.theme_nodes import refresh_scores
 from app.api.common import require_campaign, require_campaign_manager, require_manager
 from app.core import storage
 from app.core.auth import AuthUser, current_user
@@ -318,10 +319,13 @@ def update_segment(segment_id: UUID, body: SegmentPatch, user: AuthUser = Depend
         ).fetchone():
             raise HTTPException(409, f"This campaign already has a segment named '{changes['name']}'")
         sets = ", ".join(f"{column} = %s" for column in changes)  # column names come from the model, never from the client
-        return conn.execute(
+        updated = conn.execute(
             f"update segments set {sets} where id = %s returning id, campaign_id, name, tier, weight, description",
             (*changes.values(), segment_id),
         ).fetchone()
+        if "weight" in changes:
+            refresh_scores(conn, current["campaign_id"])  # impact scores and roadmap cards follow the new weight at once
+        return updated
 
 
 @router.delete("/segments/{segment_id}", status_code=204)
@@ -333,6 +337,7 @@ def delete_segment(segment_id: UUID, user: AuthUser = Depends(current_user)) -> 
             raise HTTPException(404, "Segment not found")
         require_campaign_manager(conn, current["campaign_id"], user.id, "change customer segments")
         conn.execute("delete from segments where id = %s", (segment_id,))
+        refresh_scores(conn, current["campaign_id"])  # its insights now count as weight 1
 
 
 # ---------------------------------------------------------------- deletion

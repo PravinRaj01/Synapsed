@@ -111,7 +111,7 @@ describe('editing', () => {
   it('replaces only the settings of the node named', () => {
     const doc = setConfig(line('source', 'themes'), 'themes-1', { limit: 3, measure: 'insights' })
     expect(doc.nodes[1].config).toEqual({ limit: 3, measure: 'insights' })
-    expect(summarize(doc.nodes[1])).toBe('Top 3 by pain points')
+    expect(summarize(doc.nodes[1])).toBe('Top 3 by mentions')
   })
 })
 

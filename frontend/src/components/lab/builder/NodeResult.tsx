@@ -40,17 +40,19 @@ export function NodeResultView({ state }: { state: NodeState }) {
     case 'chart':
       return r.result ? <div className="nodrag nowheel -mx-1 mt-1"><ChartView spec={r.spec} result={r.result} height={170} /></div> : <p className="text-xs text-muted">No pain points match this slice.</p>
     case 'themes': {
+      const caption = { impact: 'Impact score, out of 100', mentions: 'Mentions: pain points in the theme', weighted: 'Weighted pain points: severity x segment weight' }[r.unit]
       if (r.rows.length === 0) return <p className="text-xs text-muted">No themes yet for this slice.</p>
       const top = Math.max(...r.rows.map((x) => x.value))
       return (
         <ol className="space-y-1" aria-label="Ranked themes">
           {r.rows.slice(0, 6).map((row, i) => (
             <li key={row.label} className="text-xs">
-              <div className="flex items-baseline justify-between gap-2"><span className="truncate text-ink">{i + 1}. {row.label}</span><span className="text-muted tabular-nums">{formatValue(row.value)}</span></div>
+              <div className="flex items-baseline justify-between gap-2"><span className="truncate text-ink">{i + 1}. {row.label}</span><span className="text-muted tabular-nums">{formatValue(row.value)}{row.mentions !== undefined && r.unit === 'impact' ? ` · ${row.mentions} ${row.mentions === 1 ? 'mention' : 'mentions'}` : ''}</span></div>
               <div className="mt-0.5 h-1.5 rounded-full bg-inner"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(4, (row.value / top) * 100)}%` }} /></div>
             </li>
           ))}
           {r.rows.length > 6 && <li className="text-xs text-muted">and {r.rows.length - 6} more</li>}
+          <li className="pt-0.5 text-[11px] text-muted">{caption}</li>
         </ol>
       )
     }

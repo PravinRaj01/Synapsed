@@ -24,7 +24,7 @@ FilterField = Literal["theme", "segment", "sentiment", "use_case", "kind", "seve
 Measure = Literal["insights", "impact", "avg_severity", "resources"]
 
 MEASURE_LABELS = {
-    "insights": "Pain points and requests", "impact": "Business Impact (weight x severity)",
+    "insights": "Pain points and requests", "impact": "Weighted pain points (severity x segment weight)",
     "avg_severity": "Average severity (1-5)", "resources": "Distinct sources",
 }
 MAX_SERIES = 8
@@ -44,7 +44,7 @@ DIMENSION_SQL = {
 }
 MEASURE_SQL = {
     "insights": "count(*)",
-    "impact": "round(sum(coalesce(s.weight, 1) * i.severity)::numeric, 1)",
+    "impact": "round(sum(coalesce(s.weight, 1) * i.severity)::numeric, 0)",
     "avg_severity": "round(avg(i.severity)::numeric, 2)",
     "resources": "count(distinct src.resource_id)",
 }
@@ -114,7 +114,7 @@ class ChartSpec(BaseModel):
 
 
 PRESETS: list[tuple[str, ChartSpec]] = [
-    ("top_themes", ChartSpec(type="bar", x="theme", y="impact", title="Themes by Business Impact")),
+    ("top_themes", ChartSpec(type="bar", x="theme", y="impact", title="Themes by weighted pain points")),
     ("sentiment_by_segment", ChartSpec(type="stacked_bar", x="segment", split_by="sentiment", title="Sentiment by customer segment")),
     ("kinds_by_segment", ChartSpec(type="stacked_bar", x="segment", split_by="kind", title="Pain points vs feature requests by segment")),
     ("over_time", ChartSpec(type="line", x="week", title="New insights per week", limit=30)),
@@ -177,7 +177,7 @@ SYSTEM_PROMPT = """You turn a product manager's request into a chart specificati
 Reply with ONLY a JSON object, chosen from these fixed options (anything else is rejected):
 - "type": "bar" | "stacked_bar" | "pie" | "line"
 - "x": what to group by: "theme" | "segment" | "sentiment" | "use_case" | "kind" (pain_point or feature_request) | "severity" (1-5) | "source_type" | "language" | "week"
-- "y": what to measure: "insights" (count of pain points and requests) | "impact" (Business Impact: customer weight x severity) | "avg_severity" | "resources" (distinct sources)
+- "y": what to measure: "insights" (count of pain points and requests) | "impact" (weighted pain points: severity x customer weight, added up) | "avg_severity" | "resources" (distinct sources)
 - "split_by": optional, same options as "x" but different from it; required for "stacked_bar"
 - "filters": optional list of {"field": theme|segment|sentiment|use_case|kind|severity|source_type|language, "values": [..]}. Add a filter ONLY when the request asks for specific values (for example "Enterprise customers" or "negative"); never filter to "all" of something. Use the exact names listed below when the request names a theme or segment; sentiment is positive|neutral|negative
 - "limit": optional number of groups, 1-30

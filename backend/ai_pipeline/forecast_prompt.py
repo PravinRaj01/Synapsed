@@ -17,7 +17,7 @@ logger = logging.getLogger("synapsed.forecast_prompt")
 
 SYSTEM_PROMPT = f"""You turn a product manager's question into the settings of a weekly trend forecast over customer feedback.
 Reply with ONLY a JSON object, chosen from these fixed options (anything else is rejected):
-- "metric": "insights" (how many pain points and requests per week) | "impact" (Business Impact per week: customer weight x severity)
+- "metric": "insights" (how many pain points and requests per week) | "impact" (weighted pain points per week: severity x customer weight, added up)
 - "theme": the exact name of ONE theme from the list below, or null for all themes. Set it only when the question is about that theme.
 - "segment": the exact name of ONE customer segment from the list below, or null for all segments. Set it only when the question is about that segment.
 - "horizon_weeks": how far ahead, a whole number 1-{forecast.MAX_HORIZON} ("next month" is 4, "next two months" is 8, "next quarter" is 12); 4 if the question does not say
@@ -68,7 +68,7 @@ def _find(name: str | None, known: dict[str, str], what: str) -> str | None:
 
 
 def summary_line(metric: str, theme: str | None, segment: str | None, weeks: int) -> str:
-    what = "Business impact" if metric == "impact" else "Pain points"
+    what = "Weighted pain points" if metric == "impact" else "Pain points"
     scope = [f"about {theme}" if theme else None, f"from {segment}" if segment else None]
     return f"{what} per week{' ' + ', '.join(s for s in scope if s) if any(scope) else ''}, {weeks} weeks ahead"
 

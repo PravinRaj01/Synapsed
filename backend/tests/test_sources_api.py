@@ -229,3 +229,34 @@ def test_other_users_can_change_nothing(analysed):
 def state_titles(w):
     with psycopg.connect(settings.database_url_admin) as admin:
         return {r[0] for r in admin.execute("select title from resources where campaign_id = %s", (w.campaign,)).fetchall()}
+
+
+def test_changing_a_segments_weight_recalculates_theme_scores_and_cards_at_once(analysed):
+    w = analysed.world
+    analysed.patch(f"/api/v1/resources/{w.r[2]}", json={"segment_id": w.seg["Enterprise"]})  # Onboarding now carries weight 3
+    assert state(analysed)[0]["Onboarding"][0] == 100.0
+    with database.user_tx(w.who.id) as conn:  # the PM has moved a card and edited its ease
+        conn.execute("update roadmap_items set horizon = 'later', ease_score = 2 where title = 'Explain metrics'")
+    r = analysed.patch(f"/api/v1/segments/{w.seg['Enterprise']}", json={"weight": 1})
+    assert r.status_code == 200 and float(r.json()["weight"]) == 1.0
+    themes, items, _ = state(analysed)
+    # Onboarding: 1 x 5 x 1 = 5; Slow export: 2 x 4 x 1 = 8, so Slow export leads and Onboarding is 62.5 of it
+    assert themes["Slow export"][0] == 100.0 and themes["Onboarding"][0] == 62.5
+    assert items["Fix export"][0] == 10 and items["Explain metrics"] == (6, "later", 2)  # impact follows; horizon and ease stay
+
+
+def test_a_change_to_a_segment_that_is_not_its_weight_leaves_the_scores_alone(analysed):
+    w = analysed.world
+    analysed.patch(f"/api/v1/resources/{w.r[2]}", json={"segment_id": w.seg["Enterprise"]})
+    before = state(analysed)
+    assert analysed.patch(f"/api/v1/segments/{w.seg['Enterprise']}", json={"name": "Big accounts"}).status_code == 200
+    assert state(analysed) == before
+
+
+def test_deleting_a_segment_makes_its_insights_count_as_weight_one(analysed):
+    w = analysed.world
+    analysed.patch(f"/api/v1/resources/{w.r[2]}", json={"segment_id": w.seg["Enterprise"]})
+    assert analysed.delete(f"/api/v1/segments/{w.seg['Enterprise']}").status_code == 204
+    themes, items, segments = state(analysed)
+    assert themes["Slow export"][0] == 100.0 and themes["Onboarding"][0] == 62.5 and items["Fix export"][0] == 10
+    assert segments.count(None) == 3  # the insight lost its tag and now weighs 1

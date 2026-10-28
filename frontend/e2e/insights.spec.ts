@@ -19,7 +19,7 @@ test.describe('insights studio', () => {
     await expect(page.getByRole('region', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
     const standard = page.getByRole('button', { name: /Back to the standard dashboard/ })
     if (await standard.isVisible()) await standard.click() // an earlier run may have left its own layout saved
-    await expect(page.getByRole('region', { name: 'Themes by Business Impact' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Themes by weighted pain points' })).toBeVisible()
   }
 
   const tile = (page: Page, title: string) => page.getByRole('region', { name: title })
@@ -80,16 +80,16 @@ test.describe('insights studio', () => {
     await page.getByRole('menuitemcheckbox', { name: 'Negative' }).click()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Filter by sentiment, 1 chosen' })).toBeVisible()
-    await expect(tile(page, 'Themes by Business Impact').getByText(/only sentiment negative/i)).toBeVisible({ timeout: 20_000 })
+    await expect(tile(page, 'Themes by weighted pain points').getByText(/only sentiment negative/i)).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(tile(page, 'Themes by Business Impact').getByText(/only sentiment/i)).toBeHidden({ timeout: 20_000 })
+    await expect(tile(page, 'Themes by weighted pain points').getByText(/only sentiment/i)).toBeHidden({ timeout: 20_000 })
   })
 
   test('a chart opens full screen with a table, and closes again', async ({ page }) => {
     await openStudio(page)
-    await page.getByRole('button', { name: 'Options for Themes by Business Impact' }).click()
+    await page.getByRole('button', { name: 'Options for Themes by weighted pain points' }).click()
     await page.getByRole('menuitem', { name: 'Open full screen' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Themes by Business Impact' })
+    const dialog = page.getByRole('dialog', { name: 'Themes by weighted pain points' })
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('.recharts-wrapper')).toBeVisible()
     await page.screenshot({ path: 'test-results/insights-4-fullscreen.png' })
@@ -143,7 +143,7 @@ test.describe('insights studio', () => {
   test('on a phone the tile menu moves and resizes, and that is kept too', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'the one-column layout is for phones')
     await openStudio(page)
-    const title = 'Themes by Business Impact'
+    const title = 'Themes by weighted pain points'
     const order = async () => (await page.getByRole('region').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))))
     const before = await order()
     const startAt = before.indexOf(title)
