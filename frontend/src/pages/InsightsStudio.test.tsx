@@ -386,7 +386,7 @@ describe('arranging and saving', () => {
   it('offers Share to an owner and only Download PDF to a viewer', async () => {
     setup()
     await screen.findByRole('region', { name: 'Themes by weighted pain points' })
-    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Share$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download PDF' })).toBeInTheDocument()
   })
 

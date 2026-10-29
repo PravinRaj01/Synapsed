@@ -11,6 +11,7 @@ type Tile = SharedDashboard['tiles'][number]
 
 const ROW_HEIGHT = 48 // the same as the Studio grid
 const GAP = 12
+const CHART_HEIGHT = 280 // stacked charts take the room they need, so no row of a long chart is cut off
 
 function Body({ tile, fixed }: { tile: Tile; fixed: boolean }) {
   if (tile.kind === 'matrix') {
@@ -26,8 +27,8 @@ function Body({ tile, fixed }: { tile: Tile; fixed: boolean }) {
   const shown = pie ? foldSlices(result) : result
   const names = pie ? shown.x : shown.series.map((s) => s.name)
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1"><ChartView spec={spec} result={result} height="fill" /></div>
+    <div className={cn('flex min-h-0 flex-col', fixed && 'h-full')}>
+      <div className="min-h-0 flex-1"><ChartView spec={spec} result={result} height={fixed ? 'fill' : CHART_HEIGHT} /></div>
       {(names.length > 1 || pie) && <Legend names={names} colors={colorsFor(pie ? names.map((_, i) => `slice${i}`) : names)} />}
     </div>
   )
@@ -40,7 +41,7 @@ function TileCard({ tile, grid }: { tile: Tile; grid: boolean }) {
     <section
       aria-label={title}
       data-pdf-block
-      className={cn('flex min-h-0 flex-col rounded-card border border-line bg-card p-4 shadow-card', grid ? 'h-full' : tile.kind === 'chart' ? 'h-80' : '')}
+      className={cn('flex min-h-0 flex-col rounded-card border border-line bg-card p-4 shadow-card', grid ? 'h-full' : '')}
     >
       <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
