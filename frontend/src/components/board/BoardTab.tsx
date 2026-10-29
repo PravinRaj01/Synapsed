@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { buttonVariants } from '@/components/ui/buttonVariants'
+import { NextSteps } from '@/components/ui/NextSteps'
 import { IceHelp } from '@/components/ui/ScoringHelp'
 import { BoardSkeleton, FadeIn, Loading } from '@/components/ui/Skeleton'
 import { horizonLabel, untouchedCards, type Horizon } from '@/lib/board'
@@ -56,12 +58,9 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
   }
   if (items.length === 0) {
     return (
-      <Card className="grid place-items-center gap-3 py-16 text-center">
-        <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent"><MapIcon className="size-6" aria-hidden /></span>
-        <h2 className="text-lg font-semibold text-ink">No roadmap items yet</h2>
-        <p className="max-w-md text-sm text-muted">The analysis proposes one item for each problem theme. Approve sources and run it in the Knowledge Vault.</p>
-        <Link to="/vault" className="text-sm font-medium text-accent hover:underline">Open the Knowledge Vault</Link>
-      </Card>
+      <NextSteps icon={<MapIcon className="size-6" aria-hidden />} title="No roadmap items yet" actions={<Link to="/vault" className={buttonVariants({ variant: 'accent' })}>Open the Knowledge Vault</Link>}>
+        The analysis proposes one item for each problem theme. Approve sources and run it in the Knowledge Vault.
+      </NextSteps>
     )
   }
   return (

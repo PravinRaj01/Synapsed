@@ -7,6 +7,7 @@ import { SourcesTable } from '@/components/vault/SourcesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { NextSteps } from '@/components/ui/NextSteps'
 import { Card } from '@/components/ui/Card'
 import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
@@ -123,12 +124,9 @@ export default function Vault() {
             <Button className="mt-4" onClick={() => sources.refetch()}>Try again</Button>
           </Card>
         ) : all.length === 0 ? (
-          <Card className="grid place-items-center gap-3 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent"><BookOpenCheck className="size-6" aria-hidden /></span>
-            <h2 className="text-lg font-semibold text-ink">No sources yet</h2>
-            <p className="max-w-md text-sm text-muted">Add interviews, tickets or surveys. Personal details are hidden first, and nothing is used until you approve it.</p>
-            <AddSources campaignId={campaign.id} segments={segments.data ?? []} />
-          </Card>
+          <NextSteps current={0} icon={<BookOpenCheck className="size-6" aria-hidden />} title="No sources yet" actions={<AddSources campaignId={campaign.id} segments={segments.data ?? []} />}>
+            Add interviews, tickets or surveys. Personal details are hidden first, and nothing is used until you approve it.
+          </NextSteps>
         ) : (
           <Card className="p-0">
             <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">

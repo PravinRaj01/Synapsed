@@ -1,3 +1,5 @@
+import { buttonVariants } from '@/components/ui/buttonVariants'
+import { NextSteps } from '@/components/ui/NextSteps'
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Lightbulb } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
@@ -87,12 +89,9 @@ export default function Roadmap() {
     return (
       <>
         {header}
-        <Card className="grid place-items-center gap-3 py-16 text-center">
-          <span className="grid size-12 place-items-center rounded-full bg-accent-tint text-accent"><Lightbulb className="size-6" aria-hidden /></span>
-          <h2 className="text-lg font-semibold text-ink">No themes yet</h2>
-          <p className="max-w-md text-sm text-muted">The report is built from analysed sources. Add and approve sources in the Knowledge Vault, then run the analysis.</p>
-          <Link to="/vault" className="text-sm font-medium text-accent hover:underline">Open the Knowledge Vault</Link>
-        </Card>
+        <NextSteps icon={<Lightbulb className="size-6" aria-hidden />} title="No themes yet" actions={<Link to="/vault" className={buttonVariants({ variant: 'accent' })}>Open the Knowledge Vault</Link>}>
+          The report is built from analysed sources. Add and approve sources in the Knowledge Vault, then run the analysis.
+        </NextSteps>
       </>
     )
   }
