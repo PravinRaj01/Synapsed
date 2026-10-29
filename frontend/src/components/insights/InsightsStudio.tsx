@@ -82,6 +82,7 @@ function Studio({ campaignId }: { campaignId: string }) {
           {board.standard && !sameDoc(doc, board.standard) && (
             <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
           )}
+          {wide && zoom < 1 && <span className="hidden text-xs text-muted lg:inline">Zoomed out to look. Go back to 100% to move or resize tiles.</span>}
           {wide && <ZoomControl zoom={zoom} onChange={setZoom} />}
         </div>
       </div>

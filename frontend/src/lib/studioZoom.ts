@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
-/** How far the dashboard can be zoomed out or in. 100% is the normal size. */
-export const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1] as const
+/** How far the dashboard can be zoomed out (to see more of it at once). 100% is the normal size. */
+export const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1] as const
 export const DEFAULT_ZOOM = 1
 const KEY = 'synapsed-studio-zoom'
 

@@ -8,15 +8,15 @@ describe('zoom steps', () => {
   it('moves one step at a time and stops at both ends', () => {
     expect(stepZoom(1, -1)).toBe(0.9)
     expect(stepZoom(0.9, -1)).toBe(0.8)
-    expect(stepZoom(1, 1)).toBe(1.1)
-    expect(stepZoom(1.1, 1)).toBe(1.1)
+    expect(stepZoom(0.9, 1)).toBe(1)
+    expect(stepZoom(1, 1)).toBe(1)
     expect(stepZoom(0.5, -1)).toBe(0.5)
   })
 
   it('turns any stored or odd number into an allowed zoom', () => {
     expect(nearestZoom(0.66)).toBe(0.67)
     expect(nearestZoom(0.01)).toBe(0.5)
-    expect(nearestZoom(7)).toBe(1.1)
+    expect(nearestZoom(7)).toBe(1)
     expect(nearestZoom(NaN)).toBe(1)
     for (const z of ZOOM_STEPS) expect(nearestZoom(z)).toBe(z)
   })

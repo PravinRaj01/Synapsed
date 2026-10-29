@@ -140,41 +140,29 @@ test.describe('insights studio', () => {
     await saved(page)
   })
 
-  test('zooming out shrinks the dashboard, dragging still lands on the right cell, and zoom is not saved with the layout', async ({ page, isMobile }) => {
+  test('zooming out shrinks the whole dashboard to look at, and is never saved with the layout', async ({ page, isMobile }) => {
     test.skip(isMobile, 'zoom is for wide screens')
     await openStudio(page)
     const title = 'Sentiment by customer segment'
     const before = await box(page, title)
+    const pageBefore = await page.evaluate(() => document.documentElement.scrollHeight)
 
-    await page.getByRole('button', { name: 'Zoom out' }).click() // 90%
-    await page.getByRole('button', { name: 'Zoom out' }).click() // 80%
-    await page.getByRole('button', { name: 'Zoom out' }).click() // 67%
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom out' }).click() // 90%, 80%, 67%
     await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
     await page.waitForTimeout(400)
     const zoomed = await box(page, title)
     expect(zoomed.w / before.w, 'the tile is drawn about two thirds the size').toBeGreaterThan(0.6)
     expect(zoomed.w / before.w).toBeLessThan(0.74)
+    expect(zoomed.h / before.h, 'and about two thirds as tall, so it is shrunk evenly').toBeGreaterThan(0.6)
+    expect(zoomed.h / before.h).toBeLessThan(0.74)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page is shorter, so more fits on screen').toBeLessThan(pageBefore)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scrolling').toBeLessThanOrEqual(page.viewportSize()!.width)
+    await expect(tile(page, title).locator('.tile-drag')).toBeHidden() // looking only: nothing can be dragged
+    await expect(page.getByText(/Go back to 100% to move or resize/)).toBeVisible()
     await page.screenshot({ path: 'test-results/insights-7-zoomed.png', fullPage: true })
 
-    // Zooming alone changes nothing that is saved.
+    // Zooming changes nothing that is saved, and the zoom is this person's own after a reload.
     await expect(page.getByText('All changes saved')).toBeVisible()
-
-    // Drag it by its grip to the other column and down, at 67%: it must follow the mouse and land on a cell.
-    const grip = tile(page, title).locator('.tile-drag')
-    await grip.scrollIntoViewIfNeeded()
-    const g = (await grip.boundingBox())!
-    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(g.x + g.width / 2 + 30, g.y + g.height / 2 + 60, { steps: 8 })
-    await page.mouse.move(g.x + g.width / 2 + 300, g.y + g.height / 2 + 200, { steps: 16 })
-    await page.mouse.up()
-    await page.waitForTimeout(400)
-    const dragged = await box(page, title)
-    expect(Math.abs(dragged.x - zoomed.x) + Math.abs(dragged.y - zoomed.y), 'the tile moved').toBeGreaterThan(80)
-    await saved(page)
-
-    // After a reload the layout is the same one, and the zoom is still this person's own.
     await page.reload()
     await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
@@ -182,9 +170,7 @@ test.describe('insights studio', () => {
     await page.waitForTimeout(400)
     const normal = await box(page, title)
     expect(Math.abs(normal.w - before.w), 'back to normal size').toBeLessThan(4)
-    expect(`${normal.x},${normal.y}`, 'the tile stayed where it was dragged').not.toBe(`${before.x},${before.y}`)
-    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click() // leave it tidy for the next run
-    await saved(page)
+    await expect(tile(page, title).locator('.tile-drag')).toBeVisible() // and moving works again
   })
 
   test('on a phone the tile menu moves and resizes, and that is kept too', async ({ page, isMobile }) => {
@@ -217,6 +203,8 @@ test.describe('insights studio', () => {
     const asked = page.getByText(/You asked: “Sentiment by segment/)
     for (let attempt = 0; attempt < 2 && !(await asked.isVisible()); attempt++) {
       await page.getByRole('button', { name: 'Sentiment by segment as a stacked bar' }).click()
+      await expect(page.getByLabel('Describe the chart you want')).toHaveValue('Sentiment by segment as a stacked bar') // a suggestion fills the box...
+      await page.getByRole('button', { name: 'Make chart' }).click() // ...and is sent when asked
       await expect(asked.or(page.getByRole('alert'))).toBeVisible({ timeout: 90_000 })
     }
     await expect(asked).toBeVisible()
