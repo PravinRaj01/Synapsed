@@ -140,6 +140,25 @@ describe('asking', () => {
     expect(screen.getByText(/“The export also times out/)).toBeInTheDocument()
   })
 
+  it('explains how an answer was made: time, skipped models, each passage with its match, and the conversation so far', async () => {
+    http.POST.mockResolvedValue({
+      data: answer({
+        latency_ms: 2400, fallbacks: ['groq-fast: HTTP 429'], retried: true,
+        retrieved: [{ n: 1, resource_title: 'Source a', similarity: 0.82 }, { n: 2, resource_title: 'Source b', similarity: 0.64 }, { n: 3, resource_title: 'Source c', similarity: null }],
+      }),
+    })
+    const { user } = setup()
+    await ask(user, 'What breaks for big accounts?')
+    await user.click(await screen.findByTestId('telemetry'))
+    const panel = screen.getByRole('group', { name: 'How this answer was made' })
+    expect(within(panel).getByText('2.4 s, including a second try to quote exactly')).toBeInTheDocument()
+    expect(within(panel).getByText('groq-fast: HTTP 429')).toBeInTheDocument()
+    expect(within(panel).getByText(/Source a/).textContent).toContain('Close match (82%)')
+    expect(within(panel).getByText(/Source b/).textContent).toContain('Likely match (64%)')
+    expect(within(panel).getByText(/Source c/).textContent).toContain('Keyword match')
+    expect(within(panel).getByText('This conversation: 1 answer · 412 tokens · 2.4 s on average')).toBeInTheDocument()
+  })
+
   it('uses only the ticked sources, and asks for one to be ticked when none are', async () => {
     http.POST.mockResolvedValue({ data: answer() })
     const { user } = setup()

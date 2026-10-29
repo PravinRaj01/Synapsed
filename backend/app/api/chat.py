@@ -101,6 +101,9 @@ class ChatOut(BaseModel):
     retrieved: list[RetrievedOut]
     model: str | None
     tokens: int
+    latency_ms: int  # the model calls behind this answer, added up (0 when none was made)
+    fallbacks: list[str]  # models that failed before the one that answered, e.g. "groq-fast: HTTP 429"
+    retried: bool  # the first reply could not be grounded, so the model was asked once more
 
 
 class SearchHitOut(BaseModel):
@@ -128,7 +131,7 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
     """Answer from the approved sources with [n] citations, or refuse when they do not support an answer."""
     require_campaign(user.id, req.campaign_id)
     hits = _retrieve(user.id, req.campaign_id, req.question, req.source_ids, CONTEXT_CHUNKS)
-    base = {"retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0}
+    base = {"retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0, "latency_ms": 0, "fallbacks": [], "retried": False}
     if not hits:
         return {**base, "answer": None, "refused": True, "reason": "no_sources", "message": chat_logic.REFUSAL, "citations": []}
 
@@ -139,6 +142,7 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
         logger.warning("Chat unavailable: %s", exc)
         raise HTTPException(502, "The answer service is unavailable right now. Try again shortly.") from exc
     _record(user.id, req.campaign_id, completion)
+    latency, fallbacks, retried = completion.latency_ms, list(completion.failed_before), False
     result = chat_logic.parse_answer(completion.text, hits)
     if result.reason == "ungrounded":
         # Models tidy up garbled speech-to-text when they quote it, so the quote is not found. One more try, asking for exact copies.
@@ -149,11 +153,14 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
             again = None
         if again is not None:
             _record(user.id, req.campaign_id, again)
+            latency, retried = latency + again.latency_ms, True
+            fallbacks += again.failed_before
             second = chat_logic.parse_answer(again.text, hits)
             if not second.refused:
                 completion, result = again, second
     return {
         **base, "model": f"{completion.provider}:{completion.model}", "tokens": completion.total_tokens,
+        "latency_ms": latency, "fallbacks": fallbacks, "retried": retried,
         "answer": result.answer, "refused": result.refused, "reason": result.reason,
         "message": chat_logic.REFUSAL if result.refused else None,
         "citations": [asdict(c) for c in result.citations],
