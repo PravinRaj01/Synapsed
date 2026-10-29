@@ -1,5 +1,5 @@
 import { Download, FileText, Printer } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card, CardTitle, InnerCard } from '@/components/ui/Card'
@@ -8,7 +8,7 @@ import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import { ORDER, QUADRANT_HINT, healthTone, savePdf, useExecutiveReport, type ExecutiveReport as Report } from '@/lib/executive'
 import { fileSlug } from '@/lib/report'
 import { useCanManage } from '@/lib/workspaces'
-import { SharePanel } from './SharePanel'
+import { ShareDialog } from './ShareDialog'
 
 const HORIZON_LABEL = { now: 'Now', next: 'Next', later: 'Later' } as const
 
@@ -171,7 +171,7 @@ function Plan({ report }: { report: Report }) {
 }
 
 /** The report as a page to read, print or save as a PDF. */
-export function ExecutiveReportView({ report }: { report: Report }) {
+export function ExecutiveReportView({ report, share }: { report: Report; share?: ReactNode }) {
   const page = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const save = async () => {
@@ -194,6 +194,7 @@ export function ExecutiveReportView({ report }: { report: Report }) {
         <Button variant="secondary" size="sm" onClick={() => window.print()}>
           <Printer className="size-3.5" aria-hidden /> Print
         </Button>
+        {share}
       </div>
       <div ref={page} className="space-y-4">
         <Health report={report} />
@@ -219,10 +220,5 @@ export default function ExecutiveReportTab({ campaignId }: { campaignId: string 
     )
   }
   if (!report.data) return <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>
-  return (
-    <div className="space-y-4">
-      <ExecutiveReportView report={report.data} />
-      {canManage && <SharePanel campaignId={campaignId} />}
-    </div>
-  )
+  return <ExecutiveReportView report={report.data} share={canManage ? <ShareDialog campaignId={campaignId} /> : undefined} />
 }

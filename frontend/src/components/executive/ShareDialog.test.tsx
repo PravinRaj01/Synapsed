@@ -16,14 +16,16 @@ vi.mock('@/lib/api', () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
-import { SharePanel } from './SharePanel'
+import { ShareDialog } from './ShareDialog'
 
 const LINK = { id: 'l1', created_at: '2026-10-20T10:00:00Z', expires_at: '2099-01-01T00:00:00Z', revoked_at: null, last_opened_at: null, active: true }
 
-function setup(links: unknown[] = []) {
+async function setup(links: unknown[] = []) {
   http.GET.mockResolvedValue({ data: links })
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SharePanel campaignId="c1" /></QueryClientProvider>)
-  return userEvent.setup()
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShareDialog campaignId="c1" /></QueryClientProvider>)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Share' }))
+  return user
 }
 
 beforeEach(() => {
@@ -32,9 +34,22 @@ beforeEach(() => {
 })
 
 describe('sharing the report', () => {
+  it('opens a popup from the Share button and closes it again', async () => {
+    const user = await setup()
+    expect(screen.getByRole('dialog', { name: 'Share with someone outside Synapsed' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('asks for the links only once the popup is open', async () => {
+    http.GET.mockResolvedValue({ data: [] })
+    render(<QueryClientProvider client={new QueryClient()}><ShareDialog campaignId="c1" /></QueryClientProvider>)
+    expect(http.GET).not.toHaveBeenCalled()
+  })
+
   it('creates a link for the chosen number of days and shows it once to copy', async () => {
     http.POST.mockResolvedValue({ data: { ...LINK, id: 'l2', url: 'https://app.test/shared/abc123' } })
-    const user = setup()
+    const user = await setup()
     await user.selectOptions(screen.getByLabelText('Works for'), '7')
     await user.click(screen.getByRole('button', { name: 'Create link' }))
     expect(await screen.findByLabelText('Share link')).toHaveValue('https://app.test/shared/abc123')
@@ -44,14 +59,14 @@ describe('sharing the report', () => {
 
   it('says so when the link could not be made', async () => {
     http.POST.mockResolvedValue({ error: { detail: 'This campaign already has 20 active links. Revoke one first.' } })
-    const user = setup()
+    const user = await setup()
     await user.click(screen.getByRole('button', { name: 'Create link' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This campaign already has 20 active links. Revoke one first.'))
     expect(screen.queryByLabelText('Share link')).not.toBeInTheDocument()
   })
 
   it('lists links with their state, and only an active one can be revoked', async () => {
-    setup([LINK, { ...LINK, id: 'l3', active: false, revoked_at: '2026-10-21T00:00:00Z' }, { ...LINK, id: 'l4', active: false, expires_at: '2026-01-01T00:00:00Z' }])
+    await setup([LINK, { ...LINK, id: 'l3', active: false, revoked_at: '2026-10-21T00:00:00Z' }, { ...LINK, id: 'l4', active: false, expires_at: '2026-01-01T00:00:00Z' }])
     expect(await screen.findByText('Active')).toBeInTheDocument()
     expect(screen.getByText('Revoked')).toBeInTheDocument()
     expect(screen.getByText('Expired')).toBeInTheDocument()
@@ -60,7 +75,7 @@ describe('sharing the report', () => {
 
   it('revokes a link', async () => {
     http.DELETE.mockResolvedValue({ data: undefined })
-    const user = setup([LINK])
+    const user = await setup([LINK])
     await user.click(await screen.findByRole('button', { name: /^Revoke the link/ }))
     expect(http.DELETE).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links/{link_id}', { params: { path: { campaign_id: 'c1', link_id: 'l1' } } })
   })
