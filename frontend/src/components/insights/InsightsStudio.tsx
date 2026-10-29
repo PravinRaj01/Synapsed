@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Save } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
@@ -31,7 +32,7 @@ function Studio({ campaignId }: { campaignId: string }) {
   const { zoom, setZoom } = useStudioZoom()
   const board = useDashboard(campaignId)
   const [fullscreen, setFullscreen] = useState<string | null>(null)
-  const { doc, edit, cross, setCross, effective, results, matrix, facets, save } = board
+  const { doc, edit, cross, setCross, effective, results, matrix, facets, save, mine } = board
 
   if (board.loadError) {
     return (
@@ -77,8 +78,22 @@ function Studio({ campaignId }: { campaignId: string }) {
       <FilterBar page={doc.page} facets={facets.data} onChange={(page) => edit((d) => ({ ...d, page }))} cross={cross} onClearCross={() => setCross(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="You can filter and arrange this for yourself. Only an owner or PM can save changes." />
-        <div className="flex items-center gap-2">
+        <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText={mine.has
+          ? "You are using your own arrangement. Only you see it, and the team's dashboard is unchanged."
+          : "You can filter and arrange this for yourself. Press Save as my default to keep it. Only an owner or PM changes the team's dashboard."} />
+        <div className="flex flex-wrap items-center gap-2">
+          {mine.changed && (
+            <Button variant="secondary" size="sm" loading={mine.saving}
+              onClick={() => mine.save().then(() => toast.success('Saved. This is how the studio opens for you now.'), (e) => toast.error(e instanceof Error ? e.message : 'Your arrangement was not saved.'))}>
+              <Save className="size-3.5" aria-hidden /> Save as my default
+            </Button>
+          )}
+          {mine.has && (
+            <Button variant="ghost" size="sm" loading={mine.resetting}
+              onClick={() => mine.reset().then(() => toast.success("Back to the team's dashboard."), (e) => toast.error(e instanceof Error ? e.message : 'Could not go back to the team dashboard.'))}>
+              <RotateCcw className="size-3.5" aria-hidden /> Use the team's dashboard
+            </Button>
+          )}
           {board.standard && !sameDoc(doc, board.standard) && (
             <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
           )}

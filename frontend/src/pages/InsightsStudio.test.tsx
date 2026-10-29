@@ -369,14 +369,29 @@ describe('arranging and saving', () => {
     expect(http.PUT.mock.calls[0][1].params.path.canvas_id).toBe('sv')
   })
 
-  it('tells a viewer they can look and filter but nothing is kept', async () => {
+  it("tells a viewer the team's dashboard is not theirs to change, and saves nothing on its own", async () => {
     const user = setup({ role: 'viewer' })
     await screen.findByRole('region', { name: 'Themes by weighted pain points' })
-    expect(await screen.findByText(/Only an owner or PM can save changes/)).toBeInTheDocument()
+    expect(await screen.findByText(/Only an owner or PM changes the team's dashboard/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save as my default' })).not.toBeInTheDocument() // nothing changed yet
     await openMenu(user, 'Themes by weighted pain points', 'Wider')
     await new Promise((r) => setTimeout(r, 2200))
     expect(posts('/canvases')).toHaveLength(0)
     expect(http.PUT).not.toHaveBeenCalled()
+  })
+
+  it('lets a viewer save their own arrangement by hand', async () => {
+    http.PUT.mockImplementation(async (_p: string, init: { body: { doc: unknown } }) => ({ data: { doc: init.body.doc, updated_at: '2026-10-30T10:00:00Z' }, response: ok }))
+    const user = setup({ role: 'viewer' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Wider')
+    await user.click(await screen.findByRole('button', { name: 'Save as my default' }))
+    await waitFor(() => expect(http.PUT).toHaveBeenCalledTimes(1))
+    expect(http.PUT.mock.calls[0][0]).toBe('/api/v1/campaigns/{campaign_id}/my-dashboard')
+    expect(await screen.findByText(/You are using your own arrangement/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save as my default' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Use the team's dashboard" })).toBeInTheDocument()
+    expect(posts('/canvases')).toHaveLength(0) // the team's dashboard was never touched
   })
 
   it('offers keep mine or load theirs when someone else saved first', async () => {
