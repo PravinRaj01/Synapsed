@@ -8,6 +8,7 @@ import { preloadAppPages } from '@/lib/pages'
 import { CampaignScope } from './CampaignScope'
 import { Logo } from './Logo'
 import { MobileNav } from './MobileNav'
+import { NotificationBell } from './NotificationBell'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { Sidebar } from './Sidebar'
 import { UserMenu } from './UserMenu'
@@ -31,6 +32,7 @@ export function AppShell() {
           <Logo className="shrink-0 [&>span:last-child]:hidden sm:[&>span:last-child]:inline" /> {/* the mark alone on a phone */}
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
             <CampaignScope />
+            <NotificationBell />
             <UserMenu />
           </div>
         </div>

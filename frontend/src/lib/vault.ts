@@ -63,7 +63,7 @@ export function useRefreshVault() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['sources', 'segments', 'themes', 'theme', 'source', 'overview', 'campaigns'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      ['sources', 'segments', 'themes', 'theme', 'source', 'overview', 'campaigns', 'notifications'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     )
 }
 

@@ -414,3 +414,42 @@ grant select, insert, update, delete on canvases to synapsed_app;
 -- mean of their chunk vectors; a match of 0.95 or more is recorded here so the PM can keep both or reject one.
 alter table resources add column if not exists duplicate_of uuid references resources(id) on delete set null;
 alter table resources add column if not exists similarity real;
+
+-- 20. Notifications. One shared list per campaign (what changed, what needs a decision), created by the server after
+-- an analysis run; `dedupe_key` stops the same change being announced twice. Whether a person has seen them is kept
+-- per person as a timestamp in notification_prefs (everything newer than read_until is unread), which also holds
+-- their weekly-email choice (off until they turn it on).
+create table if not exists notifications (
+    id uuid default gen_random_uuid() primary key,
+    campaign_id uuid not null references campaigns(id) on delete cascade,
+    kind text not null check (kind in ('anomaly', 'review', 'info')),
+    title text not null check (char_length(title) between 1 and 200),
+    body text,
+    link text,
+    dedupe_key text not null,
+    created_at timestamptz not null default now(),
+    unique (campaign_id, dedupe_key)
+);
+create index if not exists notifications_campaign_idx on notifications (campaign_id, created_at desc);
+alter table notifications enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'notifications' and policyname = 'notifications_member') then
+        create policy notifications_member on notifications for all
+            using (is_member(campaign_workspace(campaign_id))) with check (is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on notifications to synapsed_app;
+
+create table if not exists notification_prefs (
+    user_id uuid primary key,
+    weekly_email boolean not null default false,
+    read_until timestamptz not null default now()
+);
+alter table notification_prefs enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'notification_prefs' and policyname = 'notification_prefs_own') then
+        create policy notification_prefs_own on notification_prefs for all
+            using (user_id = current_app_user()) with check (user_id = current_app_user());
+    end if;
+end $$;
+grant select, insert, update, delete on notification_prefs to synapsed_app;

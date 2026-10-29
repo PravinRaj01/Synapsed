@@ -1,0 +1,97 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
+vi.mock('@/lib/api', () => ({
+  api: http,
+  unwrap: async (call: Promise<{ data?: unknown; error?: { detail?: string } }>) => {
+    const r = await call
+    if (r.error) throw new Error(r.error.detail ?? 'failed')
+    return r.data
+  },
+}))
+
+import { badgeText, bellLabel } from '@/lib/notifications'
+import { useCampaign } from '@/stores/campaign'
+import { NotificationBell } from './NotificationBell'
+
+const notice = (id: string, over = {}) => ({ id, kind: 'anomaly', title: `Title ${id}`, body: null, link: '/roadmap/problem-space', created_at: new Date().toISOString(), unread: true, ...over })
+let payload: { unread: number; items: ReturnType<typeof notice>[] }
+
+function setup() {
+  http.GET.mockImplementation(async () => ({ data: payload }))
+  http.POST.mockResolvedValue({ data: undefined })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <Routes>
+          <Route path="/dashboard" element={<NotificationBell />} />
+          <Route path="/roadmap/problem-space" element={<p>Problem space page</p>} />
+          <Route path="/vault" element={<p>Vault page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return userEvent.setup()
+}
+
+beforeEach(() => {
+  http.GET.mockReset()
+  http.POST.mockReset()
+  useCampaign.setState({ campaignId: 'c1' })
+})
+
+describe('the notification bell', () => {
+  it('counts what is unread and lists it', async () => {
+    payload = { unread: 2, items: [notice('a', { title: 'Slow export is up' }), notice('b', { kind: 'review', title: '2 sources are waiting for your review', body: 'Nothing is analysed until you approve it.', link: '/vault' })] }
+    const user = setup()
+    const bell = await screen.findByRole('button', { name: 'Notifications, 2 unread' })
+    expect(within(bell).getByText('2')).toBeInTheDocument()
+    await user.click(bell)
+    expect(await screen.findByText('Slow export is up')).toBeInTheDocument()
+    expect(screen.getByText('Nothing is analysed until you approve it.')).toBeInTheDocument()
+  })
+
+  it('opens the page a notification points at', async () => {
+    payload = { unread: 1, items: [notice('b', { kind: 'review', title: '1 source is waiting for your review', link: '/vault' })] }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: /Notifications/ }))
+    await user.click(await screen.findByText('1 source is waiting for your review'))
+    expect(await screen.findByText('Vault page')).toBeInTheDocument()
+  })
+
+  it('marks everything read without closing the list', async () => {
+    payload = { unread: 1, items: [notice('a')] }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: /Notifications/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /Mark all read/ }))
+    await waitFor(() => expect(http.POST).toHaveBeenCalledWith('/api/v1/notifications/read'))
+    expect(screen.getByText('Title a')).toBeInTheDocument()
+  })
+
+  it('says so when there is nothing, and shows no count', async () => {
+    payload = { unread: 0, items: [] }
+    const user = setup()
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    await user.click(bell)
+    expect(await screen.findByText(/Nothing new/)).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /Mark all read/ })).not.toBeInTheDocument()
+  })
+
+  it('has no bell before a campaign is chosen', () => {
+    useCampaign.setState({ campaignId: null })
+    payload = { unread: 0, items: [] }
+    setup()
+    expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('bell text', () => {
+  it('shows nothing for zero and caps the count', () => {
+    expect([0, 3, 9, 10, 40].map(badgeText)).toEqual([null, '3', '9', '9+', '9+'])
+    expect([0, 1].map(bellLabel)).toEqual(['Notifications', 'Notifications, 1 unread'])
+  })
+})

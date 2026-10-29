@@ -7,7 +7,7 @@ import { runWorkflow, IDLE, type Deps, type NodeState, type RunOutcome } from '.
 import type { Doc } from './registry'
 
 // What a run changes or reads; refetched afterwards so the rest of the app shows the new analysis.
-const STALE_AFTER_ANALYSIS = new Set(['sources', 'themes', 'roadmap', 'overview', 'matrix', 'presets', 'facets', 'charts', 'runs', 'segments', 'forecast'])
+const STALE_AFTER_ANALYSIS = new Set(['sources', 'themes', 'roadmap', 'overview', 'matrix', 'presets', 'facets', 'charts', 'runs', 'segments', 'forecast', 'notifications'])
 
 export type RunStatus = 'idle' | 'running' | RunOutcome
 
