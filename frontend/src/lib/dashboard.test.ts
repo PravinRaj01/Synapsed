@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChartSpec } from './charts'
 import {
-  addChartTile, addForecastTile, clampLayout, clickToFilter, COLUMNS, defaultDashboard, describeCross, effectiveSpec, EMPTY_DOC, inReadingOrder, moveInOrder, nudgeTile, removeTile, setTile,
+  addChartTile, addForecastTile, clampLayout, packTiles, unfoldLayout, viewLayout, zoomColumns, clickToFilter, COLUMNS, defaultDashboard, describeCross, effectiveSpec, EMPTY_DOC, inReadingOrder, moveInOrder, nudgeTile, removeTile, setTile,
   specKey, themeCross, toDoc, valueLabel, withLayout, type Cross, type Doc, type Page, type Tile,
 } from './dashboard'
 
@@ -294,5 +294,44 @@ describe('small things', () => {
     expect(toDoc(undefined)).toEqual(EMPTY_DOC)
     expect(toDoc({ v: 1 })).toEqual(EMPTY_DOC)
     expect(toDoc({ v: 1, page: { since: '2026-10-01' }, tiles: [tile('a')] }).page).toEqual({ filters: [], since: '2026-10-01', until: null })
+  })
+})
+
+describe('zooming the grid', () => {
+  const sized = (id: string, w: number, h: number, x = 0, y = 0): Tile => tile(id, spec(), { x, y, w, h })
+
+  it('gives a zoomed-out grid more columns, and 100% the saved twelve', () => {
+    expect([1, 0.9, 0.8, 0.67, 0.5].map(zoomColumns)).toEqual([12, 13, 15, 18, 24])
+    expect(zoomColumns(2)).toBe(12) // never fewer than the saved grid
+  })
+
+  it('packs tiles across the width with no gap at the side, and into the room a short tile leaves', () => {
+    const placed = packTiles([{ id: 'a', w: 6, h: 6 }, { id: 'b', w: 6, h: 6 }, { id: 'c', w: 6, h: 6 }, { id: 'd', w: 6, h: 3 }], 24)
+    expect(placed.map((p) => [p.i, p.x, p.y])).toEqual([['a', 0, 0], ['b', 6, 0], ['c', 12, 0], ['d', 18, 0]]) // four across at 24 columns
+    const narrow = packTiles([{ id: 'a', w: 6, h: 8 }, { id: 'b', w: 6, h: 3 }, { id: 'c', w: 6, h: 3 }], 12)
+    expect(narrow.map((p) => [p.i, p.x, p.y])).toEqual([['a', 0, 0], ['b', 6, 0], ['c', 6, 3]]) // c tucks under the short b, beside the tall a
+  })
+
+  it('shows the saved layout at 100% and the same tiles repacked when zoomed out, in reading order', () => {
+    const tiles = [sized('b', 6, 6, 6, 0), sized('a', 6, 6, 0, 0), sized('c', 6, 6, 0, 6)]
+    expect(viewLayout(tiles, 12)).toEqual([{ i: 'b', x: 6, y: 0, w: 6, h: 6 }, { i: 'a', x: 0, y: 0, w: 6, h: 6 }, { i: 'c', x: 0, y: 6, w: 6, h: 6 }])
+    expect(viewLayout(tiles, 24).map((p) => [p.i, p.x, p.y])).toEqual([['a', 0, 0], ['b', 6, 0], ['c', 12, 0]])
+  })
+
+  it('folds a rearranged zoomed grid back into the twelve saved columns by the new reading order and sizes', () => {
+    // On a 24-column view the person dragged c to the front and made b wider.
+    const folded = unfoldLayout([{ i: 'a', x: 6, y: 0, w: 6, h: 6 }, { i: 'b', x: 12, y: 0, w: 8, h: 6 }, { i: 'c', x: 0, y: 0, w: 6, h: 6 }])
+    expect(folded.map((p) => p.i)).toEqual(['c', 'a', 'b'])
+    expect(folded.every((p) => p.x >= 0 && p.x + p.w <= 12 && p.w >= 1)).toBe(true) // always a valid saved layout
+    expect(folded.find((p) => p.i === 'b')?.w).toBe(8)
+    expect(folded[0]).toMatchObject({ i: 'c', x: 0, y: 0 })
+  })
+
+  it('keeps tiles in the sizes a saved dashboard gave them across a zoom and back', () => {
+    const tiles = [sized('a', 4, 5, 0, 0), sized('b', 8, 7, 4, 0), sized('c', 12, 6, 0, 7)]
+    const there = viewLayout(tiles, 18)
+    expect(there.map((p) => [p.i, p.w, p.h])).toEqual([['a', 4, 5], ['b', 8, 7], ['c', 12, 6]])
+    const back = unfoldLayout(there)
+    expect(back.map((p) => [p.i, p.w, p.h])).toEqual([['a', 4, 5], ['b', 8, 7], ['c', 12, 6]])
   })
 })

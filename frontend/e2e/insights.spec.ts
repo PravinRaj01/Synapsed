@@ -140,7 +140,7 @@ test.describe('insights studio', () => {
     await saved(page)
   })
 
-  test('zooming out shrinks the whole dashboard to look at, and is never saved with the layout', async ({ page, isMobile }) => {
+  test('zooming out makes every tile smaller and fills the width, rearranging still works, and zoom is never saved', async ({ page, isMobile }) => {
     test.skip(isMobile, 'zoom is for wide screens')
     await openStudio(page)
     const title = 'Sentiment by customer segment'
@@ -149,28 +149,56 @@ test.describe('insights studio', () => {
 
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom out' }).click() // 90%, 80%, 67%
     await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(500)
     const zoomed = await box(page, title)
-    expect(zoomed.w / before.w, 'the tile is drawn about two thirds the size').toBeGreaterThan(0.6)
+    expect(zoomed.w / before.w, 'the tile is about two thirds the width').toBeGreaterThan(0.6)
     expect(zoomed.w / before.w).toBeLessThan(0.74)
-    expect(zoomed.h / before.h, 'and about two thirds as tall, so it is shrunk evenly').toBeGreaterThan(0.6)
-    expect(zoomed.h / before.h).toBeLessThan(0.74)
+    expect(zoomed.h / before.h, 'and shorter, though by less').toBeGreaterThan(0.72)
+    expect(zoomed.h / before.h).toBeLessThan(0.92)
     expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page is shorter, so more fits on screen').toBeLessThan(pageBefore)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scrolling').toBeLessThanOrEqual(page.viewportSize()!.width)
-    await expect(tile(page, title).locator('.tile-drag')).toBeHidden() // looking only: nothing can be dragged
-    await expect(page.getByText(/Go back to 100% to move or resize/)).toBeVisible()
+
+    // The tiles fill the width, with no margin left at either side.
+    const extent = await page.locator('.react-grid-layout').evaluate((grid) => {
+      const edge = grid.getBoundingClientRect()
+      const tiles = [...grid.querySelectorAll('.react-grid-item')].map((t) => t.getBoundingClientRect())
+      return { left: edge.left, right: edge.right, first: Math.min(...tiles.map((t) => t.left)), last: Math.max(...tiles.map((t) => t.right)) }
+    })
+    expect(extent.first - extent.left, 'nothing is pushed in from the left').toBeLessThan(3)
+    expect(extent.right - extent.last, 'nor from the right').toBeLessThan(3)
+    await expect(tile(page, title).locator('.tile-drag')).toBeVisible() // rearranging is available at every zoom
     await page.screenshot({ path: 'test-results/insights-7-zoomed.png', fullPage: true })
 
-    // Zooming changes nothing that is saved, and the zoom is this person's own after a reload.
+    // Zooming alone saves nothing.
     await expect(page.getByText('All changes saved')).toBeVisible()
+
+    // Drag a tile to the very front at 67%: it must follow the mouse and be saved as the first tile.
+    const first = (await tile(page, 'Opportunity matrix').boundingBox())!
+    const grip = tile(page, title).locator('.tile-drag')
+    await grip.scrollIntoViewIfNeeded()
+    const g = (await grip.boundingBox())!
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(g.x + g.width / 2 - 40, g.y + g.height / 2 - 40, { steps: 8 })
+    const top = (await tile(page, 'Opportunity matrix').boundingBox())!
+    await page.mouse.move(top.x + 20, top.y + 12, { steps: 25 })
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+    await saved(page)
+    void first
+
+    // After a reload it is still this person's zoom; back at 100% the dragged tile reads first.
     await page.reload()
     await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
     await page.getByRole('button', { name: /Reset to 100%/ }).click()
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(500)
     const normal = await box(page, title)
-    expect(Math.abs(normal.w - before.w), 'back to normal size').toBeLessThan(4)
-    await expect(tile(page, title).locator('.tile-drag')).toBeVisible() // and moving works again
+    const matrix = await box(page, 'Opportunity matrix')
+    expect(Math.abs(normal.w - before.w) + Math.abs(normal.h - before.h), 'tiles keep their sizes').toBeLessThan(60)
+    expect(normal.y <= matrix.y, 'the tile dragged to the front now reads before the matrix').toBe(true)
+    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click() // leave it tidy for the next run
+    await saved(page)
   })
 
   test('on a phone the tile menu moves and resizes, and that is kept too', async ({ page, isMobile }) => {

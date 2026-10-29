@@ -213,6 +213,57 @@ export function inReadingOrder(tiles: Tile[]): Tile[] {
   return [...tiles].sort((a, b) => a.layout.y - b.layout.y || a.layout.x - b.layout.x)
 }
 
+// ---------------------------------------------------------------- zoom
+
+/** One tile's place on a grid: the units are columns and rows of that grid. */
+export type Placed = { i: string; x: number; y: number; w: number; h: number }
+
+/**
+ * How many columns the grid has at a zoom. Zooming out adds columns while every tile keeps its size in columns, so tiles
+ * get smaller and more of them fit across; 100% is the saved 12 columns.
+ */
+export const zoomColumns = (zoom: number): number => Math.max(COLUMNS, Math.round(COLUMNS / Math.min(1, Math.max(0.25, zoom))))
+
+/**
+ * Put tiles on a grid of any width, one after another in the order given: each goes where it sits lowest, leftmost on a
+ * tie, so there are no gaps to the side and tiles fill the room a taller neighbour leaves.
+ */
+export function packTiles(order: ReadonlyArray<{ id: string; w: number; h: number }>, cols: number): Placed[] {
+  const heights = new Array<number>(cols).fill(0)
+  return order.map(({ id, w, h }) => {
+    const width = Math.min(Math.max(1, w), cols)
+    let bestX = 0
+    let bestY = Infinity
+    for (let x = 0; x + width <= cols; x++) {
+      const y = Math.max(...heights.slice(x, x + width))
+      if (y < bestY) {
+        bestY = y
+        bestX = x
+      }
+    }
+    for (let x = bestX; x < bestX + width; x++) heights[x] = bestY + h
+    return { i: id, x: bestX, y: bestY, w: width, h }
+  })
+}
+
+/** What the grid shows at a zoom: at 100% the saved layout, zoomed out the same tiles repacked across the wider grid. */
+export function viewLayout(tiles: Tile[], cols: number): Placed[] {
+  if (cols === COLUMNS) return tiles.map((t) => ({ i: t.id, ...t.layout }))
+  return packTiles(inReadingOrder(tiles).map((t) => ({ id: t.id, w: t.layout.w, h: t.layout.h })), cols)
+}
+
+/**
+ * Turn what a person did on the zoomed grid back into the saved 12-column layout: the tiles in the order they now read
+ * (top to bottom, then left to right) at the sizes they now have, packed across the 12 columns.
+ */
+export function unfoldLayout(items: ReadonlyArray<Placed>): Placed[] {
+  const order = [...items].sort((a, b) => a.y - b.y || a.x - b.x).map((l) => {
+    const size = clampLayout({ x: 0, y: 0, w: l.w, h: l.h })
+    return { id: l.i, w: size.w, h: size.h }
+  })
+  return packTiles(order, COLUMNS)
+}
+
 /** Phones have one column: move a tile before or after its neighbour in reading order. */
 export function moveInOrder(doc: Doc, id: string, direction: -1 | 1): Doc {
   const ordered = inReadingOrder(doc.tiles)
