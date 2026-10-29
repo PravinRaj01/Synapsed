@@ -176,6 +176,36 @@ def test_unknown_roadmap_item_is_a_404(world):
     assert world.patch(f"/api/v1/roadmap/{uuid4()}", json={"horizon": "now"}).status_code == 404
 
 
+def test_why_a_theme_ranks_where_it_does(world):
+    w = world.world
+    b = world.get(f"/api/v1/themes/{w.t_export}/breakdown").json()
+    theme = world.get(f"/api/v1/themes/{w.t_export}").json()
+    # the contributions add up to the raw sum behind the 0-100 score, and the shares to the whole
+    assert b["label"] == "Slow export" and b["business_impact"] == float(theme["business_impact"])
+    assert round(sum(p["points"] for p in b["segments"]), 2) == b["raw"] > 0
+    assert abs(sum(p["share"] for p in b["segments"]) - 1) < 0.01
+    assert [p["points"] for p in b["segments"]] == sorted((p["points"] for p in b["segments"]), reverse=True)  # biggest contributor first
+    for p in b["segments"]:
+        assert p["points"] == round(p["weight"] * sum(i["severity"] for i in theme["insights"] if (i["segment"] or "No segment") == p["name"]), 2)
+    # the strongest theme is the one that scores 100; this one's score is its share of that
+    assert b["strongest_raw"] is None or abs(b["raw"] * 100 / b["strongest_raw"] - b["business_impact"]) < 0.1
+    assert sum(b["severity"].values()) == len(theme["insights"]) == sum(b["kinds"].values()) == sum(b["sentiment"].values())
+    assert {s["title"] for s in b["sources"]} <= {"Maya interview", "Tom ticket", "Pending upload"} and b["source_count"] == len(b["sources"])
+    c = b["confidence"]
+    assert c["mentions"] == len(theme["insights"]) and c["sources"] == b["source_count"]
+    assert 0 <= c["sources_points"] <= 4 and 0 <= c["mentions_points"] <= 3 and 0 <= c["agreement_points"] <= 3
+    assert 1 <= c["score"] <= 10 and c["score"] == max(1, min(10, int(c["sources_points"] + c["mentions_points"] + c["agreement_points"] + 0.5)))
+
+
+def test_a_theme_breakdown_is_private_to_its_workspace(world):
+    w = world.world
+    owner = w.who.id
+    w.who.id = uuid4()
+    assert world.get(f"/api/v1/themes/{w.t_export}/breakdown").status_code == 404
+    w.who.id = owner
+    assert world.get(f"/api/v1/themes/{uuid4()}/breakdown").status_code == 404
+
+
 def test_dashboard_overview(world):
     w = world.world
     o = world.get(f"/api/v1/campaigns/{w.campaign}/overview").json()
