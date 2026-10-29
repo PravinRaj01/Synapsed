@@ -68,6 +68,17 @@ class Settings(BaseSettings):
     atlassian_redirect_uri: str = ""  # https://<api>/api/v1/integrations/jira/callback
     integrations_secret_key: str = ""  # a Fernet key: encrypts stored tokens and signs the OAuth state
 
+    # The weekly email. SMTP login of the sending mailbox (a Gmail app password works); blank means no email is sent.
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_sender: str = ""  # defaults to the username
+    smtp_sender_name: str = "Synapsed"
+    cron_secret: str = ""  # the scheduler sends it as "Authorization: Bearer <secret>"; it also signs unsubscribe links
+    public_api_url: str = "https://synapsed-api.vercel.app"  # for the unsubscribe link in the email
+    public_web_url: str = "https://synapsed-web.vercel.app"
+
     # CORS: the deployed frontend origin(s), separated by commas (the app can be opened from more than one Vercel
     # address), and the local dev server.
     frontend_origin: str = ""

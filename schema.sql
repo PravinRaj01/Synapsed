@@ -453,3 +453,16 @@ do $$ begin
     end if;
 end $$;
 grant select, insert, update, delete on notification_prefs to synapsed_app;
+
+-- 21. The weekly email. `last_digest_at` stops a second send in the same week. The scheduled call has no signed-in
+-- user, so the people to write to come from this one function (security definer: it may read the auth users table,
+-- and it returns only those who switched the email on, are verified and have not been sent one in the last 6 days).
+alter table notification_prefs add column if not exists last_digest_at timestamptz;
+create or replace function digest_recipients() returns table (user_id uuid, email text, name text)
+language sql security definer stable set search_path = public, neon_auth as $$
+    select p.user_id, u.email, u.name
+    from notification_prefs p join neon_auth."user" u on u.id = p.user_id
+    where p.weekly_email and u."emailVerified" and not coalesce(u.banned, false)
+      and (p.last_digest_at is null or p.last_digest_at < now() - interval '6 days');
+$$;
+grant execute on function digest_recipients() to synapsed_app;

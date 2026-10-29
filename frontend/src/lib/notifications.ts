@@ -23,6 +23,18 @@ export function useMarkAllRead() {
   })
 }
 
+export function useWeeklyEmail() {
+  return useQuery({ queryKey: ['notification-prefs'], queryFn: () => unwrap(api.GET('/api/v1/notification-prefs')) })
+}
+
+export function useSetWeeklyEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (weekly_email: boolean) => unwrap(api.PUT('/api/v1/notification-prefs', { body: { weekly_email } })),
+    onSuccess: (data) => queryClient.setQueryData(['notification-prefs'], data),
+  })
+}
+
 /** The count on the bell: nothing when zero, "9+" beyond nine. */
 export function badgeText(unread: number): string | null {
   if (unread <= 0) return null

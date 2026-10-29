@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { CampaignForm } from '@/components/settings/CampaignForm'
 import { SettingsHelp } from '@/components/settings/SettingsHelp'
 import { JiraCard } from '@/components/settings/JiraCard'
+import { NotificationsCard } from '@/components/settings/NotificationsCard'
 import { WorkspaceForm } from '@/components/settings/WorkspaceForm'
 import { Card } from '@/components/ui/Card'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -12,8 +13,8 @@ import { useCampaigns } from '@/lib/campaigns'
 import { useActiveWorkspaceId, useCanManage, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 
-type View = 'workspace' | 'campaign' | 'integrations'
-const TITLE: Record<View, string> = { workspace: 'Workspace', campaign: 'Campaign', integrations: 'Integrations' }
+type View = 'workspace' | 'campaign' | 'integrations' | 'notifications'
+const TITLE: Record<View, string> = { workspace: 'Workspace', campaign: 'Campaign', integrations: 'Integrations', notifications: 'Notifications' }
 
 const RETURN_MESSAGES: Record<string, ['success' | 'error' | 'info', string]> = {
   connected: ['success', 'Atlassian is connected.'],
@@ -34,7 +35,7 @@ export default function Settings() {
   const result = params.get('jira')
   const view = useParams().view
   // The sub-page is in the address so a reload keeps it; coming back from Atlassian lands on Integrations.
-  const tab: View = view === 'campaign' || view === 'integrations' ? view : 'workspace'
+  const tab: View = view === 'campaign' || view === 'integrations' || view === 'notifications' ? view : 'workspace'
 
   // Coming back from Atlassian: say how it went once, then tidy the address.
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function Settings() {
   else if (!workspace || !workspaceId) body = <Card><p className="text-sm text-muted">Create a workspace first, then change its setup here.</p></Card>
   else if (tab === 'workspace') body = <WorkspaceForm workspace={workspace} canManage={canManage} />
   else if (tab === 'campaign') body = campaign ? <CampaignForm campaign={campaign} canManage={canManage} /> : <Card><p className="text-sm text-muted">There is no campaign yet. Start one from the dashboard.</p></Card>
+  else if (tab === 'notifications') body = <NotificationsCard />
   else body = <JiraCard workspaceId={workspaceId} />
 
   return (

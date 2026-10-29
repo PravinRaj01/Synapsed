@@ -1,7 +1,7 @@
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Card } from '@/components/ui/Card'
 
-export type SettingsView = 'workspace' | 'campaign' | 'integrations'
+export type SettingsView = 'workspace' | 'campaign' | 'integrations' | 'notifications'
 
 const HELP: Record<SettingsView, { title: string; points: string[] }> = {
   workspace: {
@@ -18,6 +18,14 @@ const HELP: Record<SettingsView, { title: string; points: string[] }> = {
       'A weight says how much one customer of a group counts when problems are ranked: 3× means one customer counts as three typical ones.',
       'Each pain point scores its severity (1 to 5) times its group’s weight. A theme adds those up.',
       'Changing a weight updates every score at once, and the ranking follows.',
+    ],
+  },
+  notifications: {
+    title: 'About notifications',
+    points: [
+      'The bell in the top bar shows what changed after each analysis. It is always on.',
+      'The weekly email is optional and personal: your choice does not change anyone else’s.',
+      'Every email has a link that turns it off without signing in.',
     ],
   },
   integrations: {
