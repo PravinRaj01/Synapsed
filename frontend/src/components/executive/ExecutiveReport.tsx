@@ -7,6 +7,8 @@ import { Chip } from '@/components/ui/Chip'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import { ORDER, QUADRANT_HINT, healthTone, savePdf, useExecutiveReport, type ExecutiveReport as Report } from '@/lib/executive'
 import { fileSlug } from '@/lib/report'
+import { useCanManage } from '@/lib/workspaces'
+import { SharePanel } from './SharePanel'
 
 const HORIZON_LABEL = { now: 'Now', next: 'Next', later: 'Later' } as const
 
@@ -207,6 +209,7 @@ export function ExecutiveReportView({ report }: { report: Report }) {
 
 export default function ExecutiveReportTab({ campaignId }: { campaignId: string }) {
   const report = useExecutiveReport(campaignId)
+  const canManage = useCanManage()
   if (report.isError) {
     return (
       <Card className="py-14 text-center">
@@ -216,5 +219,10 @@ export default function ExecutiveReportTab({ campaignId }: { campaignId: string 
     )
   }
   if (!report.data) return <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>
-  return <ExecutiveReportView report={report.data} />
+  return (
+    <div className="space-y-4">
+      <ExecutiveReportView report={report.data} />
+      {canManage && <SharePanel campaignId={campaignId} />}
+    </div>
+  )
 }
