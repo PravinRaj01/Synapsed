@@ -1,0 +1,35 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { components } from '@/api/schema'
+import { api, unwrap } from './api'
+
+export type Notice = components['schemas']['NotificationOut']
+
+const CHECK_EVERY_MS = 5 * 60_000 // the server writes them after an analysis; a quiet re-check is enough
+
+export function useNotifications(campaignId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['notifications', campaignId],
+    enabled: !!campaignId,
+    refetchInterval: CHECK_EVERY_MS,
+    queryFn: () => unwrap(api.GET('/api/v1/campaigns/{campaign_id}/notifications', { params: { path: { campaign_id: campaignId! } } })),
+  })
+}
+
+export function useMarkAllRead() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/notifications/read')),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+/** The count on the bell: nothing when zero, "9+" beyond nine. */
+export function badgeText(unread: number): string | null {
+  if (unread <= 0) return null
+  return unread > 9 ? '9+' : String(unread)
+}
+
+/** The label a screen reader hears for the bell. */
+export function bellLabel(unread: number): string {
+  return unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
+}

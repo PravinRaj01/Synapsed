@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from ai_pipeline import anomalies
+from app.api.notifications import anomalies_for
 from ai_pipeline.analysis.scoring import DEFAULT_SEGMENT_WEIGHT, clamp_score, confidence_parts, theme_sentiment
 from ai_pipeline.analysis.theme_nodes import plan_items
 from ai_pipeline.context import product_context
@@ -696,12 +697,6 @@ def overview(campaign_id: UUID, user: AuthUser = Depends(current_user)):
             """select to_char(date_trunc('week', created_at at time zone 'utc'), 'YYYY-MM-DD') as week, count(*) as insights
                from insights where campaign_id = %s and created_at >= date_trunc('week', now() at time zone 'utc') - make_interval(weeks => %s)
                group by 1""", (campaign_id, WEEKS_SHOWN - 1)).fetchall()
-        windows = conn.execute(
-            """select t.id as theme_id, t.label, floor(extract(epoch from (now() - i.created_at)) / 604800)::int as w,
-                      count(*) as n, sum(i.severity) as severity_sum
-               from insights i join themes t on t.id = i.theme_id
-               where i.campaign_id = %s and i.created_at >= now() - make_interval(weeks => %s)
-               group by t.id, t.label, w""", (campaign_id, anomalies.MAX_HISTORY_WEEKS + 1)).fetchall()
         last_run = conn.execute(
             """select run_id, min(created_at) as started_at,
                       (array_agg(status order by created_at desc) filter (where node = %s))[1] as run_status,
@@ -713,12 +708,8 @@ def overview(campaign_id: UUID, user: AuthUser = Depends(current_user)):
                       count(fallback_from) as fallbacks
                from telemetry_logs where campaign_id = %s group by model_used order by calls desc""", (campaign_id,)).fetchall()
     days_of_data = float(flags["days_of_data"] or 0)
-    by_theme: dict[str, dict] = {}
-    for row in windows:
-        entry = by_theme.setdefault(str(row["theme_id"]), {"label": row["label"], "counts": {}, "sev": {}})
-        entry["counts"][row["w"]] = row["n"]
-        entry["sev"][row["w"]] = float(row["severity_sum"])
-    flagged = anomalies.find([anomalies.ThemeWeeks(tid, e["label"], e["counts"], e["sev"]) for tid, e in by_theme.items()], days_of_data)
+    with user_tx(user.id) as conn:
+        flagged, _ = anomalies_for(conn, campaign_id, days_of_data)
     this_monday = datetime.now(timezone.utc).date() - timedelta(days=datetime.now(timezone.utc).weekday())
     per_week = {w["week"]: w["insights"] for w in weeks}
     weekly = [{"week": (day := (this_monday - timedelta(weeks=back)).isoformat()), "insights": per_week.get(day, 0)} for back in range(WEEKS_SHOWN - 1, -1, -1)]

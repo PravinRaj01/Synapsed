@@ -23,6 +23,7 @@ from ai_pipeline.analysis.graph import default_deps, run_analysis
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from app.api.common import require_campaign
+from app.api.notifications import notify_quietly
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
 from app.core.rate_limit import limited
@@ -157,6 +158,7 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
                 options=req.options,
             )
             summary = summarize(state, _waiting(user.id, req.campaign_id, resource_ids))
+            notify_quietly(user.id, req.campaign_id)
             deps.trace(RUN_NODE, "done", output=summary)
             sink.put(("summary", summary))
         except Exception as exc:
