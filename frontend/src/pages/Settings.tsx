@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { CampaignForm } from '@/components/settings/CampaignForm'
+import { SettingsHelp } from '@/components/settings/SettingsHelp'
 import { JiraCard } from '@/components/settings/JiraCard'
 import { WorkspaceForm } from '@/components/settings/WorkspaceForm'
 import { Card } from '@/components/ui/Card'
@@ -57,7 +58,10 @@ export default function Settings() {
   return (
     <>
       <PageHeader eyebrow="Settings" title={TITLE[tab]} subtitle={workspace ? `Everything you set up for ${workspace.name}.` : 'Everything you set up for your workspace.'} />
-      <div className="max-w-2xl">{body}</div>
+      <div className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,40rem)_1fr] lg:items-start">
+        <div>{body}</div>
+        {!loading && workspace && <SettingsHelp view={tab} />}
+      </div>
     </>
   )
 }

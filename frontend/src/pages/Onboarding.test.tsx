@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -99,6 +99,43 @@ describe('first-time setup', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(await screen.findByRole('button', { name: 'Back' }))
     expect(await screen.findByLabelText('Company')).toHaveValue('Acme')
+  })
+})
+
+describe('the step rail and the weight example', () => {
+  it('shows where you are, what each step is for, and moves on as steps are done', async () => {
+    const user = setup([])
+    expect(await screen.findByText('Step 1 of 3')).toBeInTheDocument() // three once the workspaces have loaded and none exists
+    const rail = screen.getByRole('list', { name: 'Progress' })
+    expect(screen.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('aria-valuenow', '0')
+    expect(within(rail).getByText(/described in your product’s own terms/)).toBeInTheDocument()
+    expect(within(rail).getByText('Your business').closest('li')).toHaveAttribute('aria-current', 'step')
+
+    await user.type(screen.getByLabelText('Company'), 'Acme')
+    await user.type(screen.getByLabelText('Industry'), 'SaaS')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Step 2 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('aria-valuenow', '33')
+    expect(within(rail).getByText('Your campaign').closest('li')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('counts two steps for a returning user, who has no business step', async () => {
+    setup([workspace])
+    expect(await screen.findByText('Step 1 of 2')).toBeInTheDocument()
+  })
+
+  it('shows, with made-up numbers, how the weights typed so far change the ranking', async () => {
+    const user = setup([workspace])
+    await user.type(await screen.findByLabelText('Campaign name'), 'Research')
+    const example = await screen.findByRole('complementary', { name: 'How the weights change the ranking' })
+    expect(within(example).getByText('Example with made-up numbers')).toBeInTheDocument()
+    expect(within(example).getByText(/1 × Enterprise/).closest('li')).toHaveTextContent('9 points')
+    expect(within(example).getByText(/2 × Free/).closest('li')).toHaveTextContent('6 points')
+
+    const weight = screen.getByLabelText('Segment 3 weight') // Free
+    await user.clear(weight)
+    await user.type(weight, '2')
+    expect(within(example).getByText(/1 × Mid-Market/).closest('li')).toHaveTextContent('6 points') // Free is 2× now too, so the first of the two smallest groups is shown
   })
 })
 

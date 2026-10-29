@@ -117,6 +117,16 @@ describe('Settings: Jira', () => {
     expect(await screen.findByRole('button', { name: 'Connect Jira' })).toBeInTheDocument()
   })
 
+  it('explains each section in a column beside it', async () => {
+    setup({ ...connected }, '/settings/campaign')
+    expect(await screen.findByRole('complementary', { name: 'What a weight does' })).toHaveTextContent(/severity \(1 to 5\) times its group/)
+  })
+
+  it('explains the workspace and integrations sections too', async () => {
+    setup({ ...connected }, '/settings/workspace')
+    expect(await screen.findByRole('complementary', { name: 'About your workspace' })).toBeInTheDocument()
+  })
+
   it('does not offer changes to members who cannot manage it', async () => {
     setup({ ...connected, can_manage: false })
     await screen.findByText(/Synapsed \(SYN\)/)

@@ -1,8 +1,10 @@
-import { Check, FlaskConical, Plus, Trash2, Upload } from 'lucide-react'
+import { FlaskConical, Plus, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { StepRail } from '@/components/onboarding/StepRail'
+import { WeightPreview } from '@/components/onboarding/WeightPreview'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -22,26 +24,10 @@ const STEP_FIELDS: Record<Exclude<Step, 'data'>, Parameters<ReturnType<typeof us
 
 const STEP_TITLES: Record<Step, string> = { business: 'Your business', campaign: 'Your campaign', data: 'Your data' }
 
-function Stepper({ steps, current }: { steps: Step[]; current: Step }) {
-  const at = steps.indexOf(current)
-  return (
-    <ol className="mb-6 flex items-center gap-2" aria-label="Progress">
-      {steps.map((s, i) => (
-        <li key={s} className="flex items-center gap-2" aria-current={s === current ? 'step' : undefined}>
-          <span
-            className={cn(
-              'grid size-7 place-items-center rounded-full text-xs font-semibold',
-              i < at ? 'bg-accent text-white' : s === current ? 'bg-ink text-ink-contrast' : 'bg-inner text-muted',
-            )}
-          >
-            {i < at ? <Check className="size-4" aria-hidden /> : i + 1}
-          </span>
-          <span className={cn('text-sm', s === current ? 'font-medium text-ink' : 'text-muted')}>{STEP_TITLES[s]}</span>
-          {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-line" aria-hidden />}
-        </li>
-      ))}
-    </ol>
-  )
+const STEP_WHY: Record<Step, string> = {
+  business: 'So problems and PRDs are described in your product’s own terms.',
+  campaign: 'A campaign holds the sources for one question. Segments say whose problems count for more.',
+  data: 'Start with a ready-made demo, or add your own files.',
 }
 
 export default function Onboarding() {
@@ -60,6 +46,7 @@ export default function Onboarding() {
   const { register, control, formState, trigger, handleSubmit } = form
   const segments = useFieldArray({ control, name: 'campaign.segments' })
   const errors = formState.errors
+  const typedSegments = form.watch('campaign.segments')
 
   const current: Step = step && steps.includes(step) ? step : steps[0]
 
@@ -86,9 +73,9 @@ export default function Onboarding() {
         title={workspace ? 'New campaign' : 'Welcome to Synapsed'}
         subtitle={workspace ? 'A campaign groups the sources for one research question.' : 'Tell us a little about your product so we can set up your first campaign.'}
       />
-      <Card className="mx-auto max-w-2xl p-6 sm:p-8">
-        <Stepper steps={steps} current={current} />
-
+      <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[17rem_1fr] lg:items-start">
+      <StepRail steps={steps.map((id) => ({ id, title: STEP_TITLES[id], why: STEP_WHY[id] }))} current={current} />
+      <Card className="p-6 sm:p-8">
         {isLoading && (
           <Loading label="Loading" className="space-y-4">
             <Skeleton className="h-11 w-full rounded-full" />
@@ -171,6 +158,7 @@ export default function Onboarding() {
                   {errors.campaign.segments.root.message}
                 </p>
               )}
+              <div className="mt-4"><WeightPreview segments={typedSegments ?? []} /></div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" variant="secondary" size="sm" disabled={segments.fields.length >= MAX_SEGMENTS} onClick={() => segments.append({ name: '', tier: 'other', weight: 1 })}>
                   <Plus className="size-4" aria-hidden /> Add segment
@@ -237,6 +225,7 @@ export default function Onboarding() {
           </div>
         )}
       </Card>
+      </div>
     </>
   )
 }

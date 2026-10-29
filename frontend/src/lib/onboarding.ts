@@ -135,3 +135,27 @@ export function greeting(date = new Date()): string {
   const h = date.getHours()
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
+
+export type WeightPreview = {
+  high: { name: string; weight: number; points: number }
+  low: { name: string; weight: number; points: number; mentions: number }
+}
+
+const SAMPLE_SEVERITY = 3
+
+/**
+ * A made-up example for the campaign step: how many customers of the lowest-weight group it takes to match one customer
+ * of the highest-weight group, from the weights typed so far. Null until two groups with different weights exist.
+ */
+export function weightPreview(segments: { name: string; weight: number }[]): WeightPreview | null {
+  const valid = segments.filter((s) => s.name.trim() && Number.isFinite(s.weight) && s.weight > 0)
+  if (valid.length < 2) return null
+  const high = valid.reduce((a, b) => (b.weight > a.weight ? b : a))
+  const low = valid.reduce((a, b) => (b.weight < a.weight ? b : a))
+  if (high.weight <= low.weight) return null
+  const mentions = Math.min(MAX_SEGMENTS, Math.ceil(high.weight / low.weight) - 1) // always fewer than it takes to match
+  return {
+    high: { name: high.name.trim(), weight: high.weight, points: SAMPLE_SEVERITY * high.weight },
+    low: { name: low.name.trim(), weight: low.weight, points: mentions * SAMPLE_SEVERITY * low.weight, mentions },
+  }
+}

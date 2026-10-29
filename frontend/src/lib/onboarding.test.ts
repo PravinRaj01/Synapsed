@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SEGMENTS,
   TIER_WEIGHT,
+  weightPreview,
   weightText,
   EMPTY_SETUP,
   greeting,
@@ -126,5 +127,29 @@ describe('weights by type', () => {
     expect(weightText(3)).toBe('3×')
     expect(weightText('0.5')).toBe('0.5×')
     expect(weightText(2.25)).toBe('2.3×') // one decimal is as fine as weights go
+  })
+})
+
+describe('the weight example', () => {
+  const seg = (name: string, weight: number) => ({ name, weight })
+
+  it('shows one customer of the biggest group outweighing several of the smallest', () => {
+    expect(weightPreview([seg('Enterprise', 3), seg('Mid-Market', 2), seg('Free', 1)])).toEqual({
+      high: { name: 'Enterprise', weight: 3, points: 9 },
+      low: { name: 'Free', weight: 1, points: 6, mentions: 2 },
+    })
+  })
+
+  it('always keeps the smaller group below the bigger one, including for fractions', () => {
+    const p = weightPreview([seg('A', 1.5), seg('B', 1)])!
+    expect(p.low.points).toBeLessThan(p.high.points)
+    const q = weightPreview([seg('A', 1.1), seg('B', 1)])!
+    expect(q.low.points).toBeLessThan(q.high.points)
+  })
+
+  it('has nothing to show for fewer than two groups, equal weights, or unfinished rows', () => {
+    expect(weightPreview([seg('Only', 2)])).toBeNull()
+    expect(weightPreview([seg('A', 2), seg('B', 2)])).toBeNull()
+    expect(weightPreview([seg('A', 3), seg('  ', 1), seg('B', Number.NaN)])).toBeNull()
   })
 })
