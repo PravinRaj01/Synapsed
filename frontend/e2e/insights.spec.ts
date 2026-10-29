@@ -140,6 +140,39 @@ test.describe('insights studio', () => {
     await saved(page)
   })
 
+  test('zooming out shrinks the whole dashboard to look at, and is never saved with the layout', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'zoom is for wide screens')
+    await openStudio(page)
+    const title = 'Sentiment by customer segment'
+    const before = await box(page, title)
+    const pageBefore = await page.evaluate(() => document.documentElement.scrollHeight)
+
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom out' }).click() // 90%, 80%, 67%
+    await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
+    await page.waitForTimeout(400)
+    const zoomed = await box(page, title)
+    expect(zoomed.w / before.w, 'the tile is drawn about two thirds the size').toBeGreaterThan(0.6)
+    expect(zoomed.w / before.w).toBeLessThan(0.74)
+    expect(zoomed.h / before.h, 'and about two thirds as tall, so it is shrunk evenly').toBeGreaterThan(0.6)
+    expect(zoomed.h / before.h).toBeLessThan(0.74)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page is shorter, so more fits on screen').toBeLessThan(pageBefore)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scrolling').toBeLessThanOrEqual(page.viewportSize()!.width)
+    await expect(tile(page, title).locator('.tile-drag')).toBeHidden() // looking only: nothing can be dragged
+    await expect(page.getByText(/Go back to 100% to move or resize/)).toBeVisible()
+    await page.screenshot({ path: 'test-results/insights-7-zoomed.png', fullPage: true })
+
+    // Zooming changes nothing that is saved, and the zoom is this person's own after a reload.
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.reload()
+    await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('group', { name: 'Zoom the dashboard' }).getByText('67%')).toBeVisible()
+    await page.getByRole('button', { name: /Reset to 100%/ }).click()
+    await page.waitForTimeout(400)
+    const normal = await box(page, title)
+    expect(Math.abs(normal.w - before.w), 'back to normal size').toBeLessThan(4)
+    await expect(tile(page, title).locator('.tile-drag')).toBeVisible() // and moving works again
+  })
+
   test('on a phone the tile menu moves and resizes, and that is kept too', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'the one-column layout is for phones')
     await openStudio(page)
@@ -170,6 +203,8 @@ test.describe('insights studio', () => {
     const asked = page.getByText(/You asked: “Sentiment by segment/)
     for (let attempt = 0; attempt < 2 && !(await asked.isVisible()); attempt++) {
       await page.getByRole('button', { name: 'Sentiment by segment as a stacked bar' }).click()
+      await expect(page.getByLabel('Describe the chart you want')).toHaveValue('Sentiment by segment as a stacked bar') // a suggestion fills the box...
+      await page.getByRole('button', { name: 'Make chart' }).click() // ...and is sent when asked
       await expect(asked.or(page.getByRole('alert'))).toBeVisible({ timeout: 90_000 })
     }
     await expect(asked).toBeVisible()
