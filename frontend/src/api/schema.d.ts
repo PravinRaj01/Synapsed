@@ -665,6 +665,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/my-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get My Layout */
+        get: operations["get_my_layout_api_v1_campaigns__campaign_id__my_dashboard_get"];
+        /** Save My Layout */
+        put: operations["save_my_layout_api_v1_campaigns__campaign_id__my_dashboard_put"];
+        post?: never;
+        /**
+         * Reset My Layout
+         * @description Go back to the team's dashboard.
+         */
+        delete: operations["reset_my_layout_api_v1_campaigns__campaign_id__my_dashboard_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/notifications": {
         parameters: {
             query?: never;
@@ -2559,6 +2581,19 @@ export interface components {
             tokens: number;
             /** Fallbacks */
             fallbacks: number;
+        };
+        /** MyLayoutIn */
+        MyLayoutIn: {
+            /** Doc */
+            doc: {
+                [key: string]: unknown;
+            };
+        };
+        /** MyLayoutOut */
+        MyLayoutOut: {
+            doc: components["schemas"]["DashboardDoc"] | null;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -5398,6 +5433,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SharedReportOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_layout_api_v1_campaigns__campaign_id__my_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLayoutOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_my_layout_api_v1_campaigns__campaign_id__my_dashboard_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyLayoutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLayoutOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_my_layout_api_v1_campaigns__campaign_id__my_dashboard_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
