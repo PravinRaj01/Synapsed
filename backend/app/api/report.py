@@ -4,13 +4,14 @@ Everything runs under the signed-in user's row-level security, so a foreign id i
 """
 
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from ai_pipeline import anomalies
 from ai_pipeline.analysis.scoring import theme_sentiment
 from ai_pipeline.analysis.theme_nodes import plan_items
 from ai_pipeline.context import product_context
@@ -28,6 +29,7 @@ TOP_USE_CASES = 5
 TOP_THEMES = 5
 RECENT = 5
 TREND_DAYS = 7
+WEEKS_SHOWN = 8
 MAX_THEME_INSIGHTS = 200
 
 
@@ -161,6 +163,7 @@ class TopThemeOut(BaseModel):
 
 
 class RecentResourceOut(BaseModel):
+    insights_found: int = 0
     id: UUID
     title: str
     source_type: str
@@ -201,7 +204,33 @@ class TrendOut(BaseModel):
     themes: PeriodCountOut
 
 
+class SegmentShareOut(BaseModel):
+    name: str
+    insights: int
+
+
+class WeekOut(BaseModel):
+    week: str  # the Monday, ISO date
+    insights: int
+
+
+class AnomalyOut(BaseModel):
+    kind: Literal["spike", "new", "severity"]
+    theme_id: UUID
+    label: str
+    current: int  # mentions in the last 7 days
+    usual: float  # in a usual week
+    message: str
+
+
 class OverviewOut(BaseModel):
+    critical: int  # pain points of severity 4 or 5
+    feature_requests: int
+    top_segment: SegmentShareOut | None
+    segment_shares: list[SegmentShareOut]
+    weekly: list[WeekOut]  # the last WEEKS_SHOWN weeks, oldest first, empty weeks included
+    anomalies: list[AnomalyOut]
+    enough_history: bool  # whether there are earlier weeks to compare with (anomalies are only looked for if so)
     resources: ResourceCountsOut
     insights: int
     themes: int
@@ -457,8 +486,28 @@ def overview(campaign_id: UUID, user: AuthUser = Depends(current_user)):
                      union all select 'themes', created_at from themes where campaign_id = %(c)s) t
                group by table_name""", {"c": campaign_id, "d": TREND_DAYS}).fetchall()
         recent = conn.execute(
-            "select id, title, source_type, status, language, created_at from resources where campaign_id = %s "
-            "order by created_at desc limit %s", (campaign_id, RECENT)).fetchall()
+            "select r.id, r.title, r.source_type, r.status, r.language, r.created_at, "
+            "(select count(distinct c.insight_id) from citations c where c.resource_id = r.id) as insights_found "
+            "from resources r where r.campaign_id = %s order by r.created_at desc limit %s", (campaign_id, RECENT)).fetchall()
+        flags = conn.execute(
+            """select count(*) filter (where severity >= 4) as critical,
+                      count(*) filter (where kind = 'feature_request') as feature_requests,
+                      extract(epoch from (now() - min(created_at))) / 86400 as days_of_data
+               from insights where campaign_id = %s""", (campaign_id,)).fetchone()
+        shares = conn.execute(
+            """select coalesce(s.name, 'No segment') as name, count(*) as insights
+               from insights i left join segments s on s.id = i.segment_id where i.campaign_id = %s
+               group by 1 order by insights desc, name""", (campaign_id,)).fetchall()
+        weeks = conn.execute(
+            """select to_char(date_trunc('week', created_at at time zone 'utc'), 'YYYY-MM-DD') as week, count(*) as insights
+               from insights where campaign_id = %s and created_at >= date_trunc('week', now() at time zone 'utc') - make_interval(weeks => %s)
+               group by 1""", (campaign_id, WEEKS_SHOWN - 1)).fetchall()
+        windows = conn.execute(
+            """select t.id as theme_id, t.label, floor(extract(epoch from (now() - i.created_at)) / 604800)::int as w,
+                      count(*) as n, sum(i.severity) as severity_sum
+               from insights i join themes t on t.id = i.theme_id
+               where i.campaign_id = %s and i.created_at >= now() - make_interval(weeks => %s)
+               group by t.id, t.label, w""", (campaign_id, anomalies.MAX_HISTORY_WEEKS + 1)).fetchall()
         last_run = conn.execute(
             """select run_id, min(created_at) as started_at,
                       (array_agg(status order by created_at desc) filter (where node = %s))[1] as run_status,
@@ -469,7 +518,21 @@ def overview(campaign_id: UUID, user: AuthUser = Depends(current_user)):
             """select model_used, count(*) as calls, coalesce(sum(tokens_processed), 0) as tokens,
                       count(fallback_from) as fallbacks
                from telemetry_logs where campaign_id = %s group by model_used order by calls desc""", (campaign_id,)).fetchall()
+    days_of_data = float(flags["days_of_data"] or 0)
+    by_theme: dict[str, dict] = {}
+    for row in windows:
+        entry = by_theme.setdefault(str(row["theme_id"]), {"label": row["label"], "counts": {}, "sev": {}})
+        entry["counts"][row["w"]] = row["n"]
+        entry["sev"][row["w"]] = float(row["severity_sum"])
+    flagged = anomalies.find([anomalies.ThemeWeeks(tid, e["label"], e["counts"], e["sev"]) for tid, e in by_theme.items()], days_of_data)
+    this_monday = datetime.now(timezone.utc).date() - timedelta(days=datetime.now(timezone.utc).weekday())
+    per_week = {w["week"]: w["insights"] for w in weeks}
+    weekly = [{"week": (day := (this_monday - timedelta(weeks=back)).isoformat()), "insights": per_week.get(day, 0)} for back in range(WEEKS_SHOWN - 1, -1, -1)]
     return {
+        "critical": flags["critical"], "feature_requests": flags["feature_requests"],
+        "top_segment": next((s for s in shares if s["name"] != "No segment"), None),
+        "segment_shares": shares, "weekly": weekly, "anomalies": flagged,
+        "enough_history": anomalies.history_weeks(days_of_data) >= anomalies.MIN_HISTORY_WEEKS,
         "resources": {"total": sum(resource_counts.values()), "staged": resource_counts.get("staged", 0),
                       "approved": resource_counts.get("approved", 0), "rejected": resource_counts.get("rejected", 0),
                       "waiting_for_analysis": waiting},

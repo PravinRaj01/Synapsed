@@ -37,6 +37,7 @@ export function RecentActivity({ resources }: { resources: Overview['recent_reso
                   <span className="block text-xs text-muted">
                     {relativeDay(r.created_at)} · {r.source_type.replace('_', ' ')}
                     {r.language && r.language !== 'en' ? ` · ${r.language.toUpperCase()}` : ''}
+                    {r.insights_found > 0 ? ` · ${r.insights_found} ${r.insights_found === 1 ? 'pain point' : 'pain points'} found` : r.status === 'approved' ? ' · not analysed yet' : ''}
                   </span>
                 </span>
                 <Chip tone={s.tone}>

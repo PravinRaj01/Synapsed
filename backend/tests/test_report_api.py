@@ -189,6 +189,12 @@ def test_dashboard_overview(world):
     assert o["last_run"]["status"] in ("running", "done")
     assert o["trend"]["days"] == 7 and o["trend"]["insights"] == {"current": 4, "previous": 0}  # everything was just created
     assert o["trend"]["resources"]["current"] == 3 and o["trend"]["themes"]["current"] == 2
+    # the numbers behind the dashboard's cards and charts
+    assert o["critical"] == 2 and o["feature_requests"] == 1  # severity 4-5, and kind
+    assert sum(sh["insights"] for sh in o["segment_shares"]) == 4 and o["top_segment"]["insights"] == max(sh["insights"] for sh in o["segment_shares"])
+    assert len(o["weekly"]) == 8 and o["weekly"][-1]["insights"] == 4 and sum(wk["insights"] for wk in o["weekly"][:-1]) == 0  # all four are from this week
+    assert o["anomalies"] == [] and o["enough_history"] is False  # a campaign made today has no usual week to compare with
+    assert {r["title"]: r["insights_found"] for r in o["recent_resources"]}["Maya interview"] >= 1  # what each source yielded
 
 
 def test_trend_compares_this_week_with_the_week_before(world):
@@ -201,11 +207,28 @@ def test_trend_compares_this_week_with_the_week_before(world):
     assert trend["insights"] == {"current": 1, "previous": 2}  # the 40-day-old one is in neither window
 
 
+def test_a_theme_mentioned_far_more_than_usual_is_flagged(world):
+    w = world.world
+    with psycopg.connect(settings.database_url_admin) as admin:
+        ids = [r[0] for r in admin.execute("select id from insights where campaign_id = %s order by id", (w.campaign,)).fetchall()]
+        admin.execute("update insights set created_at = now() - interval '25 days' where id = %s", (ids[3],))  # the campaign has weeks of history now
+        admin.execute("update insights set created_at = now() - interval '10 days' where id = %s", (ids[2],))
+        for _ in range(4):  # four more about Slow export in the last 7 days
+            admin.execute("insert into insights (campaign_id, theme_id, summary_text, severity) values (%s, %s, 'again', 3)", (w.campaign, w.t_export))
+    o = world.get(f"/api/v1/campaigns/{w.campaign}/overview").json()
+    assert o["enough_history"] is True
+    flagged = {a["label"]: a for a in o["anomalies"]}
+    assert "Slow export" in flagged and flagged["Slow export"]["kind"] in ("spike", "new") and flagged["Slow export"]["current"] >= 4
+    assert "Slow export" in flagged["Slow export"]["message"]
+
+
 def test_overview_of_an_empty_campaign(world):
     c = world.post("/api/v1/campaigns", json={"workspace_id": world.get("/api/v1/workspaces").json()[0]["id"], "name": "Empty"}).json()
     o = world.get(f"/api/v1/campaigns/{c['id']}/overview").json()
     assert o["resources"]["total"] == 0 and o["top_themes"] == [] and o["last_run"] is None
     assert o["telemetry"] == {"calls": 0, "tokens": 0, "fallbacks": 0, "by_model": []}
+    assert (o["critical"], o["feature_requests"], o["top_segment"], o["segment_shares"], o["anomalies"]) == (0, 0, None, [], [])
+    assert len(o["weekly"]) == 8 and not any(wk["insights"] for wk in o["weekly"])
     assert o["trend"] == {"days": 7, **{k: {"current": 0, "previous": 0} for k in ("resources", "insights", "themes")}}
     assert world.get(f"/api/v1/campaigns/{c['id']}/themes").json() == []
     assert world.get(f"/api/v1/campaigns/{c['id']}/roadmap").json() == []

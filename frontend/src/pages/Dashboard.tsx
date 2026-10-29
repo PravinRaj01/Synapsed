@@ -1,13 +1,15 @@
-import { FlaskConical, Lightbulb, Map, Plus, Sparkles, Upload, BookOpenCheck } from 'lucide-react'
+import { AlertTriangle, BookOpenCheck, FlaskConical, Flame, Lightbulb, Map, Plus, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { Anomalies } from '@/components/dashboard/Anomalies'
 import { GettingStarted } from '@/components/dashboard/GettingStarted'
 import { QuickChat } from '@/components/dashboard/QuickChat'
 import { RecentActivity } from '@/components/dashboard/RecentActivity'
 import { SentimentCard } from '@/components/dashboard/SentimentCard'
 import { SuggestedActions } from '@/components/dashboard/SuggestedActions'
 import { TopThemes } from '@/components/dashboard/TopThemes'
+import { SegmentShare, WeeklyTrend } from '@/components/dashboard/Trends'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -27,6 +29,20 @@ function Message({ icon, title, children, actions }: { icon: ReactNode; title: s
       {children && <p className="max-w-md text-sm text-muted">{children}</p>}
       {actions && <div className="mt-2 flex flex-wrap justify-center gap-2">{actions}</div>}
     </Card>
+  )
+}
+
+/** A named group on the page (a heading and what it is for), so related cards read together. */
+function Region({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  const id = `region-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`
+  return (
+    <section aria-labelledby={id} className="space-y-4">
+      <div>
+        <h2 id={id} className="text-lg font-semibold text-ink">{title}</h2>
+        <p className="text-sm text-muted">{hint}</p>
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -133,23 +149,40 @@ export default function Dashboard() {
           Add interviews, tickets or surveys, or explore with ten invented sources that are already analysed.
         </Message>
       ) : (
-        <FadeIn className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatsCard hero title="Insights found" value={o.insights} icon={Lightbulb} change={percentChange(o.trend.insights.current, o.trend.insights.previous)} hint={`vs previous ${o.trend.days} days`} />
-            <StatsCard title="Sources indexed" value={o.resources.approved} icon={BookOpenCheck} change={percentChange(o.trend.resources.current, o.trend.resources.previous)} hint={o.resources.staged ? `${o.resources.staged} awaiting approval` : undefined} />
-            <StatsCard title="Themes" value={o.themes} icon={Sparkles} change={percentChange(o.trend.themes.current, o.trend.themes.previous)} />
-            <StatsCard title="Roadmap items" value={o.roadmap_items} icon={Map} hint={`${o.segments} customer ${o.segments === 1 ? 'segment' : 'segments'}`} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              <TopThemes themes={o.top_themes} />
+        <FadeIn className="space-y-8">
+          <Region title="What needs your attention" hint="Where to look first.">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatsCard hero title="Critical pain points" value={o.critical} icon={Flame} hint="severity 4 or 5 out of 5" />
+              <StatsCard title="Feature requests" value={o.feature_requests} icon={Wand2} hint="asked for something new" />
+              <StatsCard title="Anomaly warnings" value={o.anomalies.length} icon={AlertTriangle} hint={o.enough_history ? 'themes that changed this week' : 'needs two weeks of history'} />
+              <StatsCard title="Top customer segment" value={o.top_segment?.name ?? 'None yet'} icon={Users} hint={o.top_segment ? `${o.top_segment.insights} pain points` : 'set segments on your sources'} />
             </div>
-            <SentimentCard sentiment={o.sentiment} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <SuggestedActions actions={suggestedActions(o)} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Anomalies anomalies={o.anomalies} enoughHistory={o.enough_history} />
+              <SuggestedActions actions={suggestedActions(o)} />
+            </div>
+          </Region>
+
+          <Region title="Your research" hint="What has been collected and found.">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatsCard title="Insights found" value={o.insights} icon={Lightbulb} change={percentChange(o.trend.insights.current, o.trend.insights.previous)} hint={`vs previous ${o.trend.days} days`} />
+              <StatsCard title="Sources indexed" value={o.resources.approved} icon={BookOpenCheck} change={percentChange(o.trend.resources.current, o.trend.resources.previous)} hint={o.resources.staged ? `${o.resources.staged} awaiting approval` : undefined} />
+              <StatsCard title="Themes" value={o.themes} icon={Sparkles} change={percentChange(o.trend.themes.current, o.trend.themes.previous)} />
+              <StatsCard title="Roadmap items" value={o.roadmap_items} icon={Map} hint={`${o.segments} customer ${o.segments === 1 ? 'segment' : 'segments'}`} />
+            </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="lg:col-span-2"><TopThemes themes={o.top_themes} /></div>
+              <SentimentCard sentiment={o.sentiment} />
+            </div>
+          </Region>
+
+          <Region title="Trends" hint="How it is moving.">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="lg:col-span-2"><WeeklyTrend weekly={o.weekly} /></div>
+              <SegmentShare shares={o.segment_shares} />
+            </div>
             <RecentActivity resources={o.recent_resources} />
-          </div>
+          </Region>
           {o.telemetry.calls > 0 && (
             <p className="px-1 text-xs text-muted">
               Models used so far: {o.telemetry.calls.toLocaleString()} calls, {o.telemetry.tokens.toLocaleString()} tokens

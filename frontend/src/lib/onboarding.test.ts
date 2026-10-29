@@ -13,6 +13,13 @@ import {
 } from './onboarding'
 
 const overview = (patch: Partial<Overview> = {}): Overview => ({
+  critical: 4,
+  feature_requests: 6,
+  top_segment: { name: 'Enterprise', insights: 18 },
+  segment_shares: [{ name: 'Enterprise', insights: 18 }, { name: 'Mid-Market', insights: 12 }, { name: 'No segment', insights: 7 }],
+  weekly: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ week: `2026-09-${String(7 + i * 7 > 30 ? 1 : 7 + i * 7).padStart(2, '0')}`, insights: i })),
+  anomalies: [{ kind: 'spike', theme_id: 't1', label: 'Report exports time out', current: 6, usual: 2, message: 'Report exports time out is up: 6 mentions in the last 7 days against about 2 in a usual week.' }],
+  enough_history: true,
   resources: { total: 10, staged: 0, approved: 10, rejected: 0, waiting_for_analysis: 0 },
   insights: 37,
   themes: 6,
