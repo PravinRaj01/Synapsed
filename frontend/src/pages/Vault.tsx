@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
 import { AnalysisPanel } from '@/components/vault/AnalysisPanel'
+import { CollectionsRail } from '@/components/vault/CollectionsRail'
+import { SupportedSources } from '@/components/vault/SupportedSources'
 import { SourcesTable } from '@/components/vault/SourcesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -13,7 +15,7 @@ import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
 import { runForEach, useApprove, useBulkSegment, useReject, useSegments, useSources } from '@/lib/vault'
-import { awaitingAnalysis, countByStatus, filterSources, NO_FILTER, SOURCE_TYPE_LABEL, type SourceFilter } from '@/lib/vaultLogic'
+import { awaitingAnalysis, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 
@@ -40,7 +42,7 @@ export default function Vault() {
   const all = useMemo(() => sources.data ?? [], [sources.data])
   const counts = countByStatus(all)
   const visible = useMemo(() => filterSources(all, filter), [all, filter])
-  const types = useMemo(() => [...new Set(all.map((s) => s.source_type))].sort(), [all])
+  const collections = useMemo(() => channelCounts(all), [all])
   const chosen = visible.filter((s) => selected.has(s.id))
   const chosenStaged = chosen.filter((s) => s.status === 'staged')
 
@@ -124,10 +126,15 @@ export default function Vault() {
             <Button className="mt-4" onClick={() => sources.refetch()}>Try again</Button>
           </Card>
         ) : all.length === 0 ? (
-          <NextSteps current={0} icon={<BookOpenCheck className="size-6" aria-hidden />} title="No sources yet" actions={<AddSources campaignId={campaign.id} segments={segments.data ?? []} />}>
-            Add interviews, tickets or surveys. Personal details are hidden first, and nothing is used until you approve it.
-          </NextSteps>
+          <div className="space-y-4">
+            <NextSteps current={0} icon={<BookOpenCheck className="size-6" aria-hidden />} title="No sources yet" actions={<AddSources campaignId={campaign.id} segments={segments.data ?? []} />}>
+              Add interviews, tickets or surveys. Personal details are hidden first, and nothing is used until you approve it.
+            </NextSteps>
+            <SupportedSources />
+          </div>
         ) : (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start">
+          <CollectionsRail total={all.length} counts={collections} value={filter.channel} onChange={(channel) => setFilter({ ...filter, channel })} />
           <Card className="p-0">
             <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
               <div className="relative min-w-48 flex-1">
@@ -140,12 +147,6 @@ export default function Vault() {
                 onChange={(status) => setFilter({ ...filter, status })}
                 options={[{ value: 'all', label: `All ${counts.all}` }, { value: 'staged', label: `To review ${counts.staged}` }, { value: 'approved', label: `Approved ${counts.approved}` }, { value: 'rejected', label: `Rejected ${counts.rejected}` }]}
               />
-              {types.length > 1 && (
-                <select aria-label="Filter by type" className={`${inputClass} w-auto`} value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
-                  <option value="all">All types</option>
-                  {types.map((t) => <option key={t} value={t}>{SOURCE_TYPE_LABEL[t] ?? t}</option>)}
-                </select>
-              )}
             </div>
 
             {chosen.length > 0 && (
@@ -185,6 +186,7 @@ export default function Vault() {
               </div>
             )}
           </Card>
+          </div>
         )}
       </div>
       <SourceViewer id={openId} segments={segments.data ?? []} onClose={() => setOpenId(null)} />

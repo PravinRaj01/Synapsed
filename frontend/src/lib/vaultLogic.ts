@@ -60,15 +60,37 @@ export function ingestNote(r: Ingested): { tone: 'neutral' | 'warning'; text: st
   return hidden > 0 ? { tone: 'neutral', text: `${hidden} personal ${hidden === 1 ? 'detail was' : 'details were'} hidden.` } : null
 }
 
-export type SourceFilter = { status: SourceStatus | 'all'; type: string; query: string }
-export const NO_FILTER: SourceFilter = { status: 'all', type: 'all', query: '' }
+/** Where a source came from, as people think of it: the collections shown beside the table. */
+export const CHANNELS = [
+  { id: 'interviews', label: 'Interviews and calls', types: ['transcript', 'audio', 'video'] },
+  { id: 'tickets', label: 'Support tickets', types: ['ticket'] },
+  { id: 'surveys', label: 'Surveys', types: ['survey'] },
+  { id: 'documents', label: 'Documents and images', types: ['pdf', 'ocr'] },
+  { id: 'web', label: 'Web research', types: ['web_scrape'] },
+] as const
+export type ChannelId = (typeof CHANNELS)[number]['id']
+
+export const channelOf = (sourceType: string): ChannelId | null => CHANNELS.find((c) => (c.types as readonly string[]).includes(sourceType))?.id ?? null
+
+/** How many sources each collection holds (a type no collection knows about counts only in "all"). */
+export function channelCounts(sources: Source[]): Record<ChannelId, number> {
+  const counts = Object.fromEntries(CHANNELS.map((c) => [c.id, 0])) as Record<ChannelId, number>
+  for (const s of sources) {
+    const id = channelOf(s.source_type)
+    if (id) counts[id] += 1
+  }
+  return counts
+}
+
+export type SourceFilter = { status: SourceStatus | 'all'; channel: ChannelId | 'all'; query: string }
+export const NO_FILTER: SourceFilter = { status: 'all', channel: 'all', query: '' }
 
 export function filterSources(sources: Source[], f: SourceFilter): Source[] {
   const q = f.query.trim().toLowerCase()
   return sources.filter(
     (s) =>
       (f.status === 'all' || s.status === f.status) &&
-      (f.type === 'all' || s.source_type === f.type) &&
+      (f.channel === 'all' || channelOf(s.source_type) === f.channel) &&
       (!q || s.title.toLowerCase().includes(q) || (s.segment ?? '').toLowerCase().includes(q) || (s.summary ?? '').toLowerCase().includes(q)),
   )
 }
@@ -175,15 +197,33 @@ export function highlightPieces(text: string, highlights: Highlight[]): Piece[] 
   return pieces
 }
 
-export type Step = { node: string; label: string; status: TraceEvent['status'] }
+/** How far a run has got: sources finished out of those it set out to read, as a whole percentage. */
+export function analysisProgress(total: number, remaining: number): number {
+  if (total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round(((total - remaining) / total) * 100)))
+}
+
+/** A step's time as people read it: "0.8 s", "12 s", "1 min 5 s". */
+export function stepTime(ms: number): string {
+  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`
+  const seconds = Math.round(ms / 1000)
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`
+}
+
+export type Step = { node: string; label: string; status: TraceEvent['status']; startedAt?: number; ms?: number }
 
 /** Fold a trace event into the list of steps shown to the user: one row per step, and a step that is done stays done. */
-export function applyTrace(steps: Step[], event: TraceEvent): Step[] {
+export function applyTrace(steps: Step[], event: TraceEvent, now: number = Date.now()): Step[] {
   const label = stepLabel(event.node)
   if (!label) return steps
   const i = steps.findIndex((s) => s.node === event.node)
-  if (i === -1) return [...steps, { node: event.node, label, status: event.status }]
-  return steps.map((s, k) => (k === i ? { ...s, status: event.status === 'running' && s.status === 'done' ? s.status : event.status } : s))
+  if (i === -1) return [...steps, { node: event.node, label, status: event.status, startedAt: now, ...(event.status !== 'running' ? { ms: 0 } : {}) }]
+  return steps.map((s, k) => {
+    if (k !== i) return s
+    const status = event.status === 'running' && s.status === 'done' ? s.status : event.status
+    const finished = status !== 'running' && s.status === 'running' // the moment it stopped, so its time is the gap since it started
+    return { ...s, status, ...(finished && s.startedAt !== undefined ? { ms: now - s.startedAt } : {}) }
+  })
 }
 
 // ---------------------------------------------------------------- what kind of source a file is
