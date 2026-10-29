@@ -1,3 +1,4 @@
+import { breakdownFixture } from '@/test/fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -59,6 +60,7 @@ function setup(over: World = {}) {
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [] }
     if (path === '/api/v1/campaigns/{campaign_id}/roadmap') return state.fail ? { error: { detail: 'The server is waking up' } } : { data: state.items }
     if (path === '/api/v1/roadmap/{item_id}/prds') return { data: state.versions }
+    if (path === '/api/v1/themes/{theme_id}/breakdown') return { data: breakdownFixture() }
     if (path === '/api/v1/prds/{prd_id}') return { data: { ...prdBody(), id: 'p1' } }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira: { available: true, status: state.jira ? 'connected' : 'not_connected', can_manage: true, site_name: null, site_url: null, project_key: null, project_name: null, issue_type: null } } }
     return { data: [] }
@@ -172,6 +174,16 @@ describe('editing a card', () => {
     await user.click(await screen.findByRole('button', { name: `Open ${title}` }))
     return screen.findByRole('dialog')
   }
+
+  it('shows, in the card, why its theme ranks where it does, and says which scores are recalculated', async () => {
+    const user = setup()
+    const dialog = await openCard(user)
+    const why = await within(dialog).findByRole('region', { name: /ranks here/ })
+    expect(within(why).getByText(/give 72% of this score/)).toBeInTheDocument()
+    expect(within(why).getByText(/Confidence 4 out of 10/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Impact and confidence are recalculated after each analysis/)).toBeInTheDocument()
+    expect(http.GET.mock.calls.find(([p]) => p === '/api/v1/themes/{theme_id}/breakdown')?.[1].params.path.theme_id).toMatch(/^t-/) // the card's own theme
+  })
 
   it('saves only what changed, and the card and its ICE update', async () => {
     const user = setup()

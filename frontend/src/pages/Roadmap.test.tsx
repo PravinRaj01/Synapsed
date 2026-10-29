@@ -1,3 +1,4 @@
+import { breakdownFixture } from '@/test/fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -42,6 +43,7 @@ function setup(over: { themes?: unknown; fail?: boolean } = {}) {
     if (path === '/api/v1/campaigns') return { data: [campaign] }
     if (path === '/api/v1/campaigns/{campaign_id}/themes') return over.fail ? { error: { detail: 'The server is waking up' } } : { data: over.themes ?? themes }
     if (path === '/api/v1/themes/{theme_id}') return { data: detail }
+    if (path === '/api/v1/themes/{theme_id}/breakdown') return { data: breakdownFixture() }
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [] }
     if (path === '/api/v1/resources/{resource_id}') return { data: { id: 'r1', campaign_id: 'c1', title: 'Interview: finance lead', source_type: 'transcript', source_url: null, language: 'en', status: 'approved', content: 'it times out for our biggest entity', summary: null, pii_redacted: true, pii_note: null, segment_id: null, segment: null, analyzed_at: null, created_at: '2026-10-24T00:00:00Z', highlights: [] } }
     return { data: {} }
@@ -103,9 +105,23 @@ describe('the problem space report', () => {
     expect(screen.getByText('1 feature request')).toBeInTheDocument()
     expect(await screen.findByText(/it times out for our biggest entity/)).toBeInTheDocument()
     expect(http.GET.mock.calls.find(([p]) => p === '/api/v1/themes/{theme_id}')?.[1].params.path.theme_id).toBe('t1')
-    await user.click(screen.getByRole('button', { name: 'Interview: finance lead' }))
+    await user.click(within(screen.getByText(/it times out for our biggest entity/).closest('blockquote')!).getByRole('button', { name: 'Interview: finance lead' })) // the one under the quote
     await waitFor(() => expect(http.GET.mock.calls.some(([p]) => p === '/api/v1/resources/{resource_id}')).toBe(true))
     expect(await screen.findByTestId('source-text')).toHaveTextContent('it times out for our biggest entity')
+  })
+
+  it('says why a theme ranks where it does, with numbers that add up', async () => {
+    const user = setup()
+    await ready()
+    await user.click(themeButton('Report exports time out'))
+    const why = await screen.findByRole('region', { name: 'Why Report exports time out ranks here' })
+    expect(within(why).getByText('Enterprise')).toBeInTheDocument()
+    expect(within(why).getByText('counts 3×')).toBeInTheDocument()
+    expect(within(why).getByText(/Enterprise customers \(each counts 3×\) give 72% of this score/)).toBeInTheDocument()
+    expect(within(why).getByText(/Its total is 25 against 40 for the strongest theme, so it scores 63 out of 100/)).toBeInTheDocument()
+    expect(within(why).getByRole('list', { name: 'Pain points by severity' })).toBeInTheDocument()
+    expect(within(why).getByText(/Confidence 4 out of 10: 2 sources, 4 mentions/)).toBeInTheDocument()
+    expect(http.GET.mock.calls.some(([p]) => p === '/api/v1/themes/{theme_id}/breakdown')).toBe(true)
   })
 
   it('shows the who-raises-what heatmap with every count written out', async () => {

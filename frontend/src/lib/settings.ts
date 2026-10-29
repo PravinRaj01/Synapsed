@@ -29,7 +29,7 @@ export function campaignPatch(saved: { name: string; goal: string | null }, edit
 
 function useRefresh() {
   const queryClient = useQueryClient()
-  return () => Promise.all(['workspaces', 'campaigns', 'overview', 'segments'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+  return () => Promise.all(['workspaces', 'campaigns', 'overview', 'segments', 'themes', 'theme', 'theme-breakdown', 'roadmap', 'matrix', 'presets'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
 }
 
 export function useUpdateWorkspace(workspaceId: string) {

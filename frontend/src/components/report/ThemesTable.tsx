@@ -7,6 +7,7 @@ import { SENTIMENT, severityText } from '@/lib/report'
 import { useWide } from '@/lib/useWide'
 import type { ThemeRow } from '@/lib/vault'
 import { ThemeInsights } from './ThemeEvidence'
+import { WhyItRanks } from './WhyItRanks'
 
 const COLUMNS = 'grid-cols-[2rem_minmax(0,1fr)_9rem_4.5rem_4.5rem_4.5rem_6rem_1.5rem]'
 
@@ -45,6 +46,7 @@ function Detail({ t, onOpenSource }: { t: ThemeRow; onOpenSource: (id: string) =
           </ul>
         </div>
       )}
+      <WhyItRanks themeId={t.id} onOpenSource={onOpenSource} />
       <div>
         <h4 className="mb-2 text-xs font-medium text-muted">In the customers' own words</h4>
         <ThemeInsights themeId={t.id} onOpenSource={onOpenSource} />

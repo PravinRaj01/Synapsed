@@ -1,3 +1,4 @@
+import { WhyItRanks } from '@/components/report/WhyItRanks'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useState } from 'react'
@@ -93,6 +94,12 @@ export function ItemDrawer({ item, campaignId, onClose }: { item: RoadmapItem | 
               </div>
               <div className="flex-1 space-y-8 overflow-y-auto px-6 py-5">
                 <EditForm key={`${item.id}:${item.ice_score}:${item.title}`} item={item} campaignId={campaignId} onSaved={() => undefined} />
+                {item.theme_id && (
+                  <>
+                    <hr className="border-line" />
+                    <WhyItRanks themeId={item.theme_id} />
+                  </>
+                )}
                 <hr className="border-line" />
                 <PrdStudio item={item} />
               </div>
