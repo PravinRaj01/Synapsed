@@ -529,3 +529,22 @@ begin
                         (select nullif(u.name, '') from neon_auth."user" u where u.id = link.created_by);
 end $$;
 grant execute on function open_share_link(text) to synapsed_app;
+
+-- 24. A person's own Insights Studio arrangement for a campaign. The team's dashboard (canvases) is shared and only
+-- owners and PMs change it; this is the one a person saves for themselves and sees first. One row per person and campaign.
+create table if not exists dashboard_prefs (
+    user_id uuid not null,
+    campaign_id uuid not null references campaigns(id) on delete cascade,
+    doc jsonb not null,
+    updated_at timestamptz not null default now(),
+    primary key (user_id, campaign_id)
+);
+alter table dashboard_prefs enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'dashboard_prefs' and policyname = 'dashboard_prefs_own') then
+        create policy dashboard_prefs_own on dashboard_prefs for all
+            using (user_id = current_app_user() and is_member(campaign_workspace(campaign_id)))
+            with check (user_id = current_app_user() and is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on dashboard_prefs to synapsed_app;
