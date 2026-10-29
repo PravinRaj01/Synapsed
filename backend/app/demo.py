@@ -90,7 +90,7 @@ def load_demo(conn, campaign_id) -> dict:
     resources: dict[str, dict] = {}
     for position, resource in enumerate(definition["resources"]):
         segment_id = segments.get(resource["segment"].lower()) if resource["segment"] else None
-        age_days = (count - position) * DAY_SPREAD
+        age_days = resource.get("age_days", (count - position) * DAY_SPREAD)
         text = resource["content"]
         resource_id = conn.execute(
             """insert into resources (campaign_id, title, source_type, content, summary, language, segment_id, content_hash,
