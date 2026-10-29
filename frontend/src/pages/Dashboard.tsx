@@ -12,6 +12,7 @@ import { TopThemes } from '@/components/dashboard/TopThemes'
 import { SegmentShare, WeeklyTrend } from '@/components/dashboard/Trends'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { NextSteps } from '@/components/ui/NextSteps'
 import { Card } from '@/components/ui/Card'
 import { StatsCard } from '@/components/ui/StatsCard'
 import { useCampaigns } from '@/lib/campaigns'
@@ -20,6 +21,12 @@ import { firstName, useSession } from '@/lib/session'
 import { useLoadDemo, useOverview, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 import { ChartCardSkeleton, FadeIn, Loading, StatCardsSkeleton } from '@/components/ui/Skeleton'
+
+const FILLS = [
+  { title: 'What needs your attention', text: 'Critical pain points, warnings about themes that jumped this week, and what to do first.' },
+  { title: 'Your research', text: 'How many sources and insights you have, your top themes and how customers feel.' },
+  { title: 'Trends', text: 'Pain points week by week and which customer groups raise them.' },
+] as const
 
 function Message({ icon, title, children, actions }: { icon: ReactNode; title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
@@ -132,7 +139,10 @@ export default function Dashboard() {
       {header}
       <GettingStarted overview={o} />
       {empty ? (
-        <Message
+        <NextSteps
+          heading="What will fill this page"
+          items={FILLS}
+          numbered={false}
           icon={<BookOpenCheck className="size-6" />}
           title="This campaign has no sources yet"
           actions={
@@ -146,8 +156,8 @@ export default function Dashboard() {
             </>
           }
         >
-          Add interviews, tickets or surveys, or explore with ten invented sources that are already analysed.
-        </Message>
+          Add interviews, tickets or surveys, or explore with about forty invented sources over eight weeks that are already analysed.
+        </NextSteps>
       ) : (
         <FadeIn className="space-y-8">
           <Region title="What needs your attention" hint="Where to look first.">

@@ -185,7 +185,7 @@ export default function Onboarding() {
                   <FlaskConical className="size-5" aria-hidden />
                 </span>
                 <span className="mt-4 block text-base font-semibold">Explore the demo sandbox</span>
-                <span className="mt-1 block text-sm text-white/80">Ten invented interviews, tickets and surveys, already analysed. Nothing to upload.</span>
+                <span className="mt-1 block text-sm text-white/80">About forty invented interviews, tickets and surveys over eight weeks, already analysed. Nothing to upload.</span>
               </button>
               <button
                 type="button"
