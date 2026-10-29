@@ -23,6 +23,7 @@ import { BoardSkeleton, ChartCardSkeleton, ListCardSkeleton, Loading } from '@/c
 const InsightsStudio = lazy(() => import('@/components/insights/InsightsStudio'))
 const BoardTab = lazy(() => import('@/components/board/BoardTab')) // and the drag library with it
 const PersonasTab = lazy(() => import('@/components/personas/PersonasTab'))
+const ExecutiveReportTab = lazy(() => import('@/components/executive/ExecutiveReport')) // and the PDF libraries load only when Download PDF is clicked
 
 /** What the studio looks like before it has arrived: a wide chart and a grid of smaller ones. */
 function StudioSkeleton() {
@@ -37,13 +38,14 @@ function StudioSkeleton() {
   )
 }
 
-type View = 'problem-space' | 'pain-points' | 'insights' | 'board' | 'personas'
+type View = 'problem-space' | 'pain-points' | 'insights' | 'board' | 'personas' | 'executive-report'
 const HEADING: Record<View, { title: string; subtitle: string }> = {
   'problem-space': { title: 'Problem space', subtitle: 'Pain points that say the same thing are grouped into themes. Each is ranked by business impact, with the evidence behind it.' },
   'pain-points': { title: 'Pain points', subtitle: 'Everything customers raised, one by one, with their own words. Filter it, search it, and open the source.' },
   insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
   board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
   personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },
+  'executive-report': { title: 'Executive report', subtitle: 'One page for stakeholders: how healthy the feedback is, what to do first and why. Save it as a PDF.' },
 }
 
 export default function Roadmap() {
@@ -138,6 +140,10 @@ export default function Roadmap() {
           segments={(segments.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
           onOpenSource={setOpenSource}
         />
+      ) : tab === 'executive-report' ? (
+        <Suspense fallback={<Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}>
+          <ExecutiveReportTab campaignId={campaign.id} />
+        </Suspense>
       ) : tab === 'personas' ? (
         <Suspense fallback={<Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading>}>
           <PersonasTab campaignId={campaign.id} segments={segments.data ?? []} onOpenSource={setOpenSource} />

@@ -7,7 +7,7 @@ const land = (id: string, search = '') => landingFor(section(id), new URLSearchP
 describe('the navigation', () => {
   it('lists the pages in order, with the sub-pages that used to be tabs', () => {
     expect(NAV_SECTIONS.map((s) => s.id)).toEqual(['dashboard', 'vault', 'chat', 'roadmap', 'laboratory'])
-    expect(section('roadmap').children!.map((c) => c.slug)).toEqual(['problem-space', 'pain-points', 'insights', 'board', 'personas'])
+    expect(section('roadmap').children!.map((c) => c.slug)).toEqual(['problem-space', 'pain-points', 'insights', 'board', 'personas', 'executive-report'])
     expect(section('vault').children).toBeUndefined() // one page: uploads and the list share the same sources
     expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'campaign', 'integrations', 'notifications'])
   })
