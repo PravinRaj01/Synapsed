@@ -36,7 +36,7 @@ function StudioSkeleton() {
 
 type View = 'problem-space' | 'insights' | 'board' | 'personas'
 const HEADING: Record<View, { title: string; subtitle: string }> = {
-  'problem-space': { title: 'Problem space', subtitle: 'Themes ranked by business impact, with the evidence behind each.' },
+  'problem-space': { title: 'Problem space', subtitle: 'Pain points that say the same thing are grouped into themes. Each is ranked by business impact, with the evidence behind it.' },
   insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
   board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
   personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },

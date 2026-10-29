@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { CircleHelp, X } from 'lucide-react'
+import { ClusterDemo } from '@/components/ui/ClusterDemo'
 import { KINDS, PALETTE_ORDER } from '@/lib/workflow/registry'
 
 const TERMS: { term: string; text: string }[] = [
@@ -29,6 +30,7 @@ export function HelpDialog({ className }: { className?: string }) {
           <p className="mt-2 text-sm text-muted">Join nodes by dragging from the dot on a node's right edge to the dot on another's left edge (or use "Input from" in a node's settings). Each node takes one input. Click a node to change its settings.</p>
 
           <h3 className="mt-5 mb-2 text-sm font-semibold text-ink">The words</h3>
+          <div className="mb-3"><ClusterDemo /></div>
           <dl className="space-y-2">
             {TERMS.map((t) => (
               <div key={t.term}><dt className="inline text-sm font-medium text-ink">{t.term}. </dt><dd className="inline text-sm text-muted">{t.text}</dd></div>

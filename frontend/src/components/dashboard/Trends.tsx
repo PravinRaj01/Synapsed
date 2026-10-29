@@ -34,7 +34,7 @@ export function SegmentShare({ shares }: { shares: Overview['segment_shares'] })
   return (
     <Card className="h-full">
       <CardTitle>Who is saying it</CardTitle>
-      <p className="mt-0.5 text-xs text-muted">{total ? 'Pain points by customer segment.' : 'No pain points yet.'}</p>
+      <p className="mt-0.5 text-xs text-muted">{total ? 'Pain points by customer segment. They are grouped into themes under Roadmap.' : 'No pain points yet.'}</p>
       {total > 0 && (
         <>
           <div className="mt-3 h-36 w-full" role="img" aria-label={`Share by segment: ${shares.map((s) => `${s.name} ${s.insights}`).join(', ')}`}>

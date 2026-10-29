@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { CircleHelp, X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { ClusterDemo } from './ClusterDemo'
 
 function Explainer({ label, title, children }: { label: string; title: string; children: ReactNode }) {
   return (
@@ -27,6 +28,7 @@ export function ImpactHelp() {
   return (
     <Explainer label="How this is scored" title="How business impact is worked out">
       <p><strong className="text-ink">A theme</strong> is a recurring problem: pain points from different customers that say the same thing, grouped under one name.</p>
+      <ClusterDemo />
       <p>Each pain point gets a <strong className="text-ink">severity from 1 to 5</strong> when the analysis reads it (1 is a minor annoyance, 5 blocks their work or risks losing them), and it counts for more when it comes from a customer group you have marked as important.</p>
       <p>A theme's score adds those up: <strong className="text-ink">severity × how much the customer group counts</strong>, for every pain point in the theme. Then the scores are scaled so the strongest theme is <strong className="text-ink">100</strong> and the others are shown against it.</p>
       <p>So a theme rises with more mentions, more severe ones, or ones from more important customers. Changing how much a customer group counts (in Settings) updates every score.</p>
