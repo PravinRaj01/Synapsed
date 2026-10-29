@@ -51,10 +51,11 @@ def only_known_numbers(text: str, data) -> bool:
 
 
 def narrate(
-    data: dict, llm: Callable[[list[dict]], Completion], on_completion: Callable[[Completion], None] | None = None
+    data: dict, llm: Callable[[list[dict]], Completion], on_completion: Callable[[Completion], None] | None = None,
+    system: str = SYSTEM_PROMPT,
 ) -> str | None:
     """The narrative, or None if the model is unavailable, unreadable, or mentions a figure that is not in the data."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(data, default=str)}]
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(data, default=str)}]
     try:
         completion = llm(messages)
     except AllProvidersFailed as exc:

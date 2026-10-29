@@ -466,3 +466,20 @@ language sql security definer stable set search_path = public, neon_auth as $$
       and (p.last_digest_at is null or p.last_digest_at < now() - interval '6 days');
 $$;
 grant execute on function digest_recipients() to synapsed_app;
+
+-- 22. The executive report's written summary, kept against a hash of the facts it was written from, so opening the page
+-- again does not call a model until the data changes. One row per campaign.
+create table if not exists executive_summaries (
+    campaign_id uuid primary key references campaigns(id) on delete cascade,
+    input_hash text not null,
+    summary text not null,
+    created_at timestamptz not null default now()
+);
+alter table executive_summaries enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'executive_summaries' and policyname = 'executive_summaries_member') then
+        create policy executive_summaries_member on executive_summaries for all
+            using (is_member(campaign_workspace(campaign_id))) with check (is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on executive_summaries to synapsed_app;
