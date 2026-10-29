@@ -1,9 +1,10 @@
-import { Check, Copy, Link2 } from 'lucide-react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { Check, Copy, Share2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
-import { Card, CardTitle, InnerCard } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
+import { InnerCard } from '@/components/ui/Card'
 import { inputClass } from '@/components/ui/Field'
 import { LIFETIMES, linkState, useCreateShareLink, useRevokeShareLink, useShareLinks, type ShareLink } from '@/lib/shares'
 
@@ -34,8 +35,8 @@ function Row({ link, onRevoke, revoking }: { link: ShareLink; onRevoke: () => vo
   )
 }
 
-/** Make, copy and revoke read-only links to the report. Only owners and product managers see it. */
-export function SharePanel({ campaignId }: { campaignId: string }) {
+/** The popup's content. It is only mounted while the popup is open, so the list is fetched on opening and a new link is forgotten on closing. */
+function ShareContent({ campaignId }: { campaignId: string }) {
   const links = useShareLinks(campaignId)
   const create = useCreateShareLink(campaignId)
   const revoke = useRevokeShareLink(campaignId)
@@ -63,15 +64,11 @@ export function SharePanel({ campaignId }: { campaignId: string }) {
   }
 
   return (
-    <Card className="print:hidden">
-      <div className="flex items-center gap-2">
-        <Link2 className="size-4 text-muted" aria-hidden />
-        <CardTitle>Share with someone outside Synapsed</CardTitle>
-      </div>
-      <p className="mt-1 text-xs text-muted">
+    <>
+      <p className="text-sm text-muted">
         A link shows this report as it is right now, read-only, with no sign-in. Later changes do not appear in it. Anyone who has the link can read it until it ends or you revoke it.
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-sm text-ink">
           Works for
           <select className="h-9 rounded-full border border-line bg-inner px-3 text-sm text-ink" value={days} onChange={(e) => setDays(Number(e.target.value))}>
@@ -98,13 +95,39 @@ export function SharePanel({ campaignId }: { campaignId: string }) {
       )}
 
       {links.data && links.data.length > 0 && (
-        <ul className="mt-4 space-y-2 border-t border-line pt-3">
-          {links.data.map((link) => (
-            <Row key={link.id} link={link} revoking={revoke.isPending && revoke.variables === link.id}
-              onRevoke={() => revoke.mutate(link.id, { onError: (e) => toast.error(e instanceof Error ? e.message : 'The link was not revoked.') })} />
-          ))}
-        </ul>
+        <>
+          <h3 className="mt-5 text-sm font-semibold text-ink">Links you made</h3>
+          <ul className="mt-2 space-y-2">
+            {links.data.map((link) => (
+              <Row key={link.id} link={link} revoking={revoke.isPending && revoke.variables === link.id}
+                onRevoke={() => revoke.mutate(link.id, { onError: (e) => toast.error(e instanceof Error ? e.message : 'The link was not revoked.') })} />
+            ))}
+          </ul>
+        </>
       )}
-    </Card>
+    </>
+  )
+}
+
+/** A Share button for the report's toolbar. It opens a popup to make, copy and revoke read-only links. Owners and product managers only. */
+export function ShareDialog({ campaignId }: { campaignId: string }) {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger asChild>
+        <Button variant="secondary" size="sm">
+          <Share2 className="size-3.5" aria-hidden /> Share
+        </Button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+        <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-6 shadow-lift outline-none">
+          <div className="mb-3 flex items-start justify-between gap-4">
+            <Dialog.Title className="text-lg font-semibold text-ink">Share with someone outside Synapsed</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink"><X className="size-5" aria-hidden /></Dialog.Close>
+          </div>
+          <ShareContent campaignId={campaignId} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

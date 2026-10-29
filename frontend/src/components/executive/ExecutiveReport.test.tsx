@@ -17,7 +17,7 @@ const pdf = vi.hoisted(() => ({ savePdf: vi.fn() }))
 vi.mock('@/lib/executive', async (original) => ({ ...(await original<typeof import('@/lib/executive')>()), savePdf: pdf.savePdf }))
 const who = vi.hoisted(() => ({ canManage: false }))
 vi.mock('@/lib/workspaces', () => ({ useCanManage: () => who.canManage }))
-vi.mock('./SharePanel', () => ({ SharePanel: () => <p>share panel</p> }))
+vi.mock('./ShareDialog', () => ({ ShareDialog: () => <button type="button">Share</button> }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
@@ -62,13 +62,13 @@ describe('the executive report', () => {
   it('does not offer sharing to someone who cannot manage', async () => {
     setup()
     await screen.findByRole('heading', { name: 'Q3 Launch' })
-    expect(screen.queryByText('share panel')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
   })
 
   it('offers sharing to owners and product managers', async () => {
     who.canManage = true
     setup()
-    expect(await screen.findByText('share panel')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Share' })).toBeInTheDocument()
   })
 
   it('shows the health score with its working, the numbers and the summary', async () => {
