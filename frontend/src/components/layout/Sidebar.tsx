@@ -1,4 +1,5 @@
 import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { cn } from '@/lib/cn'
 import { isFullBleed } from '@/lib/nav'
@@ -11,7 +12,13 @@ import { ThemeToggle } from './ThemeToggle'
 export function Sidebar() {
   const { sidebarCollapsed, toggleSidebar } = useLayout()
   const bleed = isFullBleed(useLocation().pathname)
-  const collapsed = sidebarCollapsed || bleed // a canvas wants the room: the rail shows there, without changing the saved choice
+  const [openOnCanvas, setOpenOnCanvas] = useState(false)
+  useEffect(() => {
+    if (!bleed) setOpenOnCanvas(false) // opening it over the canvas is for that visit only
+  }, [bleed])
+  // A canvas wants the room, so it starts as the rail there. The button still works: opening it is not saved.
+  const collapsed = bleed ? !openOnCanvas : sidebarCollapsed
+  const toggle = bleed ? () => setOpenOnCanvas((open) => !open) : toggleSidebar
   const signOut = useSignOut()
   return (
     <aside
@@ -26,17 +33,15 @@ export function Sidebar() {
         <button type="button" onClick={() => signOut.mutate()} aria-label="Sign out" title="Sign out" className="grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-inner hover:text-ink">
           <LogOut className="size-5" aria-hidden />
         </button>
-        {!bleed && (
         <button
           type="button"
-          onClick={toggleSidebar}
+          onClick={toggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className={cn('grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-inner hover:text-ink', !collapsed && 'ml-auto')}
         >
           {collapsed ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
         </button>
-        )}
       </div>
     </aside>
   )

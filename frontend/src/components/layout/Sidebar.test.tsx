@@ -128,6 +128,16 @@ describe('Sidebar', () => {
     expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
   })
 
+  it('starts as the rail on the builder canvas, and the button still opens it for that visit only', async () => {
+    const user = show(<Sidebar />, '/laboratory/builder')
+    expect(within(nav()).queryByText('Dashboard')).not.toBeInTheDocument() // the rail
+    await user.click(screen.getByRole('button', { name: 'Expand sidebar' })) // the button is still there
+    expect(within(nav()).getByText('Dashboard')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('synapsed-layout') ?? '{"state":{"sidebarCollapsed":false}}').state.sidebarCollapsed).toBe(false) // the saved choice is untouched
+    await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(within(nav()).queryByText('Dashboard')).not.toBeInTheDocument()
+  })
+
   it('has the theme switch and sign out at the bottom', () => {
     show(<Sidebar />)
     expect(screen.getByRole('button', { name: /Switch to (dark|light) theme/ })).toBeInTheDocument()
