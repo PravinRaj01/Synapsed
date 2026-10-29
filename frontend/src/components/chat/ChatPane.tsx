@@ -2,7 +2,7 @@ import { Eraser, Send, ShieldAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
-import { splitFootnotes, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
+import { matchStrength, seconds, sessionTotals, splitFootnotes, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
 
 export type OpenSource = (resourceId: string, focus: Focus | null) => void
 
@@ -24,7 +24,7 @@ function Footnote({ n, citations, onOpen }: { n: number; citations: Citation[]; 
   )
 }
 
-function Assistant({ m, onOpen }: { m: Extract<ChatMessage, { role: 'assistant' }>; onOpen: OpenSource }) {
+function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'assistant' }>; totals: ReturnType<typeof sessionTotals>; onOpen: OpenSource }) {
   return (
     <div className={cn('max-w-[95%] rounded-2xl rounded-bl-md px-4 py-3 text-sm', m.refused ? 'bg-warning-tint text-ink' : 'bg-inner text-ink')}>
       {m.refused && (
@@ -49,9 +49,35 @@ function Assistant({ m, onOpen }: { m: Extract<ChatMessage, { role: 'assistant' 
         </ol>
       )}
       {(m.model || m.passages > 0) && (
-        <p className="mt-3 text-[11px] text-muted" data-testid="telemetry">
-          {[m.model, m.tokens ? `${m.tokens.toLocaleString()} tokens` : null, `${m.passages} ${m.passages === 1 ? 'passage' : 'passages'} read`].filter(Boolean).join(' · ')}
-        </p>
+        <details className="mt-3 text-[11px] text-muted">
+          <summary className="cursor-pointer" data-testid="telemetry">
+            {[m.model, m.tokens ? `${m.tokens.toLocaleString()} tokens` : null, `${m.passages} ${m.passages === 1 ? 'passage' : 'passages'} read`].filter(Boolean).join(' · ')}
+          </summary>
+          <div className="mt-2 space-y-2 rounded-inner bg-card p-3" role="group" aria-label="How this answer was made">
+            <p className="text-xs font-semibold text-ink">System</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              <dt>Model</dt><dd className="text-ink">{m.model ?? 'None: no passage matched'}</dd>
+              {m.latencyMs > 0 && <><dt>Time</dt><dd className="text-ink">{seconds(m.latencyMs)}{m.retried ? ', including a second try to quote exactly' : ''}</dd></>}
+              {m.tokens > 0 && <><dt>Tokens</dt><dd className="text-ink">{m.tokens.toLocaleString()}</dd></>}
+              {m.fallbacks.length > 0 && <><dt>Skipped</dt><dd className="text-ink">{m.fallbacks.join('; ')}</dd></>}
+            </dl>
+            {m.retrieved.length > 0 && (
+              <div>
+                <p className="font-medium text-ink">Passages read</p>
+                <ol className="mt-0.5 space-y-0.5">
+                  {m.retrieved.map((p) => (
+                    <li key={p.n}>[{p.n}] {p.resource_title} <span className="text-muted">· {matchStrength(p.similarity)}</span></li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {totals.answers > 0 && (
+              <p className="border-t border-line pt-2">
+                This conversation: {totals.answers} {totals.answers === 1 ? 'answer' : 'answers'} · {totals.tokens.toLocaleString()} tokens · {seconds(totals.averageMs)} on average
+              </p>
+            )}
+          </div>
+        </details>
       )}
     </div>
   )
@@ -71,6 +97,7 @@ type Props = {
 export function ChatPane({ messages, pending, blocked, scope, onAsk, onClear, onOpen }: Props) {
   const [question, setQuestion] = useState('')
   const end = useRef<HTMLDivElement>(null)
+  const totals = sessionTotals(messages)
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'end' }) // an effect must return nothing or a clean-up function
   }, [messages.length, pending])
@@ -122,7 +149,7 @@ export function ChatPane({ messages, pending, blocked, scope, onAsk, onClear, on
               {m.content}
             </p>
           ) : (
-            <Assistant key={m.id} m={m} onOpen={onOpen} />
+            <Assistant key={m.id} m={m} totals={totals} onOpen={onOpen} />
           ),
         )}
         {pending && (

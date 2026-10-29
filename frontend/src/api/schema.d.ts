@@ -1686,6 +1686,12 @@ export interface components {
             model: string | null;
             /** Tokens */
             tokens: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Fallbacks */
+            fallbacks: string[];
+            /** Retried */
+            retried: boolean;
         };
         /** ChatRequest */
         ChatRequest: {

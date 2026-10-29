@@ -186,7 +186,7 @@ def world():
 def fakes(world, monkeypatch):
     """Embeddings follow a lookup by query text; the model replies with whatever the test sets."""
     w = world.world
-    state = SimpleNamespace(reply=None, vectors={})
+    state = SimpleNamespace(reply=None, vectors={}, failed=[])
 
     def embed(text):
         w.embed_calls.append(text)
@@ -197,7 +197,7 @@ def fakes(world, monkeypatch):
         if isinstance(state.reply, Exception):
             raise state.reply
         reply = state.reply.pop(0) if isinstance(state.reply, list) else state.reply  # a list is one reply per call
-        return Completion(reply, "gemini", "flash-lite", 300, 50, 800)
+        return Completion(reply, "gemini", "flash-lite", 300, 50, 800, failed_before=list(state.failed))
 
     monkeypatch.setattr(api, "embed_query", embed)
     monkeypatch.setattr(api, "call_llm", llm)
@@ -246,6 +246,7 @@ def test_chat_answers_with_a_verified_citation(world, fakes):
     c = body["citations"][0]
     assert c["resource_title"] == "Login ticket" and c["verified"] and LOGIN[c["start_offset"]:c["end_offset"]] == "SSO login fails every morning"
     assert body["retrieved"][0]["n"] == 1 and body["model"] == "gemini:flash-lite" and body["tokens"] == 350
+    assert (body["latency_ms"], body["fallbacks"], body["retried"]) == (800, [], False)
     messages, language = w.llm_calls[0]
     assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"] and language is None  # short question: default chain
     assert "Staged note" not in messages[-1]["content"] and "Other campaign" not in messages[-1]["content"]
@@ -262,10 +263,25 @@ def test_a_garbled_quote_gets_one_retry_and_the_second_answer_is_used(world, fak
     fakes.reply = [bad, good]
     body = ask(world, "Why does login fail?").json()
     assert not body["refused"] and body["citations"][0]["verified"] and len(w.llm_calls) == 2
+    assert body["retried"] is True and body["latency_ms"] == 1600  # both calls count toward the time
     retry_messages = w.llm_calls[1][0]
     assert retry_messages[-2] == {"role": "assistant", "content": bad} and retry_messages[-1]["content"] == cl.RETRY_NOTE
     with database.user_tx(w.who.id) as conn:
         assert conn.execute("select count(*) as n from telemetry_logs where action_type = 'chat'").fetchone()["n"] == 2
+
+
+@needs_db
+def test_models_that_failed_first_are_reported(world, fakes):
+    fakes.vectors["Why does login fail?"] = vec(2)
+    fakes.failed = ["groq-fast: HTTP 429"]
+    fakes.reply = json.dumps({"answer": "The SSO login fails every morning for the whole team [1].", "sources": [{"n": 1, "quote": "SSO login fails every morning"}]})
+    assert ask(world, "Why does login fail?").json()["fallbacks"] == ["groq-fast: HTTP 429"]
+
+
+@needs_db
+def test_no_matching_sources_reports_no_model_time(world, fakes):
+    body = ask(world, "Anything?", source_ids=[world.world.ids.foreign]).json()
+    assert (body["latency_ms"], body["fallbacks"], body["retried"]) == (0, [], False)
 
 
 @needs_db

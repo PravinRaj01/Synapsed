@@ -6,11 +6,31 @@ import { historyFor, type Turn } from './chatHistory'
 import type { Highlight } from './vaultLogic'
 
 export type Citation = components['schemas']['CitationOut']
+export type Passage = components['schemas']['RetrievedOut']
 
 export type ChatMessage =
   | { id: string; role: 'user'; content: string }
-  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number }
+  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean }
   | { id: string; role: 'error'; content: string }
+
+// ---------------------------------------------------------------- how an answer was made
+
+/** How closely a passage matched the question, in words. Null similarity means it was found by keyword only. */
+export function matchStrength(similarity: number | null | undefined): string {
+  if (similarity == null) return 'Keyword match'
+  const percent = Math.round(similarity * 100)
+  return `${similarity >= 0.75 ? 'Close' : similarity >= 0.6 ? 'Likely' : 'Loose'} match (${percent}%)`
+}
+
+/** A model time as people read it: "0.8 s", "12 s". */
+export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`)
+
+/** What the conversation has used so far: answers made by a model, tokens, and the average time per answer. */
+export function sessionTotals(messages: ChatMessage[]): { answers: number; tokens: number; averageMs: number } {
+  const made = messages.filter((m): m is Extract<ChatMessage, { role: 'assistant' }> => m.role === 'assistant' && m.latencyMs > 0)
+  const total = made.reduce((sum, m) => sum + m.latencyMs, 0)
+  return { answers: made.length, tokens: made.reduce((sum, m) => sum + m.tokens, 0), averageMs: made.length ? Math.round(total / made.length) : 0 }
+}
 
 // ---------------------------------------------------------------- reading an answer
 
@@ -83,6 +103,7 @@ export function useDeepChat(campaignId: string | null | undefined, sourceIds: st
       const r = await mutation.mutateAsync({ text: question, history })
       add(campaignId, {
         id: nextId(), role: 'assistant', refused: r.refused, citations: r.citations, model: r.model, tokens: r.tokens, passages: r.retrieved.length,
+        retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false,
         content: r.refused ? (r.message ?? 'I could not find this in your approved sources.') : (r.answer ?? ''),
       })
     } catch (e) {
