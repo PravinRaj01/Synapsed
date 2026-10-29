@@ -105,6 +105,7 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
                 doc={doc}
                 node={open as WNode}
                 campaignId={campaignId}
+                workflowId={flow.canvasId}
                 issues={issuesFor(issues, open.id)}
                 state={run.states[open.id]}
                 readOnly={!canManage}

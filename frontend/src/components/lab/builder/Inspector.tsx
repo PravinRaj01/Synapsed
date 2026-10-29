@@ -8,12 +8,14 @@ import type { NodeState } from '@/lib/workflow/execute'
 import { SelectField } from './controls'
 import { AddToStudio } from './AddToStudio'
 import { RunInfo } from './RunInfo'
+import { RunDetails } from './RunDetails'
 import { AnalyseForm, ChartForm, FilterForm, ForecastForm, RoadmapForm, SourceForm, ThemesForm, WhatIfForm } from './forms'
 
 type Props = {
   doc: Doc
   node: WNode
   campaignId: string
+  workflowId: string | null
   issues: Issue[]
   state?: NodeState
   readOnly: boolean
@@ -24,7 +26,7 @@ type Props = {
 }
 
 /** Settings for the selected node. The same content fills the side panel on a wide screen and a sheet on a small one. */
-export function NodeSettings({ doc, node, campaignId, issues, state, readOnly, onConfig, onInput, onRemove }: Omit<Props, 'onClose'>) {
+export function NodeSettings({ doc, node, campaignId, workflowId, issues, state, readOnly, onConfig, onInput, onRemove }: Omit<Props, 'onClose'>) {
   const kind = KINDS[node.type]
   const feeder = inputOf(doc, node.id)
   // Any node that could feed this one (the menu is the keyboard and phone way to wire things).
@@ -53,6 +55,7 @@ export function NodeSettings({ doc, node, campaignId, issues, state, readOnly, o
         </ul>
       )}
       <RunInfo state={state} />
+      {node.type === 'analyse' && <RunDetails campaignId={campaignId} workflowId={workflowId} nodeId={node.id} />}
       <AddToStudio campaignId={campaignId} node={node} state={state} />
       <fieldset disabled={readOnly} className="min-w-0 space-y-5 disabled:opacity-70">
         {kind.accepts.length > 0 && (
