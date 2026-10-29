@@ -20,6 +20,7 @@ from app.api.pipeline import router as pipeline_router
 from app.api.prds import router as prds_router
 from app.api.report import router as report_router
 from app.api.runs import router as runs_router
+from app.api.shares import router as shares_router
 from app.api.scenario import router as scenario_router
 from app.api.sources import router as sources_router
 from app.api.workspaces import router as workspaces_router
@@ -60,6 +61,7 @@ app.include_router(integrations_router)
 app.include_router(insights_router)
 app.include_router(digest_router)
 app.include_router(executive_router)
+app.include_router(shares_router)
 app.include_router(notifications_router)
 app.include_router(personas_router)
 app.include_router(pipeline_router)

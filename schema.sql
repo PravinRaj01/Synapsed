@@ -483,3 +483,49 @@ do $$ begin
     end if;
 end $$;
 grant select, insert, update, delete on executive_summaries to synapsed_app;
+
+-- 23. Read-only share links for the executive report. Only the SHA-256 of the token is kept (the link itself is shown
+-- once). `snapshot` is the report as it was when the link was made: a visitor reads that and never the live tables.
+-- Visitors have no account, so opening a link goes through open_share_link() (security definer): it checks the hash,
+-- the expiry and revocation, tells the campaign's people once a day that it was opened, and returns the snapshot.
+create table if not exists share_links (
+    id uuid default gen_random_uuid() primary key,
+    campaign_id uuid not null references campaigns(id) on delete cascade,
+    created_by uuid not null,
+    token_hash text not null unique,
+    snapshot jsonb not null,
+    created_at timestamptz not null default now(),
+    expires_at timestamptz not null,
+    revoked_at timestamptz,
+    last_opened_at timestamptz
+);
+create index if not exists share_links_campaign_idx on share_links (campaign_id, created_at desc);
+alter table share_links enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'share_links' and policyname = 'share_links_member') then
+        create policy share_links_member on share_links for all
+            using (is_member(campaign_workspace(campaign_id))) with check (is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on share_links to synapsed_app;
+
+create or replace function open_share_link(hash text)
+returns table (snapshot jsonb, created_at timestamptz, expires_at timestamptz, shared_by text)
+language plpgsql security definer set search_path = public, neon_auth as $$
+declare
+    link share_links%rowtype;
+begin
+    select * into link from share_links l
+    where l.token_hash = hash and l.revoked_at is null and l.expires_at > now();
+    if not found then
+        return;
+    end if;
+    update share_links l set last_opened_at = now() where l.id = link.id;
+    insert into notifications (campaign_id, kind, title, body, link, dedupe_key)
+    values (link.campaign_id, 'info', 'Your shared report was opened', 'Someone opened a read-only link to the executive report.',
+            '/roadmap/executive-report', 'share:' || link.id || ':' || to_char(now() at time zone 'utc', 'YYYY-MM-DD'))
+    on conflict (campaign_id, dedupe_key) do nothing;
+    return query select link.snapshot, link.created_at, link.expires_at,
+                        (select nullif(u.name, '') from neon_auth."user" u where u.id = link.created_by);
+end $$;
+grant execute on function open_share_link(text) to synapsed_app;

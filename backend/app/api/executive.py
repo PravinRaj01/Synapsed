@@ -136,11 +136,9 @@ def summary_for(user_id, campaign_id: UUID, facts: dict) -> str | None:
     return text
 
 
-@router.get("/campaigns/{campaign_id}/executive-report", response_model=ExecutiveReportOut)
-def executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
-    """Summary numbers, the health score, the top themes with their recommendation, the priority matrix and Now / Next / Later."""
-    require_campaign(user.id, campaign_id)
-    with user_tx(user.id) as conn:
+def build_report(user_id, campaign_id: UUID) -> dict:
+    """The report's data as the given user sees it. Also what a share link freezes."""
+    with user_tx(user_id) as conn:
         name = conn.execute("select name from campaigns where id = %s", (campaign_id,)).fetchone()["name"]
         insights = conn.execute("select sentiment, severity, kind from insights where campaign_id = %s", (campaign_id,)).fetchall()
         counts = conn.execute(
@@ -184,10 +182,17 @@ def executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
         "top_themes": [{"label": t["label"], "mentions": t["frequency"], "business_impact": float(t["business_impact"])} for t in themes[:3]],
         "planned_now": [c["title"] for c in cards if c["horizon"] == "now"][:3],
     }
-    summary = summary_for(user.id, campaign_id, facts) if total else None
+    summary = summary_for(user_id, campaign_id, facts) if total else None
     return {
         "campaign": name, "generated_at": datetime.now(timezone.utc), "numbers": numbers,
         "health": {**health, "formula": HEALTH_FORMULA}, "summary": summary,
         "top_themes": [{**t, "business_impact": float(t["business_impact"])} for t in themes],
         "matrix": matrix, "quadrants": [{"key": k, "label": v} for k, v in executive.QUADRANT_LABEL.items()], "plan": plan,
     }
+
+
+@router.get("/campaigns/{campaign_id}/executive-report", response_model=ExecutiveReportOut)
+def executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
+    """Summary numbers, the health score, the top themes with their recommendation, the priority matrix and Now / Next / Later."""
+    require_campaign(user.id, campaign_id)
+    return build_report(user.id, campaign_id)
