@@ -141,3 +141,29 @@ def test_a_campaign_with_sources_is_refused_and_a_stranger_gets_404(world):
     assert world.get(f"/api/v1/campaigns/{cid}/overview").json()["insights"] == 0  # nothing half-loaded
     world.who.id = uuid4()
     assert world.post(f"/api/v1/campaigns/{cid}/demo").status_code == 404
+
+
+def _weekly(definition: dict) -> dict[str, list[int]]:
+    """Pain points per theme in each of the last eight weeks, oldest first."""
+    age = {r["key"]: r["age_days"] for r in definition["resources"]}
+    out = {t["key"]: [0] * 8 for t in definition["themes"]}
+    for i in definition["insights"]:
+        out[i["theme"]][7 - min(7, int(age[i["resource"]] // 7))] += 1
+    return out
+
+
+def test_the_demo_spans_eight_weeks_so_a_forecast_has_a_past():
+    d = load_definition()
+    assert len(d["resources"]) >= 40 and len(d["insights"]) >= 130
+    assert all("age_days" in r for r in d["resources"])
+    assert max(r["age_days"] for r in d["resources"]) >= 49 - 7 and min(r["age_days"] for r in d["resources"]) < 7
+    weekly = _weekly(d)
+    assert all(sum(week) > 0 for week in zip(*weekly.values()))  # no empty week
+
+
+def test_one_theme_rises_one_cools_and_one_is_new_this_week():
+    weekly = _weekly(load_definition())
+    export, bank, perf = weekly["export"], weekly["bank"], weekly["perf"]
+    assert sum(export[4:]) >= 2 * sum(export[:4]) and export[-1] >= 3
+    assert sum(bank[:4]) >= 2 * sum(bank[4:])
+    assert perf[-1] >= 3 and sum(perf[:-1]) == 0
