@@ -64,8 +64,9 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Page><Dashboard /></Page>} />
-          <Route path="/vault" element={<SectionIndex section={section('vault')} />} />
-          <Route path="/vault/:view" element={<ViewRoute section={section('vault')}><Page><Vault /></Page></ViewRoute>} />
+          <Route path="/vault" element={<Page><Vault /></Page>} />
+          <Route path="/vault/sources" element={<Navigate to="/vault" replace />} />
+          <Route path="/vault/pain-points" element={<Navigate to="/roadmap/problem-space" replace />} />
           <Route path="/chat" element={<Page><Chat /></Page>} />
           <Route path="/roadmap" element={<SectionIndex section={section('roadmap')} />} />
           <Route path="/roadmap/:view" element={<ViewRoute section={section('roadmap')}><Page><Roadmap /></Page></ViewRoute>} />

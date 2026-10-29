@@ -86,7 +86,7 @@ test.describe('knowledge vault', () => {
     await page.screenshot({ path: 'test-results/vault-4-analysed.png', fullPage: true })
 
     // Pain points, with the customers' own words, and the highlight in the source.
-    await goTo(page, 'Vault', 'Pain points')
+    await goTo(page, 'Roadmap', 'Problem space')
     const firstTheme = page.getByRole('button', { expanded: false }).filter({ hasText: /mentions?/ }).first()
     await firstTheme.click()
     await expect(page.locator('blockquote').first()).toBeVisible({ timeout: 30_000 })

@@ -41,6 +41,15 @@ export function useThemeDetail(themeId: string | null) {
   })
 }
 
+/** Why a theme ranks where it does: the sums behind its score, severity, sources and the card's confidence. */
+export function useThemeBreakdown(themeId: string | null) {
+  return useQuery({
+    queryKey: ['theme-breakdown', themeId],
+    enabled: !!themeId,
+    queryFn: () => unwrap(api.GET('/api/v1/themes/{theme_id}/breakdown', { params: { path: { theme_id: themeId! } } })),
+  })
+}
+
 export function useSourceDetail(resourceId: string | null) {
   return useQuery({
     queryKey: ['source', resourceId],

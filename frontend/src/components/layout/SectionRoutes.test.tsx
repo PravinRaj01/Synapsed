@@ -32,7 +32,6 @@ function at(url: string) {
 describe('section routes', () => {
   it('sends a bare section address to its first sub-page', () => {
     expect(at('/roadmap')).toBe('roadmap:problem-space|/roadmap/problem-space')
-    expect(at('/vault')).toContain('vault:sources|/vault/sources')
   })
 
   it('shows a sub-page from its address', () => {

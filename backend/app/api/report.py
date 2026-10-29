@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from ai_pipeline import anomalies
-from ai_pipeline.analysis.scoring import theme_sentiment
+from ai_pipeline.analysis.scoring import DEFAULT_SEGMENT_WEIGHT, clamp_score, confidence_parts, theme_sentiment
 from ai_pipeline.analysis.theme_nodes import plan_items
 from ai_pipeline.context import product_context
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
@@ -334,6 +334,94 @@ def get_theme(theme_id: UUID, user: AuthUser = Depends(current_user)):
     for c in citations:
         quotes[c["insight_id"]].append({k: v for k, v in c.items() if k != "insight_id"})
     return {**theme, "insights": [{**i, "citations": quotes.get(i["id"], [])} for i in insights]}
+
+
+# ---------------------------------------------------------------- why a theme ranks where it does
+
+class SegmentPartOut(BaseModel):
+    segment_id: UUID | None
+    name: str
+    weight: float
+    insights: int
+    points: float  # what this segment adds to the theme's raw score: its weight x the severities of its pain points
+    share: float  # of the theme's raw score, 0 to 1
+
+
+class SourcePartOut(BaseModel):
+    resource_id: UUID
+    title: str
+    insights: int
+
+
+class ConfidenceOut(BaseModel):
+    sources: int
+    mentions: int
+    cohesion: float | None  # how closely the theme's pain points agree with each other, 0 to 1
+    sources_points: float  # out of 4
+    mentions_points: float  # out of 3
+    agreement_points: float  # out of 3
+    score: int  # 1 to 10, the confidence on the theme's roadmap card
+
+
+class BreakdownOut(BaseModel):
+    theme_id: UUID
+    label: str
+    business_impact: float  # 0-100, against the strongest theme
+    raw: float  # the sum behind it: weight x severity over every pain point in the theme
+    strongest_raw: float | None  # the same sum for the strongest theme (the one that scores 100)
+    segments: list[SegmentPartOut]
+    severity: dict[str, int]  # "1" to "5" -> how many pain points
+    kinds: dict[str, int]
+    sentiment: dict[str, int]
+    sources: list[SourcePartOut]  # the sources that gave the most
+    source_count: int
+    confidence: ConfidenceOut
+
+
+@router.get("/themes/{theme_id}/breakdown", response_model=BreakdownOut)
+def theme_breakdown(theme_id: UUID, user: AuthUser = Depends(current_user)):
+    """Why a theme ranks where it does: which customer groups add to its score, how severe the pain points are, which
+    sources they came from, and how sure the roadmap card can be. It uses the stored scores and the same sums."""
+    with user_tx(user.id) as conn:
+        theme = conn.execute("select id, label, business_impact from themes where id = %s", (theme_id,)).fetchone()
+        if theme is None:
+            raise HTTPException(404, "Theme not found")
+        parts = conn.execute(
+            """select s.id as segment_id, coalesce(s.name, 'No segment') as name, coalesce(s.weight, %s) as weight,
+                      count(*) as insights, sum(i.severity) as severities
+               from insights i left join segments s on s.id = i.segment_id where i.theme_id = %s group by s.id, s.name, s.weight""",
+            (DEFAULT_SEGMENT_WEIGHT, theme_id)).fetchall()
+        spread = conn.execute(
+            "select severity, kind, sentiment, count(*) as n from insights where theme_id = %s group by severity, kind, sentiment", (theme_id,)).fetchall()
+        sources = conn.execute(
+            """select r.id as resource_id, r.title, count(distinct c.insight_id) as insights
+               from citations c join insights i on i.id = c.insight_id join resources r on r.id = c.resource_id
+               where i.theme_id = %s group by r.id, r.title order by insights desc, r.title""", (theme_id,)).fetchall()
+        cohesion = conn.execute(
+            """select avg(1 - (i.embedding <=> cen.v)) as cohesion from insights i,
+                      (select avg(embedding) as v from insights where theme_id = %s) cen where i.theme_id = %s""",
+            (theme_id, theme_id)).fetchone()["cohesion"]
+    points = [{**p, "weight": float(p["weight"]), "points": float(p["weight"]) * p["severities"]} for p in parts]
+    raw = sum(p["points"] for p in points)
+    impact = float(theme["business_impact"])
+    mentions = sum(p["insights"] for p in points)
+    cohesion = None if cohesion is None else float(cohesion)
+    from_sources, from_mentions, from_agreement = confidence_parts(len(sources), mentions, cohesion)
+    return {
+        "theme_id": theme["id"], "label": theme["label"], "business_impact": impact, "raw": round(raw, 2),
+        "strongest_raw": round(raw * 100 / impact, 2) if impact > 0 else None,
+        "segments": sorted(
+            ({"segment_id": p["segment_id"], "name": p["name"], "weight": p["weight"], "insights": p["insights"],
+              "points": round(p["points"], 2), "share": round(p["points"] / raw, 4) if raw else 0.0} for p in points),
+            key=lambda p: -p["points"]),
+        "severity": {str(level): sum(r["n"] for r in spread if r["severity"] == level) for level in range(1, 6)},
+        "kinds": {k: sum(r["n"] for r in spread if r["kind"] == k) for k in ("pain_point", "feature_request")},
+        "sentiment": {k: sum(r["n"] for r in spread if r["sentiment"] == k) for k in ("positive", "neutral", "negative")},
+        "sources": sources[:5], "source_count": len(sources),
+        "confidence": {"sources": len(sources), "mentions": mentions, "cohesion": cohesion,
+                       "sources_points": round(from_sources, 2), "mentions_points": round(from_mentions, 2),
+                       "agreement_points": round(from_agreement, 2), "score": clamp_score(from_sources + from_mentions + from_agreement)},
+    }
 
 
 # ---------------------------------------------------------------- resource viewer

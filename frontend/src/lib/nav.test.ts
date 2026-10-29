@@ -8,7 +8,7 @@ describe('the navigation', () => {
   it('lists the pages in order, with the sub-pages that used to be tabs', () => {
     expect(NAV_SECTIONS.map((s) => s.id)).toEqual(['dashboard', 'vault', 'chat', 'roadmap', 'laboratory'])
     expect(section('roadmap').children!.map((c) => c.slug)).toEqual(['problem-space', 'insights', 'board', 'personas'])
-    expect(section('vault').children!.map((c) => c.slug)).toEqual(['sources', 'pain-points'])
+    expect(section('vault').children).toBeUndefined() // one page: uploads and the list share the same sources
     expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'campaign', 'integrations'])
   })
 
@@ -21,7 +21,7 @@ describe('the navigation', () => {
   })
 
   it('opens a section on its first sub-page', () => {
-    expect(defaultPath(section('vault'))).toBe('/vault/sources')
+    expect(defaultPath(section('vault'))).toBe('/vault')
     expect(defaultPath(section('dashboard'))).toBe('/dashboard')
   })
 })
@@ -31,7 +31,7 @@ describe('where a bare section address and an old ?tab= link land', () => {
     expect(land('roadmap')).toBe('/roadmap/problem-space')
     expect(land('laboratory')).toBe('/laboratory/builder')
     expect(land('settings')).toBe('/settings/workspace')
-    expect(land('vault')).toBe('/vault/sources')
+    expect(land('vault')).toBe('/vault')
   })
 
   it('maps each old tab to its sub-page', () => {
@@ -46,7 +46,7 @@ describe('where a bare section address and an old ?tab= link land', () => {
 
   it('ignores a tab it does not know', () => {
     expect(land('roadmap', 'tab=nonsense')).toBe('/roadmap/problem-space')
-    expect(land('vault', 'tab=anything')).toBe('/vault/sources')
+    expect(land('vault', 'tab=anything')).toBe('/vault')
   })
 
   it('sends the return from Atlassian to Integrations and keeps what the callback carries', () => {

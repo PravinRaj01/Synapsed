@@ -34,16 +34,21 @@ def impact_score(business_impact: float) -> int:
     return clamp_score(business_impact / 10)
 
 
+def confidence_parts(distinct_resources: int, insight_count: int, cohesion: float | None) -> tuple[float, float, float]:
+    """The three parts of confidence, in points: sources (up to 4), mentions (up to 3) and agreement (up to 3)."""
+    sources = 4 * min(distinct_resources, 5) / 5
+    mentions = 3 * min(insight_count, 10) / 10
+    tight = 3 * max(0.0, min(1.0, ((cohesion if cohesion is not None else COSINE_FLOOR) - COSINE_FLOOR) / (1 - COSINE_FLOOR)))
+    return sources, mentions, tight
+
+
 def confidence_score(distinct_resources: int, insight_count: int, cohesion: float | None) -> int:
     """1-10 from the evidence: more sources, more mentions and a tighter cluster all raise it.
 
     Up to 4 points for sources (5 or more distinct resources is the maximum), 3 for mentions (10 or more),
     3 for cohesion (the mean cosine similarity of members to the theme's centre, 0.70 to 1.00).
     """
-    sources = 4 * min(distinct_resources, 5) / 5
-    mentions = 3 * min(insight_count, 10) / 10
-    tight = 3 * max(0.0, min(1.0, ((cohesion if cohesion is not None else COSINE_FLOOR) - COSINE_FLOOR) / (1 - COSINE_FLOOR)))
-    return clamp_score(sources + mentions + tight)
+    return clamp_score(sum(confidence_parts(distinct_resources, insight_count, cohesion)))
 
 
 def ice(impact: int, confidence: int, ease: int) -> int:

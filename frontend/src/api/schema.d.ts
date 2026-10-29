@@ -748,6 +748,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/themes/{theme_id}/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Theme Breakdown
+         * @description Why a theme ranks where it does: which customer groups add to its score, how severe the pain points are, which
+         *     sources they came from, and how sure the roadmap card can be. It uses the stored scores and the same sums.
+         */
+        get: operations["theme_breakdown_api_v1_themes__theme_id__breakdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resources/{resource_id}": {
         parameters: {
             query?: never;
@@ -1276,6 +1297,41 @@ export interface components {
             /** Segment Id */
             segment_id?: string | null;
         };
+        /** BreakdownOut */
+        BreakdownOut: {
+            /**
+             * Theme Id
+             * Format: uuid
+             */
+            theme_id: string;
+            /** Label */
+            label: string;
+            /** Business Impact */
+            business_impact: number;
+            /** Raw */
+            raw: number;
+            /** Strongest Raw */
+            strongest_raw: number | null;
+            /** Segments */
+            segments: components["schemas"]["SegmentPartOut"][];
+            /** Severity */
+            severity: {
+                [key: string]: number;
+            };
+            /** Kinds */
+            kinds: {
+                [key: string]: number;
+            };
+            /** Sentiment */
+            sentiment: {
+                [key: string]: number;
+            };
+            /** Sources */
+            sources: components["schemas"]["SourcePartOut"][];
+            /** Source Count */
+            source_count: number;
+            confidence: components["schemas"]["ConfidenceOut"];
+        };
         /** BulkSegment */
         BulkSegment: {
             /** Resource Ids */
@@ -1626,6 +1682,23 @@ export interface components {
             snippet: string;
             /** Verified */
             verified: boolean;
+        };
+        /** ConfidenceOut */
+        ConfidenceOut: {
+            /** Sources */
+            sources: number;
+            /** Mentions */
+            mentions: number;
+            /** Cohesion */
+            cohesion: number | null;
+            /** Sources Points */
+            sources_points: number;
+            /** Mentions Points */
+            mentions_points: number;
+            /** Agreement Points */
+            agreement_points: number;
+            /** Score */
+            score: number;
         };
         /** ConnectIn */
         ConnectIn: {
@@ -2938,6 +3011,21 @@ export interface components {
             /** Description */
             description: string | null;
         };
+        /** SegmentPartOut */
+        SegmentPartOut: {
+            /** Segment Id */
+            segment_id: string | null;
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+            /** Insights */
+            insights: number;
+            /** Points */
+            points: number;
+            /** Share */
+            share: number;
+        };
         /** SegmentPatch */
         SegmentPatch: {
             /** Name */
@@ -3075,6 +3163,18 @@ export interface components {
             analyzed_at: string | null;
             /** Rescored */
             rescored: boolean;
+        };
+        /** SourcePartOut */
+        SourcePartOut: {
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+            /** Title */
+            title: string;
+            /** Insights */
+            insights: number;
         };
         /** SourcePatch */
         SourcePatch: {
@@ -4895,6 +4995,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThemeDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    theme_breakdown_api_v1_themes__theme_id__breakdown_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                theme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakdownOut"];
                 };
             };
             /** @description Validation Error */
