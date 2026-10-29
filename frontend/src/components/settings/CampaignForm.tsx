@@ -142,7 +142,7 @@ export function CampaignForm({ campaign, canManage }: { campaign: Campaign; canM
       <Card>
         <h2 className="text-base font-semibold text-ink">Customer segments</h2>
         <p className="mt-1 mb-4 text-sm text-muted">
-          A weight says how much a customer group counts when problems are ranked. A problem raised by an Enterprise customer (weight 3) counts three times as much as the same problem from a Free user (weight 1). Changes apply to rankings the next time you run the analysis.
+          A weight says how much a customer group counts when problems are ranked. A problem raised by an Enterprise customer (weight 3) counts three times as much as the same problem from a Free user (weight 1). Changing a weight recalculates every score straight away.
         </p>
         {segments.isLoading ? <Skeleton className="h-11 w-full" /> : segments.isError ? (
           <p role="alert" className="text-sm text-negative">{segments.error.message}</p>

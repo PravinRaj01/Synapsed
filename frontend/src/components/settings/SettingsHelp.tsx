@@ -1,0 +1,45 @@
+import { ImpactHelp } from '@/components/ui/ScoringHelp'
+import { Card } from '@/components/ui/Card'
+
+export type SettingsView = 'workspace' | 'campaign' | 'integrations'
+
+const HELP: Record<SettingsView, { title: string; points: string[] }> = {
+  workspace: {
+    title: 'About your workspace',
+    points: [
+      'Your company details are shared by every campaign in it.',
+      'The analysis and the PRDs use them to describe problems in your product’s own terms.',
+      'Owners and PMs can change them. Everyone else can read them.',
+    ],
+  },
+  campaign: {
+    title: 'What a weight does',
+    points: [
+      'A weight says how much one customer of a group counts when problems are ranked: 3× means one customer counts as three typical ones.',
+      'Each pain point scores its severity (1 to 5) times its group’s weight. A theme adds those up.',
+      'Changing a weight updates every score at once, and the ranking follows.',
+    ],
+  },
+  integrations: {
+    title: 'About integrations',
+    points: [
+      'Connect once, then send a roadmap card’s PRD to Jira as an issue.',
+      'You sign in on Atlassian’s own page. Synapsed never sees your password.',
+      'Only an owner or PM can connect or disconnect.',
+    ],
+  },
+}
+
+/** A short explanation of the section being edited, in a column beside the form on wide screens (below it on a phone). */
+export function SettingsHelp({ view }: { view: SettingsView }) {
+  const { title, points } = HELP[view]
+  return (
+    <Card role="complementary" className="space-y-3 p-5 lg:sticky lg:top-6" aria-label={title}>
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      <ul className="list-disc space-y-2 pl-4 text-sm text-muted">
+        {points.map((p) => <li key={p}>{p}</li>)}
+      </ul>
+      {view === 'campaign' && <ImpactHelp />}
+    </Card>
+  )
+}
