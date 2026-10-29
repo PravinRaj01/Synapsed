@@ -24,7 +24,7 @@ export function PublicLayout() {
             ) : (
               <>
                 <Link to="/login" className="hidden px-3 text-sm font-medium text-ink hover:underline sm:inline">Sign in</Link>
-                <Link to="/login" className={buttonVariants({ size: 'sm' })}>Get started</Link>
+                <Link to="/signup" className={buttonVariants({ size: 'sm' })}>Get started</Link>
               </>
             )}
           </div>

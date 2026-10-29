@@ -2,6 +2,8 @@
 // the page) and the preloading below (which fetches the code before anyone asks for it).
 export const pageLoaders = {
   landing: () => import('@/pages/Landing'),
+  signup: () => import('@/pages/Signup'),
+  forgotPassword: () => import('@/pages/ForgotPassword'),
   legal: () => import('@/pages/Legal'),
   dashboard: () => import('@/pages/Dashboard'),
   onboarding: () => import('@/pages/Onboarding'),

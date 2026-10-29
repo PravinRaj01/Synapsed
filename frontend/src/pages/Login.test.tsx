@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,40 +109,42 @@ describe('sign in', () => {
   })
 })
 
-describe('create account', () => {
-  it('signs up with the name and goes straight to the code step', async () => {
-    auth.signUp.email.mockResolvedValue({ error: null })
+describe('the rest of the page', () => {
+  it('shows or hides the password being typed', async () => {
     renderLogin()
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('tab', { name: 'Create account' }))
-    await user.type(screen.getByLabelText('Your name'), 'Maya Tan')
-    await user.type(screen.getByLabelText('Email'), 'maya@acme.io')
-    await user.type(screen.getByLabelText('Password'), 'correct-horse')
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(await screen.findByText('Check your email')).toBeInTheDocument()
-    expect(auth.signUp.email).toHaveBeenCalledWith({ name: 'Maya Tan', email: 'maya@acme.io', password: 'correct-horse' })
+    const user = await fill('maya@acme.io', 'correct-horse')
+    const input = screen.getByLabelText('Password')
+    expect(input).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(input).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(input).toHaveAttribute('type', 'password')
   })
 
-  it('uses the part of the email before the @ when no name is given', async () => {
-    auth.signUp.email.mockResolvedValue({ error: null })
+  it('links to forgot password and to creating an account', async () => {
     renderLogin()
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('tab', { name: 'Create account' }))
-    await user.type(screen.getByLabelText('Email'), 'maya@acme.io')
-    await user.type(screen.getByLabelText('Password'), 'correct-horse')
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-    await waitFor(() => expect(auth.signUp.email).toHaveBeenCalledWith({ name: 'maya', email: 'maya@acme.io', password: 'correct-horse' }))
+    expect(await screen.findByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password')
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup')
   })
 
-  it('shows a sign-up refusal (for example an address already in use)', async () => {
-    auth.signUp.email.mockResolvedValue({ error: { message: 'User already exists' } })
-    renderLogin()
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('tab', { name: 'Create account' }))
-    await user.type(screen.getByLabelText('Email'), 'maya@acme.io')
-    await user.type(screen.getByLabelText('Password'), 'correct-horse')
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('User already exists')
+  it('lets a person who has not confirmed their email ask for a new code, after the countdown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      auth.signIn.email.mockResolvedValue({ error: { code: 'EMAIL_NOT_VERIFIED', message: 'x' } })
+      auth.emailOtp.sendVerificationOtp.mockResolvedValue({ error: null })
+      renderLogin()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      await user.type(await screen.findByLabelText('Email'), 'maya@acme.io')
+      await user.type(screen.getByLabelText('Password'), 'correct-horse')
+      await user.click(screen.getByRole('button', { name: 'Sign in' }))
+      const resend = await screen.findByRole('button', { name: /Resend code in \d+s/ })
+      expect(resend).toBeDisabled()
+      for (let i = 0; i < 61; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) }) // one second at a time: each tick schedules the next
+      await user.click(screen.getByRole('button', { name: 'Resend code' }))
+      expect(auth.emailOtp.sendVerificationOtp).toHaveBeenCalledTimes(2) // once at sign-in, once for the resend
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

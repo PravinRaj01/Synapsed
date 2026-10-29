@@ -17,6 +17,8 @@ import { useTheme } from '@/stores/theme'
 // Every page except sign-in is its own chunk, so a visitor downloads only the screen they open (React Flow and the
 // charts, for one, load only when the laboratory opens).
 const Landing = lazy(pageLoaders.landing)
+const Signup = lazy(pageLoaders.signup)
+const ForgotPassword = lazy(pageLoaders.forgotPassword)
 const Privacy = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Privacy })))
 const Terms = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Terms })))
 const Dashboard = lazy(pageLoaders.dashboard)
@@ -56,6 +58,8 @@ export default function App() {
     <>
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Page><Signup /></Page>} />
+      <Route path="/forgot-password" element={<Page><ForgotPassword /></Page>} />
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Page><Landing /></Page>} />
         <Route path="/privacy" element={<Page><Privacy /></Page>} />

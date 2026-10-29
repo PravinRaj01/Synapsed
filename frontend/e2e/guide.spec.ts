@@ -10,7 +10,7 @@ test.describe('the in-app guide', () => {
   async function signIn(page: Page) {
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
     await expect(page.getByRole('heading', { name: 'Getting started' })).toBeVisible({ timeout: 30_000 })

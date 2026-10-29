@@ -13,7 +13,7 @@ test.describe('problem space report', () => {
     test.setTimeout(120_000)
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
 

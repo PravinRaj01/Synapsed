@@ -10,7 +10,7 @@ test.describe('the side panel', () => {
   async function signIn(page: Page, to = '/dashboard') {
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/(dashboard|onboarding)$/, { timeout: 30_000 })
     if (to !== '/dashboard') await page.goto(to)

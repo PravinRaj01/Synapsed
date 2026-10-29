@@ -13,7 +13,7 @@ test.describe('signed out', () => {
   test('the form checks the fields before asking the service', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('Email').fill('not-an-email')
-    await page.getByLabel('Password').fill('short')
+    await page.getByLabel('Password', { exact: true }).fill('short')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page.getByText('Enter a valid email address')).toBeVisible()
     await expect(page.getByText('Use at least 8 characters')).toBeVisible()
@@ -38,7 +38,7 @@ test.describe('signed out', () => {
     test.skip(!email, 'E2E_EMAIL is not set')
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill('definitely-the-wrong-password')
+    await page.getByLabel('Password', { exact: true }).fill('definitely-the-wrong-password')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page.getByRole('alert')).toContainText(/invalid/i)
     await expect(page).toHaveURL(/\/login$/)
@@ -51,7 +51,7 @@ test.describe('signed in', () => {
   test('sign in lands on the page you were heading for, keeps you signed in across a reload, and sign out locks the pages again', async ({ page }) => {
     await page.goto('/vault')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/vault\/sources$/, { timeout: 20_000 })
 
@@ -71,7 +71,7 @@ test.describe('signed in', () => {
     page.on('response', (r) => { if (r.status() === 401 && r.url().includes('/api/')) refused.push(r.url()) })
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
     await expect(page.getByText(/Insights found|first campaign/)).toBeVisible({ timeout: 30_000 })
@@ -82,7 +82,7 @@ test.describe('signed in', () => {
   test('the theme choice survives a reload', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
     await page.getByRole('button', { name: 'Account menu' }).click()
