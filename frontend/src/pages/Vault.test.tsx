@@ -28,7 +28,7 @@ import Vault from './Vault'
 const campaign = { id: 'c1', workspace_id: 'w1', name: 'Enterprise churn', goal: null, created_at: '2026-10-01T00:00:00Z', resources: 4, staged: 2, insights: 0, themes: 0 }
 const source = (id: string, patch: Record<string, unknown> = {}) => ({
   id, title: `Source ${id}`, source_type: 'transcript', source_url: null, language: 'en', status: 'staged', pii_redacted: true, pii_note: null,
-  summary: `Summary of ${id}`, created_at: new Date().toISOString(), chars: 1200, segment_id: null, segment: null, analyzed_at: null, chunk_count: 0, ...patch,
+  summary: `Summary of ${id}`, created_at: new Date().toISOString(), chars: 1200, segment_id: null, segment: null, analyzed_at: null, chunk_count: 0, duplicate_of: null, duplicate_title: null, similarity: null, quality: 100, quality_notes: [], ...patch,
 })
 const segments = [{ id: 's1', campaign_id: 'c1', name: 'Enterprise', tier: 'enterprise', weight: 3, description: null, resources: 0, insights: 0 }]
 
@@ -117,6 +117,24 @@ describe('the source list', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Collections' })).getByRole('button', { name: /Surveys/ }))
     expect(screen.getByText('NPS comments')).toBeInTheDocument()
     expect(screen.queryByText('Support ticket 4821')).not.toBeInTheDocument()
+  })
+
+  it('flags a possible duplicate in the list and explains the quality score when a source is opened', async () => {
+    const user = setup([source('a', { status: 'approved', title: 'Export call (copy)', duplicate_of: 'z', duplicate_title: 'Export call', similarity: 0.97, quality: 70, quality_notes: ['Near-copy of another source'], chunk_count: 4 })])
+    await screen.findAllByText('Possible duplicate of Export call')
+    http.GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/resources/{resource_id}') return { data: { id: 'a', title: 'Export call (copy)', source_type: 'transcript', language: 'en', status: 'approved', content: 'text', summary: null, pii_redacted: false, pii_note: null, segment_id: null, segment: null, analyzed_at: '2026-01-01T00:00:00Z', highlights: [] } }
+      return { data: sources }
+    })
+    await user.click(screen.getAllByRole('button', { name: 'Open Export call (copy)' })[0])
+    const quality = await screen.findByRole('region', { name: 'Source quality' })
+    expect(within(quality).getByText('Quality 70 / 100')).toBeInTheDocument()
+    expect(within(quality).getByText('4 passages indexed')).toBeInTheDocument()
+    expect(within(quality).getByText(/97% alike/)).toBeInTheDocument()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    http.POST.mockResolvedValue({ data: { id: 'a', removed_insights: 2 } })
+    await user.click(screen.getByRole('button', { name: /Analyse again/ }))
+    expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(1)
   })
 
   it('tells a first-time visitor what can be added', async () => {

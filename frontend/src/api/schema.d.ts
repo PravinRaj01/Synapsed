@@ -225,6 +225,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resources/{resource_id}/reanalyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reanalyse Resource
+         * @description Forget what was read from one source so the next analysis reads it again, and recalculate the scores.
+         *
+         *     The pain points quoted from it are removed (a pain point quoting several sources goes too, and comes back from
+         *     the others on the next run only if they are read again). Only an owner or PM may do this.
+         */
+        post: operations["reanalyse_resource_api_v1_resources__resource_id__reanalyse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research": {
         parameters: {
             query?: never;
@@ -2629,6 +2652,16 @@ export interface components {
             /** End Offset */
             end_offset: number;
         };
+        /** ReanalysedOut */
+        ReanalysedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Removed Insights */
+            removed_insights: number;
+        };
         /** RecentResourceOut */
         RecentResourceOut: {
             /**
@@ -2796,6 +2829,16 @@ export interface components {
             analyzed_at: string | null;
             /** Chunk Count */
             chunk_count: number;
+            /** Duplicate Of */
+            duplicate_of: string | null;
+            /** Duplicate Title */
+            duplicate_title: string | null;
+            /** Similarity */
+            similarity: number | null;
+            /** Quality */
+            quality: number;
+            /** Quality Notes */
+            quality_notes: string[];
         };
         /** RetrievedOut */
         RetrievedOut: {
@@ -4134,6 +4177,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RejectedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reanalyse_resource_api_v1_resources__resource_id__reanalyse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReanalysedOut"];
                 };
             };
             /** @description Validation Error */

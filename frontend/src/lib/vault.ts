@@ -83,6 +83,14 @@ export function useReject() {
   })
 }
 
+export function useReanalyse() {
+  const refresh = useRefreshVault()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reanalyse', { params: { path: { resource_id: id } } })),
+    onSettled: () => refresh(),
+  })
+}
+
 export function useUpdateSource() {
   const refresh = useRefreshVault()
   return useMutation({

@@ -1,20 +1,21 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Check, X } from 'lucide-react'
+import { Check, RotateCcw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
-import { useApprove, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
-import { SOURCE_TYPE_LABEL } from '@/lib/vaultLogic'
+import { useApprove, useReanalyse, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
+import { SOURCE_TYPE_LABEL, type Source } from '@/lib/vaultLogic'
 import { HighlightedText } from './HighlightedText'
 import { DocumentSkeleton, Loading } from '@/components/ui/Skeleton'
 
 /** A source's text with every quote that backs a pain point highlighted in its theme's colour, plus the actions for it. */
-export function SourceViewer({ id, segments, onClose }: { id: string | null; segments: Segment[]; onClose: () => void }) {
+export function SourceViewer({ id, listed, segments, onClose }: { id: string | null; listed?: Source; segments: Segment[]; onClose: () => void }) {
   const { data: source, isLoading, isError, error } = useSourceDetail(id)
   const approve = useApprove()
   const reject = useReject()
   const update = useUpdateSource()
+  const reanalyse = useReanalyse()
 
   async function act(run: () => Promise<unknown>, done: string) {
     try {
@@ -54,6 +55,18 @@ export function SourceViewer({ id, segments, onClose }: { id: string | null; seg
                   {source.analyzed_at && <Chip tone="accent">Analysed</Chip>}
                   {source.pii_redacted && <Chip>Personal details hidden</Chip>}
                 </div>
+                {listed && (
+                  <section aria-label="Source quality" className="mb-4 rounded-inner bg-inner px-4 py-3 text-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="font-medium text-ink">Quality {listed.quality} / 100</p>
+                      <p className="text-xs text-muted">{listed.chunk_count} {listed.chunk_count === 1 ? 'passage' : 'passages'} indexed</p>
+                    </div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted">
+                      {listed.quality_notes.length === 0 ? <li>Nothing to flag.</li> : listed.quality_notes.map((n) => <li key={n}>{n}</li>)}
+                    </ul>
+                    {listed.duplicate_of && <p className="mt-2 text-xs text-warning">Possible duplicate of {listed.duplicate_title} ({Math.round((listed.similarity ?? 0) * 100)}% alike). Keep both, or reject one.</p>}
+                  </section>
+                )}
                 {source.pii_note && <p className="mb-4 rounded-inner bg-warning-tint px-4 py-3 text-sm text-ink">{source.pii_note}</p>}
                 {source.summary && <p className="mb-4 text-sm text-muted">{source.summary}</p>}
 
@@ -91,6 +104,18 @@ export function SourceViewer({ id, segments, onClose }: { id: string | null; seg
             )}
           </div>
 
+          {source?.status === 'approved' && source.analyzed_at && (
+            <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
+              <p className="text-xs text-muted">Reading it again removes the pain points found in this source; the next analysis finds them afresh.</p>
+              <Button variant="secondary" loading={reanalyse.isPending} onClick={() => {
+                if (window.confirm('Remove the pain points found in this source and analyse it again?')) {
+                  void act(() => reanalyse.mutateAsync(source.id), 'Cleared. Run the analysis to read it again.')
+                }
+              }}>
+                <RotateCcw className="size-4" aria-hidden /> Analyse again
+              </Button>
+            </div>
+          )}
           {source?.status === 'staged' && (
             <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
               <Button variant="secondary" loading={reject.isPending} disabled={approve.isPending} onClick={() => act(() => reject.mutateAsync(source.id).then(onClose), 'Rejected.')}>

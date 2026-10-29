@@ -28,7 +28,7 @@ const MB = 1024 * 1024
 const src = (patch: Partial<Source> = {}): Source => ({
   id: 'r1', title: 'Interview: finance lead', source_type: 'transcript', source_url: null, language: 'en', status: 'staged',
   pii_redacted: true, pii_note: null, summary: 'Month-end takes three days', created_at: '2026-10-24T00:00:00Z', chars: 900,
-  segment_id: null, segment: null, analyzed_at: null, chunk_count: 0, ...patch,
+  segment_id: null, segment: null, analyzed_at: null, chunk_count: 0, duplicate_of: null, duplicate_title: null, similarity: null, quality: 100, quality_notes: [], ...patch,
 })
 const run = (patch: Partial<RunSummary> = {}): RunSummary => ({ selected: 5, analysed: 5, insights: 12, themed: 12, new_themes: 2, roadmap_created: 2, roadmap_updated: 0, failed: 0, errors: [], remaining: 0, ...patch })
 
