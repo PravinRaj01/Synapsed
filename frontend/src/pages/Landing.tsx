@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
+import { ClusterDemo } from '@/components/ui/ClusterDemo'
 import { ArrowRight, FileText, Layers, Lock, MapIcon, Quote, ScanSearch, Send, ShieldCheck, Sparkles } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -102,6 +103,7 @@ export default function Landing() {
               </div>
             ))}
           </dl>
+          <div className="mt-5"><ClusterDemo /></div>
         </Reveal>
       </section>
 
