@@ -7,6 +7,7 @@ import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
 import { ChartCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import type { PromptChart } from '@/lib/charts'
 import { addChartTile, clickToFilter, moveInOrder, nudgeTile, removeTile, sameDoc, setTile, withLayout, type Tile } from '@/lib/dashboard'
+import { useStudioZoom } from '@/lib/studioZoom'
 import { useWide } from '@/lib/useWide'
 import { useDashboard } from '@/lib/useDashboard'
 import { chartKey } from '@/lib/useChartTiles'
@@ -17,6 +18,7 @@ import { FilterBar } from './FilterBar'
 import { ForecastTile } from './ForecastTile'
 import { FullScreenChart } from './FullScreenChart'
 import { MatrixTile } from './MatrixTile'
+import { ZoomControl } from './ZoomControl'
 
 /**
  * The Insights Studio as a dashboard. Ask for a chart and set the filters at the top; every chart is a tile you can drag,
@@ -26,6 +28,7 @@ import { MatrixTile } from './MatrixTile'
 function Studio({ campaignId }: { campaignId: string }) {
   const queryClient = useQueryClient()
   const wide = useWide()
+  const { zoom, setZoom } = useStudioZoom()
   const board = useDashboard(campaignId)
   const [fullscreen, setFullscreen] = useState<string | null>(null)
   const { doc, edit, cross, setCross, effective, results, matrix, facets, save } = board
@@ -75,9 +78,12 @@ function Studio({ campaignId }: { campaignId: string }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="You can filter and arrange this for yourself. Only an owner or PM can save changes." />
-        {board.standard && !sameDoc(doc, board.standard) && (
-          <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
-        )}
+        <div className="flex items-center gap-2">
+          {board.standard && !sameDoc(doc, board.standard) && (
+            <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
+          )}
+          {wide && <ZoomControl zoom={zoom} onChange={setZoom} />}
+        </div>
       </div>
 
       <ConflictBanner conflict={save.conflict} what="dashboard" onKeep={save.keepMine} onLoad={save.loadTheirs} />
@@ -85,7 +91,7 @@ function Studio({ campaignId }: { campaignId: string }) {
       {doc.tiles.length === 0 ? (
         <Card className="py-12 text-center text-sm text-muted">The dashboard is empty. Ask for a chart above, or go back to the standard dashboard.</Card>
       ) : (
-        <DashboardGrid tiles={doc.tiles} wide={wide} onLayout={(items) => edit((d) => withLayout(d, items))} render={renderTile} />
+        <DashboardGrid tiles={doc.tiles} wide={wide} zoom={zoom} onLayout={(items) => edit((d) => withLayout(d, items))} render={renderTile} />
       )}
 
       {full && fullSpec && fullResult && (

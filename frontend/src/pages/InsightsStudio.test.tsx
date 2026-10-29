@@ -211,11 +211,17 @@ describe('asking for a chart', () => {
     expect(titles.indexOf('Second chart')).toBeLessThan(titles.indexOf('First chart'))
   })
 
-  it('runs a suggestion as written', async () => {
+  it('puts a suggestion in the box to change, and runs it only when asked', async () => {
     const user = setup()
     await user.click(await screen.findByRole('button', { name: 'Sentiment by segment as a stacked bar' }))
+    const box = screen.getByLabelText('Describe the chart you want')
+    expect(box).toHaveValue('Sentiment by segment as a stacked bar')
+    expect(box).toHaveFocus()
+    expect(posts('/charts')).toHaveLength(0) // nothing was sent by clicking it
+    await user.type(box, ' for Enterprise')
+    await user.click(screen.getByRole('button', { name: 'Make chart' }))
     await waitFor(() => expect(posts('/charts')).toHaveLength(1))
-    expect(posts('/charts')[0][1].body.prompt).toBe('Sentiment by segment as a stacked bar')
+    expect(posts('/charts')[0][1].body.prompt).toBe('Sentiment by segment as a stacked bar for Enterprise')
   })
 
   it('shows the reason when the data cannot answer, and keeps what was typed', async () => {
