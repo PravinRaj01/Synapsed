@@ -222,6 +222,7 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
           doc={doc}
           node={one}
           campaignId={campaignId}
+          workflowId={flow.canvasId}
           issues={issuesFor(issues, one.id)}
           state={run.states[one.id]}
           readOnly={!canManage}
