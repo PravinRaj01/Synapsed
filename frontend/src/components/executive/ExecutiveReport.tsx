@@ -8,7 +8,7 @@ import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import { ORDER, QUADRANT_HINT, healthTone, savePdf, useExecutiveReport, type ExecutiveReport as Report } from '@/lib/executive'
 import { fileSlug } from '@/lib/report'
 import { useCanManage } from '@/lib/workspaces'
-import { ShareDialog } from './ShareDialog'
+import { ShareDialog } from '@/components/share/ShareDialog'
 
 const HORIZON_LABEL = { now: 'Now', next: 'Next', later: 'Later' } as const
 
@@ -220,5 +220,5 @@ export default function ExecutiveReportTab({ campaignId }: { campaignId: string 
     )
   }
   if (!report.data) return <Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>
-  return <ExecutiveReportView report={report.data} share={canManage ? <ShareDialog campaignId={campaignId} /> : undefined} />
+  return <ExecutiveReportView report={report.data} share={canManage ? <ShareDialog campaignId={campaignId} kind="report" /> : undefined} />
 }

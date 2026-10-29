@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { InnerCard } from '@/components/ui/Card'
 import { inputClass } from '@/components/ui/Field'
-import { LIFETIMES, linkState, useCreateShareLink, useRevokeShareLink, useShareLinks, type ShareLink } from '@/lib/shares'
+import { LIFETIMES, linkState, useCreateShareLink, useRevokeShareLink, useShareLinks, type DashboardPayload, type ShareKind, type ShareLink } from '@/lib/shares'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -35,17 +35,25 @@ function Row({ link, onRevoke, revoking }: { link: ShareLink; onRevoke: () => vo
   )
 }
 
+type Props = {
+  campaignId: string
+  kind: ShareKind
+  /** For a dashboard link: what is on screen, read when the link is made. */
+  getDashboard?: () => DashboardPayload
+}
+
 /** The popup's content. It is only mounted while the popup is open, so the list is fetched on opening and a new link is forgotten on closing. */
-function ShareContent({ campaignId }: { campaignId: string }) {
-  const links = useShareLinks(campaignId)
-  const create = useCreateShareLink(campaignId)
-  const revoke = useRevokeShareLink(campaignId)
+function ShareContent({ campaignId, kind, getDashboard }: Props) {
+  const links = useShareLinks(campaignId, kind)
+  const create = useCreateShareLink(campaignId, kind)
+  const revoke = useRevokeShareLink(campaignId, kind)
   const [days, setDays] = useState<number>(30)
   const [fresh, setFresh] = useState<{ url: string; expires: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const noun = kind === 'dashboard' ? 'dashboard' : 'report'
 
   const make = () =>
-    create.mutate(days, {
+    create.mutate({ days, dashboard: kind === 'dashboard' ? getDashboard?.() : undefined }, {
       onSuccess: (made) => {
         setFresh({ url: made.url, expires: made.expires_at })
         setCopied(false)
@@ -66,7 +74,7 @@ function ShareContent({ campaignId }: { campaignId: string }) {
   return (
     <>
       <p className="text-sm text-muted">
-        A link shows this report as it is right now, read-only, with no sign-in. Later changes do not appear in it. Anyone who has the link can read it until it ends or you revoke it.
+        A link shows this {noun} as it is right now{kind === 'dashboard' ? ', with the filters you have set' : ''}, read-only, with no sign-in. Later changes do not appear in it. Anyone who has the link can read it until it ends or you revoke it.{kind === 'dashboard' && ' Forecast charts are not included.'}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-sm text-ink">
@@ -110,7 +118,7 @@ function ShareContent({ campaignId }: { campaignId: string }) {
 }
 
 /** A Share button for the report's toolbar. It opens a popup to make, copy and revoke read-only links. Owners and product managers only. */
-export function ShareDialog({ campaignId }: { campaignId: string }) {
+export function ShareDialog(props: Props) {
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -125,7 +133,7 @@ export function ShareDialog({ campaignId }: { campaignId: string }) {
             <Dialog.Title className="text-lg font-semibold text-ink">Share with someone outside Synapsed</Dialog.Title>
             <Dialog.Close aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink"><X className="size-5" aria-hidden /></Dialog.Close>
           </div>
-          <ShareContent campaignId={campaignId} />
+          <ShareContent {...props} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

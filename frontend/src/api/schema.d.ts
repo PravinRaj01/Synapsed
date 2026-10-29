@@ -619,7 +619,7 @@ export interface paths {
         put?: never;
         /**
          * Create Share Link
-         * @description Freeze the report as it is now behind a new link. Owner or product manager only.
+         * @description Freeze the report or the Studio dashboard as it is now behind a new link. Owner or product manager only.
          */
         post: operations["create_share_link_api_v1_campaigns__campaign_id__share_links_post"];
         delete?: never;
@@ -3544,6 +3544,11 @@ export interface components {
              */
             id: string;
             /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "report" | "dashboard";
+            /**
              * Created At
              * Format: date-time
              */
@@ -3569,6 +3574,20 @@ export interface components {
              * @default 30
              */
             days: number;
+            /**
+             * Kind
+             * @default report
+             * @enum {string}
+             */
+            kind: "report" | "dashboard";
+            /** Doc */
+            doc?: {
+                [key: string]: unknown;
+            } | null;
+            /** Specs */
+            specs?: {
+                [key: string]: components["schemas"]["ChartSpec"] | null;
+            };
         };
         /** ShareLinkOut */
         ShareLinkOut: {
@@ -3577,6 +3596,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "report" | "dashboard";
             /**
              * Created At
              * Format: date-time
@@ -3594,9 +3618,30 @@ export interface components {
             /** Active */
             active: boolean;
         };
+        /** SharedDashboardOut */
+        SharedDashboardOut: {
+            /** Campaign */
+            campaign: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            page: components["schemas"]["PageScope"];
+            /** Tiles */
+            tiles: components["schemas"]["SharedTileOut"][];
+            /** Left Out */
+            left_out: number;
+        };
         /** SharedReportOut */
         SharedReportOut: {
-            report: components["schemas"]["ExecutiveReportOut"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "report" | "dashboard";
+            report?: components["schemas"]["ExecutiveReportOut"] | null;
+            dashboard?: components["schemas"]["SharedDashboardOut"] | null;
             /** Shared By */
             shared_by: string | null;
             /**
@@ -3609,6 +3654,24 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** SharedTileOut */
+        SharedTileOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chart" | "matrix";
+            /** Title */
+            title: string | null;
+            /** Prompt */
+            prompt: string | null;
+            layout: components["schemas"]["TileLayout"];
+            spec?: components["schemas"]["ChartSpec"] | null;
+            result?: components["schemas"]["ChartResultOut"] | null;
+            matrix?: components["schemas"]["OpportunityMatrixOut"] | null;
         };
         /** SiteIn */
         SiteIn: {
@@ -5320,7 +5383,9 @@ export interface operations {
     };
     list_share_links_api_v1_campaigns__campaign_id__share_links_get: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: ("report" | "dashboard") | null;
+            };
             header?: never;
             path: {
                 campaign_id: string;

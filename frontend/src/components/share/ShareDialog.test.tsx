@@ -22,7 +22,7 @@ const LINK = { id: 'l1', created_at: '2026-10-20T10:00:00Z', expires_at: '2099-0
 
 async function setup(links: unknown[] = []) {
   http.GET.mockResolvedValue({ data: links })
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShareDialog campaignId="c1" /></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShareDialog campaignId="c1" kind="report" /></QueryClientProvider>)
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Share' }))
   return user
@@ -43,7 +43,7 @@ describe('sharing the report', () => {
 
   it('asks for the links only once the popup is open', async () => {
     http.GET.mockResolvedValue({ data: [] })
-    render(<QueryClientProvider client={new QueryClient()}><ShareDialog campaignId="c1" /></QueryClientProvider>)
+    render(<QueryClientProvider client={new QueryClient()}><ShareDialog campaignId="c1" kind="report" /></QueryClientProvider>)
     expect(http.GET).not.toHaveBeenCalled()
   })
 
@@ -53,7 +53,7 @@ describe('sharing the report', () => {
     await user.selectOptions(screen.getByLabelText('Works for'), '7')
     await user.click(screen.getByRole('button', { name: 'Create link' }))
     expect(await screen.findByLabelText('Share link')).toHaveValue('https://app.test/shared/abc123')
-    expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' } }, body: { days: 7 } })
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' } }, body: { days: 7, kind: 'report' } })
     expect(screen.getByText(/not shown again/)).toBeInTheDocument()
   })
 
@@ -78,5 +78,22 @@ describe('sharing the report', () => {
     const user = await setup([LINK])
     await user.click(await screen.findByRole('button', { name: /^Revoke the link/ }))
     expect(http.DELETE).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links/{link_id}', { params: { path: { campaign_id: 'c1', link_id: 'l1' } } })
+  })
+})
+
+describe('sharing the dashboard', () => {
+  it('sends what is on screen and asks for dashboard links only', async () => {
+    http.GET.mockResolvedValue({ data: [] })
+    http.POST.mockResolvedValue({ data: { ...LINK, id: 'l9', kind: 'dashboard', url: 'https://app.test/shared/dash1' } })
+    const payload = { doc: { v: 1, page: {}, tiles: [] }, specs: { a: null } }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShareDialog campaignId="c1" kind="dashboard" getDashboard={() => payload} /></QueryClientProvider>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    expect(screen.getByText(/with the filters you have set/)).toBeInTheDocument()
+    expect(screen.getByText(/Forecast charts are not included/)).toBeInTheDocument()
+    expect(http.GET).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' }, query: { kind: 'dashboard' } } })
+    await user.click(screen.getByRole('button', { name: 'Create link' }))
+    expect(await screen.findByLabelText('Share link')).toHaveValue('https://app.test/shared/dash1')
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' } }, body: { days: 30, kind: 'dashboard', doc: payload.doc, specs: payload.specs } })
   })
 })

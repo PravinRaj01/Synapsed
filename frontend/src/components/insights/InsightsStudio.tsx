@@ -1,13 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { RotateCcw, Save } from 'lucide-react'
+import { Download, FileText, RotateCcw, Save } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { ShareDialog } from '@/components/share/ShareDialog'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
 import { ChartCardSkeleton, Loading } from '@/components/ui/Skeleton'
+import { useCampaigns } from '@/lib/campaigns'
 import type { PromptChart } from '@/lib/charts'
 import { addChartTile, clickToFilter, moveInOrder, nudgeTile, removeTile, sameDoc, setTile, withLayout, type Tile } from '@/lib/dashboard'
+import { fileSlug } from '@/lib/report'
+import { saveDashboardPdf } from '@/lib/studioPdf'
+import { dashboardPayload, snapshotFrom } from '@/lib/studioShare'
 import { useStudioZoom } from '@/lib/studioZoom'
 import { useWide } from '@/lib/useWide'
 import { useDashboard } from '@/lib/useDashboard'
@@ -32,6 +37,8 @@ function Studio({ campaignId }: { campaignId: string }) {
   const { zoom, setZoom } = useStudioZoom()
   const board = useDashboard(campaignId)
   const [fullscreen, setFullscreen] = useState<string | null>(null)
+  const [makingPdf, setMakingPdf] = useState(false)
+  const campaignName = useCampaigns().data?.find((c) => c.id === campaignId)?.name ?? 'Dashboard'
   const { doc, edit, cross, setCross, effective, results, matrix, facets, save, mine } = board
 
   if (board.loadError) {
@@ -49,6 +56,19 @@ function Studio({ campaignId }: { campaignId: string }) {
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2"><ChartCardSkeleton /><ChartCardSkeleton /></div>
       </Loading>
     )
+  }
+
+  // The PDF and the share link show what is on screen, so wait until every chart that has a spec has its numbers.
+  const chartsReady = !matrix.isLoading && doc.tiles.every((t) => t.kind !== 'chart' || !effective[t.id] || !!results[t.id]?.data || !!results[t.id]?.isError)
+  const downloadPdf = async () => {
+    setMakingPdf(true)
+    try {
+      await saveDashboardPdf(snapshotFrom({ campaign: campaignName, doc, effective, results, matrix: matrix.data }), `${fileSlug(campaignName)}-dashboard.pdf`)
+    } catch {
+      toast.error('The PDF could not be made. Try again in a moment.')
+    } finally {
+      setMakingPdf(false)
+    }
   }
 
   const addChart = (chart: PromptChart, prompt: string) => {
@@ -97,6 +117,10 @@ function Studio({ campaignId }: { campaignId: string }) {
           {board.standard && !sameDoc(doc, board.standard) && (
             <Button variant="ghost" size="sm" onClick={board.resetLayout}><RotateCcw className="size-3.5" aria-hidden /> Back to the standard dashboard</Button>
           )}
+          <Button variant="secondary" size="sm" disabled={makingPdf || !chartsReady} onClick={downloadPdf}>
+            {makingPdf ? <FileText className="size-3.5" aria-hidden /> : <Download className="size-3.5" aria-hidden />} {makingPdf ? 'Making the PDF…' : 'Download PDF'}
+          </Button>
+          {board.canManage && <ShareDialog campaignId={campaignId} kind="dashboard" getDashboard={() => dashboardPayload(doc, effective)} />}
           {wide && <ZoomControl zoom={zoom} onChange={setZoom} />}
         </div>
       </div>
