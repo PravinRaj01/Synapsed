@@ -78,6 +78,9 @@ class JwksCache:
             return self._keys[kid]
 
 
+CLOCK_SKEW_SECONDS = 30  # how far ahead of this server's clock a token's issue time may be (expiry stays strict)
+
+
 def verify_token(token: str, base_url: str, cache: JwksCache) -> dict:
     """Verify a Neon Auth JWT (EdDSA) and return its claims."""
     if not base_url:
@@ -87,13 +90,18 @@ def verify_token(token: str, base_url: str, cache: JwksCache) -> dict:
         if not kid:
             raise AuthError("token has no key id")
         origin = _origin(base_url)
-        return jwt.decode(
+        claims = jwt.decode(
             token,
             key=cache.key_for(kid),
             algorithms=["EdDSA"],
             issuer=origin,
             audience=origin,
+            options={"verify_iat": False},  # checked below, with a little tolerance for clocks that differ by seconds
         )
+        issued = claims.get("iat")
+        if isinstance(issued, (int, float)) and issued > time.time() + CLOCK_SKEW_SECONDS:
+            raise AuthError("the token was issued in the future")
+        return claims
     except jwt.PyJWTError as exc:
         raise AuthError(str(exc)) from exc
 

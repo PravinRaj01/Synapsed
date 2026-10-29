@@ -59,6 +59,17 @@ def test_expired_token(key, cache):
         verify_token(sign(private, exp=int(time.time()) - 10), BASE_URL, cache)
 
 
+def test_a_token_issued_a_few_seconds_ahead_of_our_clock_is_accepted(key, cache):
+    private, _ = key  # the auth service and this server rarely agree to the second
+    assert verify_token(sign(private, iat=int(time.time()) + 5), BASE_URL, cache)["email"] == "pm@example.com"
+
+
+def test_a_token_issued_far_in_the_future_is_refused(key, cache):
+    private, _ = key
+    with pytest.raises(AuthError, match="future"):
+        verify_token(sign(private, iat=int(time.time()) + 3600), BASE_URL, cache)
+
+
 def test_wrong_issuer(key, cache):
     private, _ = key
     with pytest.raises(AuthError):
