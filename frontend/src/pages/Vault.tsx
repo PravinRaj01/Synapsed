@@ -189,7 +189,7 @@ export default function Vault() {
           </div>
         )}
       </div>
-      <SourceViewer id={openId} segments={segments.data ?? []} onClose={() => setOpenId(null)} />
+      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} onClose={() => setOpenId(null)} />
     </>
   )
 }

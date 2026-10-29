@@ -409,3 +409,8 @@ do $$ begin
     end if;
 end $$;
 grant select, insert, update, delete on canvases to synapsed_app;
+
+-- 19. Near-duplicate sources. At approval a source is compared with the campaign's other approved sources by the
+-- mean of their chunk vectors; a match of 0.95 or more is recorded here so the PM can keep both or reject one.
+alter table resources add column if not exists duplicate_of uuid references resources(id) on delete set null;
+alter table resources add column if not exists similarity real;

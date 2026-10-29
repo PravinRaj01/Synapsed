@@ -260,3 +260,56 @@ def test_deleting_a_segment_makes_its_insights_count_as_weight_one(analysed):
     themes, items, segments = state(analysed)
     assert themes["Slow export"][0] == 100.0 and themes["Onboarding"][0] == 62.5 and items["Fix export"][0] == 10
     assert segments.count(None) == 3  # the insight lost its tag and now weighs 1
+
+
+# ---------------------------------------------------------------- duplicates, quality, re-analyse
+
+def listing(world):
+    rows = world.get(f"/api/v1/resources?campaign_id={world.world.campaign}").json()
+    return {r["title"]: r for r in rows}
+
+
+def test_quality_score_takes_off_for_each_problem_and_never_goes_below_zero():
+    from app.ingestion.quality import source_quality
+
+    good = source_quality(chars=4000, pii_note=False, duplicate=False, analysed=True, insights=3)
+    assert (good.score, good.notes) == (100, [])
+    bad = source_quality(chars=100, pii_note=True, duplicate=True, analysed=True, insights=0)
+    assert bad.score == 5 and len(bad.notes) == 4
+    assert source_quality(chars=500, pii_note=False, duplicate=False, analysed=False, insights=0).score == 85
+
+
+def test_approving_a_near_copy_flags_it_and_a_different_source_is_left_alone(world, monkeypatch):
+    original = [1.0] + [0.0] * 767
+    near = [1.0, 0.01] + [0.0] * 766
+    other = [0.0, 1.0] + [0.0] * 766
+    by_text = {"export": original, "copy": near, "billing": other}
+    monkeypatch.setattr(ing, "embed_texts", lambda texts: [next(v for k, v in by_text.items() if k in t) for t in texts])
+    ids = {}
+    for key, text in (("export", NOTE + "export"), ("copy", NOTE + "copy"), ("billing", "Invoices arrive late and finance cannot close the month. billing")):
+        ids[key] = ingest(world, f"{key}.txt", text).json()["resources"][0]["id"]
+        assert world.post(f"/api/v1/resources/{ids[key]}/approve").status_code == 200
+    rows = {r["id"]: r for r in world.get(f"/api/v1/resources?campaign_id={world.world.campaign}").json()}
+    assert rows[ids["export"]]["duplicate_of"] is None and rows[ids["billing"]]["duplicate_of"] is None
+    copy = rows[ids["copy"]]
+    assert copy["duplicate_of"] == ids["export"] and copy["duplicate_title"] == "export.txt" and copy["similarity"] > 0.99
+    assert "Near-copy of another source" in copy["quality_notes"] and copy["quality"] < rows[ids["export"]]["quality"]
+
+
+def test_reanalysing_clears_that_sources_pain_points_and_rescores(analysed):
+    w = analysed.world
+    r = analysed.post(f"/api/v1/resources/{w.r[0]}/reanalyse")
+    assert r.status_code == 200 and r.json()["removed_insights"] == 1
+    themes, _, _ = state(analysed)
+    assert themes["Slow export"][1] == 1  # one mention left
+    row = listing(analysed)["R1"]
+    assert row["analyzed_at"] is None
+    assert listing(analysed)["R2"]["analyzed_at"] is not None
+
+
+def test_reanalysing_needs_an_approved_source_that_exists(analysed):
+    w = analysed.world
+    assert analysed.post(f"/api/v1/resources/{uuid4()}/reanalyse").status_code == 404
+    with database.user_tx(w.who.id) as conn:
+        conn.execute("update resources set status = 'rejected' where id = %s", (w.r[2],))
+    assert analysed.post(f"/api/v1/resources/{w.r[2]}/reanalyse").status_code == 409

@@ -24,7 +24,7 @@ import Chat from './Chat'
 const campaign = { id: 'c1', workspace_id: 'w1', name: 'Enterprise churn', goal: null, created_at: '2026-10-01T00:00:00Z', resources: 3, staged: 1, insights: 0, themes: 0 }
 const source = (id: string, patch: Record<string, unknown> = {}) => ({
   id, title: `Source ${id}`, source_type: 'transcript', source_url: null, language: 'en', status: 'approved', pii_redacted: true, pii_note: null,
-  summary: null, created_at: new Date().toISOString(), chars: 100, segment_id: null, segment: null, analyzed_at: null, chunk_count: 1, ...patch,
+  summary: null, created_at: new Date().toISOString(), chars: 100, segment_id: null, segment: null, analyzed_at: null, chunk_count: 1, duplicate_of: null, duplicate_title: null, similarity: null, quality: 100, quality_notes: [], ...patch,
 })
 const TEXT = 'Maya: Every month I export four CSV files and stitch them together. The export also times out for big accounts. We love the invoice template.'
 const detail = {

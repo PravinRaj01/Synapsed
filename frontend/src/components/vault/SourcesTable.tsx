@@ -46,6 +46,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                 <p className="mt-0.5 text-xs text-muted">
                   {SOURCE_TYPE_LABEL[s.source_type] ?? s.source_type} · {s.segment ?? 'No segment'} · {relativeDay(s.created_at)}
                 </p>
+                {s.duplicate_of && <p className="mt-0.5 text-xs text-warning">Possible duplicate of {s.duplicate_title}</p>}
                 {s.pii_note && <p className="mt-0.5 text-xs text-warning">Check for names before approving</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Chip tone={status.tone}>{status.label}</Chip>
@@ -105,6 +106,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                     {relativeDay(s.created_at)} · {s.chars.toLocaleString()} characters{s.language && s.language !== 'en' ? ` · ${s.language.toUpperCase()}` : ''}
                   </span>
                   {s.pii_note && <span className="mt-0.5 block text-xs text-warning">Check for names before approving</span>}
+                  {s.duplicate_of && <span className="mt-0.5 block text-xs text-warning">Possible duplicate of {s.duplicate_title}</span>}
                 </td>
                 <td className="py-3 pr-4 align-top text-muted">{SOURCE_TYPE_LABEL[s.source_type] ?? s.source_type}</td>
                 <td className="py-3 pr-4 align-top text-muted">{s.segment ?? '—'}</td>

@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pgvector import Vector
 from pydantic import BaseModel, Field
 
+from ai_pipeline.analysis.theme_nodes import refresh_scores
 from ai_pipeline.embedder import embed_texts
-from app.api.common import require_campaign as _require_campaign
+from app.api.common import require_campaign as _require_campaign, require_campaign_manager
 from app.core import storage
 from app.core.rate_limit import limited
 from app.core.auth import AuthUser, current_user
@@ -21,6 +22,7 @@ from app.core.database import user_tx
 from app.ingestion import parsers, web
 from app.ingestion.chunking import chunk_text
 from app.ingestion.parsers import IngestError, ToolMissing
+from app.ingestion.quality import DUPLICATE_THRESHOLD, source_quality
 from app.ingestion.pipeline import Prepared, parse_upload, prepare, resolve_source_type
 
 router = APIRouter(prefix="/api/v1", tags=["ingestion"])
@@ -247,6 +249,11 @@ class ResourceListItem(BaseModel):
     segment: str | None
     analyzed_at: datetime | None
     chunk_count: int
+    duplicate_of: UUID | None
+    duplicate_title: str | None
+    similarity: float | None
+    quality: int  # 0-100
+    quality_notes: list[str]  # what lowered it
 
 
 class ApprovedOut(BaseModel):
@@ -263,23 +270,49 @@ class RejectedOut(BaseModel):
 @router.get("/resources", response_model=list[ResourceListItem])
 def list_resources(campaign_id: UUID, status: str | None = None, user: AuthUser = Depends(current_user)):
     with user_tx(user.id) as conn:
-        return conn.execute(
+        rows = conn.execute(
             """select r.id, r.title, r.source_type, r.source_url, r.language, r.status,
                       r.pii_redacted, r.pii_note, r.summary, r.created_at, length(r.content) as chars,
                       r.segment_id, s.name as segment, r.analyzed_at,
-                      (select count(*) from resource_chunks c where c.resource_id = r.id) as chunk_count
+                      (select count(*) from resource_chunks c where c.resource_id = r.id) as chunk_count,
+                      r.duplicate_of, d.title as duplicate_title, r.similarity,
+                      (select count(distinct ci.insight_id) from citations ci where ci.resource_id = r.id) as insight_count
                from resources r left join segments s on s.id = r.segment_id
+                    left join resources d on d.id = r.duplicate_of
                where r.campaign_id = %s and (%s::text is null or r.status = %s)
                order by r.created_at desc limit 500""",
             (campaign_id, status, status),
         ).fetchall()
+    out = []
+    for row in rows:
+        quality = source_quality(chars=row["chars"], pii_note=bool(row["pii_note"]), duplicate=row["duplicate_of"] is not None,
+                                 analysed=row["analyzed_at"] is not None, insights=row.pop("insight_count"))
+        out.append({**row, "quality": quality.score, "quality_notes": quality.notes})
+    return out
+
+
+def _near_duplicate(conn, campaign_id, resource_id, vectors) -> tuple[UUID, float] | None:
+    """The approved source in this campaign whose mean chunk vector is closest to this one's, if close enough to be a copy."""
+    if not vectors:
+        return None
+    mean = [sum(column) / len(vectors) for column in zip(*vectors)]
+    row = conn.execute(
+        """select c.resource_id, 1 - (avg(c.embedding) <=> %s) as similarity
+           from resource_chunks c join resources r on r.id = c.resource_id
+           where r.campaign_id = %s and r.status = 'approved' and r.id <> %s
+           group by c.resource_id order by 2 desc limit 1""",
+        (Vector(mean), campaign_id, resource_id),
+    ).fetchone()
+    if row is None or row["similarity"] < DUPLICATE_THRESHOLD:
+        return None
+    return row["resource_id"], round(float(row["similarity"]), 4)
 
 
 @router.post("/resources/{resource_id}/approve", response_model=ApprovedOut)
 def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approve"))):
     """Chunk and embed a staged resource, then mark it approved so agents and chat can use it."""
     with user_tx(user.id) as conn:
-        row = conn.execute("select status, content from resources where id = %s", (resource_id,)).fetchone()
+        row = conn.execute("select status, content, campaign_id from resources where id = %s", (resource_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Resource not found")
     if row["status"] != "staged":
@@ -298,6 +331,9 @@ def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approv
         ).fetchone()
         if updated is None:
             raise HTTPException(409, "Resource changed while it was being embedded")
+        twin = _near_duplicate(conn, row["campaign_id"], resource_id, vectors)
+        if twin:
+            conn.execute("update resources set duplicate_of = %s, similarity = %s where id = %s", (twin[0], twin[1], resource_id))
         with conn.cursor() as cur:
             cur.executemany(
                 """insert into resource_chunks (resource_id, chunk_index, content, start_offset, end_offset, embedding)
@@ -317,6 +353,33 @@ def reject_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
     if row is None:
         raise HTTPException(404, "No staged resource with that id")
     return {"id": resource_id, "status": "rejected"}
+
+
+class ReanalysedOut(BaseModel):
+    id: UUID
+    removed_insights: int
+
+
+@router.post("/resources/{resource_id}/reanalyse", response_model=ReanalysedOut)
+def reanalyse_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
+    """Forget what was read from one source so the next analysis reads it again, and recalculate the scores.
+
+    The pain points quoted from it are removed (a pain point quoting several sources goes too, and comes back from
+    the others on the next run only if they are read again). Only an owner or PM may do this.
+    """
+    with user_tx(user.id) as conn:
+        row = conn.execute("select campaign_id, status from resources where id = %s", (resource_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Resource not found")
+        require_campaign_manager(conn, row["campaign_id"], user.id, "analyse a source again")
+        if row["status"] != "approved":
+            raise HTTPException(409, "Only an approved source can be analysed again")
+        removed = conn.execute(
+            "delete from insights where id in (select insight_id from citations where resource_id = %s)", (resource_id,)
+        ).rowcount
+        conn.execute("update resources set analyzed_at = null where id = %s", (resource_id,))
+        refresh_scores(conn, row["campaign_id"])
+    return {"id": resource_id, "removed_insights": removed}
 
 
 @router.post("/research", response_model=list[ResearchResult])
