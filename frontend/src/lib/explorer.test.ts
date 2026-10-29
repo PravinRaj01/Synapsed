@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { activeFilters, filtersFromParams, NO_FILTERS, pageCount, paramsFromFilters, rangeText } from './explorer'
+
+const read = (s: string) => filtersFromParams(new URLSearchParams(s))
+
+describe('the explorer filters in the address', () => {
+  it('reads an empty address as everything, strongest first, page one', () => {
+    expect(read('')).toEqual(NO_FILTERS)
+  })
+
+  it('reads every filter and writes it back unchanged', () => {
+    const f = { q: 'times out', theme: 't1', segment: 'none', severity: 4, kind: 'feature_request' as const, sentiment: 'negative' as const, sort: 'newest' as const, page: 3 }
+    expect(read(paramsFromFilters(f).toString())).toEqual(f)
+  })
+
+  it('writes nothing for the defaults', () => {
+    expect(paramsFromFilters(NO_FILTERS).toString()).toBe('')
+    expect(paramsFromFilters({ ...NO_FILTERS, q: '   ' }).toString()).toBe('')
+  })
+
+  it('ignores values it does not know instead of failing', () => {
+    expect(read('severity=9&kind=bug&sentiment=angry&sort=random&page=0')).toEqual(NO_FILTERS)
+    expect(read('severity=2.5&page=-1&page=abc')).toEqual(NO_FILTERS)
+    expect(read(`q=${'x'.repeat(300)}`).q).toHaveLength(200)
+  })
+})
+
+describe('what the list says about itself', () => {
+  it('counts the filters that narrow the list, but not the order or the page', () => {
+    expect(activeFilters(NO_FILTERS)).toBe(0)
+    expect(activeFilters({ ...NO_FILTERS, sort: 'theme', page: 4 })).toBe(0)
+    expect(activeFilters({ ...NO_FILTERS, q: 'x', severity: 3, kind: 'pain_point' })).toBe(3)
+  })
+
+  it('says which rows are on the page', () => {
+    expect(rangeText(140, 1)).toBe('Showing 1 to 25 of 140')
+    expect(rangeText(140, 6)).toBe('Showing 126 to 140 of 140')
+    expect(rangeText(0, 1)).toBe('No pain points match')
+  })
+
+  it('always has at least one page', () => {
+    expect([0, 1, 25, 26, 140].map((n) => pageCount(n))).toEqual([1, 1, 1, 2, 6])
+  })
+})

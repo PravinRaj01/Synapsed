@@ -70,7 +70,7 @@ export default function App() {
           <Route path="/dashboard" element={<Page><Dashboard /></Page>} />
           <Route path="/vault" element={<Page><Vault /></Page>} />
           <Route path="/vault/sources" element={<Navigate to="/vault" replace />} />
-          <Route path="/vault/pain-points" element={<Navigate to="/roadmap/problem-space" replace />} />
+          <Route path="/vault/pain-points" element={<Navigate to="/roadmap/pain-points" replace />} />
           <Route path="/chat" element={<Page><Chat /></Page>} />
           <Route path="/roadmap" element={<SectionIndex section={section('roadmap')} />} />
           <Route path="/roadmap/:view" element={<ViewRoute section={section('roadmap')}><Page><Roadmap /></Page></ViewRoute>} />
