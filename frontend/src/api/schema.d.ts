@@ -1205,6 +1205,27 @@ export interface components {
             options?: components["schemas"]["AnalysisOptions"] | null;
             origin?: components["schemas"]["AnalysisOrigin"] | null;
         };
+        /** AnomalyOut */
+        AnomalyOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "spike" | "new" | "severity";
+            /**
+             * Theme Id
+             * Format: uuid
+             */
+            theme_id: string;
+            /** Label */
+            label: string;
+            /** Current */
+            current: number;
+            /** Usual */
+            usual: number;
+            /** Message */
+            message: string;
+        };
         /** ApprovedOut */
         ApprovedOut: {
             /**
@@ -2136,6 +2157,19 @@ export interface components {
         };
         /** OverviewOut */
         OverviewOut: {
+            /** Critical */
+            critical: number;
+            /** Feature Requests */
+            feature_requests: number;
+            top_segment: components["schemas"]["SegmentShareOut"] | null;
+            /** Segment Shares */
+            segment_shares: components["schemas"]["SegmentShareOut"][];
+            /** Weekly */
+            weekly: components["schemas"]["WeekOut"][];
+            /** Anomalies */
+            anomalies: components["schemas"]["AnomalyOut"][];
+            /** Enough History */
+            enough_history: boolean;
             resources: components["schemas"]["ResourceCountsOut"];
             /** Insights */
             insights: number;
@@ -2444,6 +2478,11 @@ export interface components {
         };
         /** RecentResourceOut */
         RecentResourceOut: {
+            /**
+             * Insights Found
+             * @default 0
+             */
+            insights_found: number;
             /**
              * Id
              * Format: uuid
@@ -2910,6 +2949,13 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** SegmentShareOut */
+        SegmentShareOut: {
+            /** Name */
+            name: string;
+            /** Insights */
+            insights: number;
+        };
         /** SegmentUsageOut */
         SegmentUsageOut: {
             /**
@@ -3318,6 +3364,13 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WeekOut */
+        WeekOut: {
+            /** Week */
+            week: string;
+            /** Insights */
+            insights: number;
         };
         /** WeekPointOut */
         WeekPointOut: {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,13 @@ const workspace = { id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', r
 const campaign = (id: string, name: string) => ({ id, workspace_id: 'w1', name, goal: null, created_at: '2026-10-01T00:00:00Z', resources: 10, staged: 0, insights: 37, themes: 6 })
 
 const overview = {
+  critical: 4,
+  feature_requests: 6,
+  top_segment: { name: 'Enterprise', insights: 18 },
+  segment_shares: [{ name: 'Enterprise', insights: 18 }, { name: 'Mid-Market', insights: 12 }, { name: 'No segment', insights: 7 }],
+  weekly: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ week: `2026-09-${String(7 + i * 7 > 30 ? 1 : 7 + i * 7).padStart(2, '0')}`, insights: i })),
+  anomalies: [{ kind: 'spike', theme_id: 't1', label: 'Report exports time out', current: 6, usual: 2, message: 'Report exports time out is up: 6 mentions in the last 7 days against about 2 in a usual week.' }],
+  enough_history: true,
   resources: { total: 10, staged: 2, approved: 8, rejected: 0, waiting_for_analysis: 3 },
   insights: 37,
   themes: 6,
@@ -37,8 +44,8 @@ const overview = {
     { id: 't2', label: 'Bank matching is unreliable', color: '#6366f1', frequency: 7, business_impact: 93.1 },
   ],
   recent_resources: [
-    { id: 'r1', title: 'Interview: finance lead', source_type: 'transcript', status: 'approved', language: 'en', created_at: new Date().toISOString() },
-    { id: 'r2', title: 'Tiket sokongan', source_type: 'ticket', status: 'staged', language: 'ms', created_at: new Date().toISOString() },
+    { id: 'r1', title: 'Interview: finance lead', source_type: 'transcript', status: 'approved', language: 'en', created_at: new Date().toISOString(), insights_found: 7 },
+    { id: 'r2', title: 'Tiket sokongan', source_type: 'ticket', status: 'staged', language: 'ms', created_at: new Date().toISOString(), insights_found: 0 },
   ],
   last_run: null,
   telemetry: { calls: 12, tokens: 3400, fallbacks: 1, by_model: [] },
@@ -108,6 +115,49 @@ describe('dashboard', () => {
     expect(screen.getByText('Sources indexed')).toBeInTheDocument()
     expect(screen.getByText('3 customer segments')).toBeInTheDocument()
     expect(http.GET.mock.calls.find(([p]) => p === '/api/v1/campaigns/{campaign_id}/overview')?.[1].params.path.campaign_id).toBe('c1')
+  })
+
+  it('groups the page into regions, with the cards that say where to look first at the top', async () => {
+    render_()
+    const attention = await screen.findByRole('region', { name: 'What needs your attention' })
+    expect(within(attention).getByText('Critical pain points')).toBeInTheDocument()
+    expect(within(attention).getByText('severity 4 or 5 out of 5')).toBeInTheDocument()
+    expect(within(attention).getByText('Feature requests')).toBeInTheDocument()
+    expect(within(attention).getByText('Anomaly warnings')).toBeInTheDocument()
+    expect(within(attention).getByText('Enterprise')).toBeInTheDocument() // the top customer segment
+    expect(within(attention).getByText('18 pain points')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Your research' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Trends' })).toBeInTheDocument()
+  })
+
+  it('says what changed this week, and why', async () => {
+    render_()
+    const list = await screen.findByRole('list', { name: 'Unusual changes this week' })
+    expect(within(list).getByText(/Report exports time out is up: 6 mentions in the last 7 days against about 2/)).toBeInTheDocument()
+    expect(within(list).getByText('Rising')).toBeInTheDocument()
+  })
+
+  it('says there is not enough history instead of guessing, and when nothing is unusual', async () => {
+    render_({ overview: { ...overview, anomalies: [], enough_history: false } })
+    expect(await screen.findByText(/not enough earlier weeks to call anything unusual/)).toBeInTheDocument()
+    expect(screen.getByText('needs two weeks of history')).toBeInTheDocument()
+    cleanup()
+    render_({ overview: { ...overview, anomalies: [], enough_history: true } })
+    expect(await screen.findByText(/Nothing unusual/)).toBeInTheDocument()
+  })
+
+  it('draws the weekly trend and the segment split, each with its numbers in words', async () => {
+    render_()
+    expect(await screen.findByRole('img', { name: /New pain points per week: .* 7$/ })).toBeInTheDocument()
+    const split = await screen.findByRole('img', { name: 'Share by segment: Enterprise 18, Mid-Market 12, No segment 7' })
+    expect(split).toBeInTheDocument()
+    expect(screen.getByText(/49%/)).toBeInTheDocument() // 18 of 37
+  })
+
+  it('shows how many pain points each recent source gave', async () => {
+    render_()
+    expect(await screen.findByText(/7 pain points found/)).toBeInTheDocument()
+    expect(screen.getByText(/ticket · MS/)).toBeInTheDocument()
   })
 
   it('shows themes ranked with their impact and mentions', async () => {
