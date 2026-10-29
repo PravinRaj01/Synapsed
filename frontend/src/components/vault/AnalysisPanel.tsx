@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { runAnalysis, type AnalysisOutcome } from '@/lib/analysis'
 import { useRefreshVault } from '@/lib/vault'
-import { applyTrace, type Step } from '@/lib/vaultLogic'
+import { analysisProgress, applyTrace, stepTime, type Step } from '@/lib/vaultLogic'
 
 /** Run the analysis on approved sources and show it happening: each step, the batch, then what was found. */
 export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; waiting: number }) {
@@ -14,6 +14,8 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
   const [running, setRunning] = useState(false)
   const [steps, setSteps] = useState<Step[]>([])
   const [batch, setBatch] = useState(0)
+  const [total, setTotal] = useState(0) // the sources this run set out to read
+  const [remaining, setRemaining] = useState(0)
   const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null)
   const [error, setError] = useState<string | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -26,6 +28,8 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
     setOutcome(null)
     setError(null)
     setBatch(1)
+    setTotal(waiting)
+    setRemaining(waiting)
     currentBatch.current = 1
     try {
       const result = await runAnalysis(
@@ -37,7 +41,10 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
             currentBatch.current = b
             setSteps((prev) => applyTrace(fresh ? [] : prev, event))
           },
-          onBatch: () => void refresh(),
+          onBatch: (summary) => {
+            setRemaining(summary.remaining)
+            void refresh()
+          },
         },
         controller.current.signal,
       )
@@ -52,6 +59,7 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
   }
 
   const summary = outcome?.summary
+  const percent = analysisProgress(total, running ? remaining : (summary?.remaining ?? remaining))
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -81,12 +89,25 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
         )}
       </div>
 
+      {(running || outcome) && total > 0 && (
+        <div className="mt-5">
+          <div className="flex items-baseline justify-between text-xs text-muted">
+            <span>{Math.min(total, Math.max(0, total - (running ? remaining : (summary?.remaining ?? remaining))))} of {total} {total === 1 ? 'source' : 'sources'} read</span>
+            <span className="font-medium text-ink">{percent}%</span>
+          </div>
+          <div role="progressbar" aria-label="Analysis progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-1.5 h-2 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      )}
+
       {steps.length > 0 && (
         <ol className="mt-5 grid gap-2 sm:grid-cols-2" aria-label="Analysis steps">
           {steps.map((s) => (
             <li key={s.node} className="flex items-center gap-2 text-sm text-ink">
               {s.status === 'running' ? <Loader2 className="size-4 animate-spin text-accent" aria-label="In progress" /> : s.status === 'error' ? <XCircle className="size-4 text-negative" aria-label="Failed" /> : <CheckCircle2 className="size-4 text-positive" aria-label="Done" />}
               {s.label}
+              {s.status !== 'running' && s.ms !== undefined && s.ms > 0 && <span className="ml-auto text-xs text-muted">{stepTime(s.ms)}</span>}
             </li>
           ))}
         </ol>

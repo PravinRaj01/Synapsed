@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { noteFile, putFile, uploadSource } from './upload'
 import {
   addedMessage,
+  analysisProgress,
   applyTrace,
+  channelCounts,
+  channelOf,
+  stepTime,
   awaitingAnalysis,
   checkFile,
   countByStatus,
@@ -89,11 +93,11 @@ describe('source list', () => {
   it('filters by status, type and a search over title, segment and summary', () => {
     expect(filterSources(list, NO_FILTER)).toHaveLength(4)
     expect(filterSources(list, { ...NO_FILTER, status: 'approved' }).map((s) => s.id)).toEqual(['2', '3'])
-    expect(filterSources(list, { ...NO_FILTER, type: 'ticket' }).map((s) => s.id)).toEqual(['2'])
+    expect(filterSources(list, { ...NO_FILTER, channel: 'tickets' }).map((s) => s.id)).toEqual(['2'])
     expect(filterSources(list, { ...NO_FILTER, query: ' TICKET 48' }).map((s) => s.id)).toEqual(['2'])
     expect(filterSources(list, { ...NO_FILTER, query: 'free' }).map((s) => s.id)).toEqual(['2'])
     expect(filterSources(list, { ...NO_FILTER, query: 'three days' })).toHaveLength(4)
-    expect(filterSources(list, { status: 'approved', type: 'survey', query: 'zzz' })).toEqual([])
+    expect(filterSources(list, { status: 'approved', channel: 'surveys', query: 'zzz' })).toEqual([])
   })
   it('counts by status and finds what waits for analysis', () => {
     expect(countByStatus(list)).toEqual({ all: 4, staged: 1, approved: 2, rejected: 1 })
@@ -246,6 +250,48 @@ describe('applyTrace', () => {
     expect(steps[0].status).toBe('done')
     steps = applyTrace(steps, { node: 'extract', status: 'error' })
     expect(steps[0].status).toBe('error')
+  })
+})
+
+describe('collections', () => {
+  it('groups every kind of source into the channel people think of it as', () => {
+    expect(['transcript', 'audio', 'video', 'ticket', 'survey', 'pdf', 'ocr', 'web_scrape'].map(channelOf)).toEqual(['interviews', 'interviews', 'interviews', 'tickets', 'surveys', 'documents', 'documents', 'web'])
+    expect(channelOf('something_new')).toBeNull()
+  })
+
+  it('counts each collection', () => {
+    const list = [src({ id: '1' }), src({ id: '2', source_type: 'audio' }), src({ id: '3', source_type: 'ticket' }), src({ id: '4', source_type: 'something_new' })]
+    expect(channelCounts(list)).toEqual({ interviews: 2, tickets: 1, surveys: 0, documents: 0, web: 0 })
+  })
+
+  it('filters by channel, including sources of several types', () => {
+    const list = [src({ id: '1' }), src({ id: '2', source_type: 'video' }), src({ id: '3', source_type: 'ticket' })]
+    expect(filterSources(list, { ...NO_FILTER, channel: 'interviews' }).map((s) => s.id)).toEqual(['1', '2'])
+  })
+})
+
+describe('analysis progress', () => {
+  it('is the share of sources finished', () => {
+    expect([[10, 10], [10, 7], [10, 0], [3, 1]].map(([total, left]) => analysisProgress(total, left))).toEqual([0, 30, 100, 67])
+  })
+
+  it('stays between 0 and 100 and handles nothing to do', () => {
+    expect(analysisProgress(0, 0)).toBe(0)
+    expect(analysisProgress(5, 9)).toBe(0)
+    expect(analysisProgress(5, -1)).toBe(100)
+  })
+
+  it('writes a step time in plain units', () => {
+    expect([800, 4200, 12_400, 65_000, 125_000].map(stepTime)).toEqual(['0.8 s', '4.2 s', '12 s', '1 min 5 s', '2 min 5 s'])
+  })
+
+  it('times a step from when it started to when it stopped', () => {
+    let steps = applyTrace([], { node: 'extract', status: 'running' }, 1000)
+    expect(steps[0].ms).toBeUndefined() // still running
+    steps = applyTrace(steps, { node: 'extract', status: 'done' }, 4200)
+    expect(steps[0].ms).toBe(3200)
+    steps = applyTrace(steps, { node: 'extract', status: 'running' }, 9000) // reporting again later does not change a finished step
+    expect(steps[0].ms).toBe(3200)
   })
 })
 

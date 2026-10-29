@@ -96,6 +96,37 @@ describe('the source list', () => {
     expect(screen.getByText('Interview: finance lead')).toBeInTheDocument()
   })
 
+  it('groups the sources into collections with counts, and shows one at a time', async () => {
+    const user = setup([...mixed(), source('e', { status: 'approved', title: 'Call recording', source_type: 'audio' })])
+    await screen.findByText('Interview: finance lead')
+    const rail = screen.getByRole('navigation', { name: 'Collections' })
+    expect(within(rail).getAllByRole('button').map((b) => b.textContent)).toEqual(['All sources5', 'Interviews and calls2', 'Support tickets1', 'Surveys1', 'Web research1'])
+    await user.click(within(rail).getByRole('button', { name: /Interviews and calls/ }))
+    expect(screen.getByText('Call recording')).toBeInTheDocument()
+    expect(screen.getByText('Interview: finance lead')).toBeInTheDocument()
+    expect(screen.queryByText('Support ticket 4821')).not.toBeInTheDocument()
+    expect(within(rail).getByRole('button', { name: /Interviews and calls/ })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(rail).getByRole('button', { name: /All sources/ }))
+    expect(screen.getByText('Support ticket 4821')).toBeInTheDocument()
+  })
+
+  it('keeps a collection and a status filter working together', async () => {
+    const user = setup(mixed())
+    await screen.findByText('Interview: finance lead')
+    await user.click(screen.getByRole('tab', { name: /^Approved 2/ }))
+    await user.click(within(screen.getByRole('navigation', { name: 'Collections' })).getByRole('button', { name: /Surveys/ }))
+    expect(screen.getByText('NPS comments')).toBeInTheDocument()
+    expect(screen.queryByText('Support ticket 4821')).not.toBeInTheDocument()
+  })
+
+  it('tells a first-time visitor what can be added', async () => {
+    setup([])
+    const list = await screen.findByRole('region', { name: 'What you can add' })
+    expect(within(list).getByText('Recordings')).toBeInTheDocument()
+    expect(within(list).getByText(/up to 24 MB/)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Collections' })).not.toBeInTheDocument() // nothing to group yet
+  })
+
   it('shows a first-time empty state with a way to add sources', async () => {
     setup([])
     expect(await screen.findByRole('heading', { name: 'No sources yet' })).toBeInTheDocument()
@@ -198,6 +229,9 @@ describe('analysis', () => {
     expect(screen.getByText('3 new themes')).toBeInTheDocument()
     expect(screen.getByText('Reading sources for pain points')).toBeInTheDocument()
     expect(screen.getByText('Grouping into themes')).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: 'Analysis progress' })
+    expect(bar).toHaveAttribute('aria-valuenow', '100')
+    expect(screen.getByText('2 of 2 sources read')).toBeInTheDocument()
     expect(stream.postStream.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/analyze', { campaign_id: 'c1' }])
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Found 9 pain points.'))
   })
