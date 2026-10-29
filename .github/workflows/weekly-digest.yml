@@ -1,0 +1,26 @@
+name: Weekly email
+
+# Asks the API to send the opt-in weekly email. Mondays 01:00 UTC (09:00 in Malaysia). The API sends nobody a second
+# one in the same week, so running it again by hand is safe. Needs the repository secret CRON_SECRET, the same value
+# as the API project's CRON_SECRET environment variable.
+on:
+  schedule:
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the API
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET is not set for this repository"; exit 1; fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            --request POST \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            https://synapsed-api.vercel.app/api/v1/cron/weekly-digest
