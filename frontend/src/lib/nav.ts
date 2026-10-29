@@ -10,7 +10,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: 'chat', label: 'Chat', to: '/chat', icon: MessageSquareText },
   {
     id: 'roadmap', label: 'Roadmap', to: '/roadmap', icon: MapIcon,
-    children: [{ slug: 'problem-space', label: 'Problem space' }, { slug: 'pain-points', label: 'Pain points' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'personas', label: 'Personas' }],
+    children: [{ slug: 'problem-space', label: 'Problem space' }, { slug: 'pain-points', label: 'Pain points' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'personas', label: 'Personas' }, { slug: 'executive-report', label: 'Executive report' }],
   },
   { id: 'laboratory', label: 'Laboratory', to: '/laboratory', icon: FlaskConical, children: [{ slug: 'builder', label: 'Workflow builder' }, { slug: 'scenario', label: 'Scenario' }] },
 ]

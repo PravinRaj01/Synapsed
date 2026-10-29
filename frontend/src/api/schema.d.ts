@@ -587,6 +587,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/executive-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Executive Report
+         * @description Summary numbers, the health score, the top themes with their recommendation, the priority matrix and Now / Next / Later.
+         */
+        get: operations["executive_report_api_v1_campaigns__campaign_id__executive_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/notifications": {
         parameters: {
             query?: never;
@@ -1928,6 +1948,30 @@ export interface components {
             /** End Offset */
             end_offset: number;
         };
+        /** ExecutiveReportOut */
+        ExecutiveReportOut: {
+            /** Campaign */
+            campaign: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            numbers: components["schemas"]["NumbersOut"];
+            health: components["schemas"]["HealthOut"];
+            /** Summary */
+            summary: string | null;
+            /** Top Themes */
+            top_themes: components["schemas"]["app__api__executive__TopThemeOut"][];
+            /** Matrix */
+            matrix: components["schemas"]["MatrixItemOut"][];
+            /** Quadrants */
+            quadrants: components["schemas"]["app__api__executive__QuadrantOut"][];
+            /** Plan */
+            plan: {
+                [key: string]: components["schemas"]["PlanItemOut"][];
+            };
+        };
         /** ExtraAssumptionOut */
         ExtraAssumptionOut: {
             /** Theme */
@@ -2194,6 +2238,21 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthOut */
+        HealthOut: {
+            /** Score */
+            score: number | null;
+            /** Label */
+            label: string | null;
+            /** Insights */
+            insights: number;
+            /** Negative */
+            negative: number;
+            /** Weighted Negative */
+            weighted_negative: number;
+            /** Formula */
+            formula: string;
+        };
         /** HighlightOut */
         HighlightOut: {
             /**
@@ -2377,6 +2436,34 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** MatrixItemOut */
+        MatrixItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Theme */
+            theme: string | null;
+            /** Impact Score */
+            impact_score: number;
+            /** Ease Score */
+            ease_score: number;
+            /** Ice Score */
+            ice_score: number;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "now" | "next" | "later";
+            /**
+             * Quadrant
+             * @enum {string}
+             */
+            quadrant: "quick_win" | "big_bet" | "fill_in" | "money_pit";
+        };
         /** MatrixPointOut */
         MatrixPointOut: {
             /**
@@ -2445,6 +2532,23 @@ export interface components {
             /** Items */
             items: components["schemas"]["NotificationOut"][];
         };
+        /** NumbersOut */
+        NumbersOut: {
+            /** Sources */
+            sources: number;
+            /** Insights */
+            insights: number;
+            /** Themes */
+            themes: number;
+            /** Critical */
+            critical: number;
+            /** Feature Requests */
+            feature_requests: number;
+            /** Segments */
+            segments: number;
+            /** Roadmap Items */
+            roadmap_items: number;
+        };
         /** OpportunityMatrixOut */
         OpportunityMatrixOut: {
             /** Impact Line */
@@ -2454,7 +2558,7 @@ export interface components {
             /** Points */
             points: components["schemas"]["MatrixPointOut"][];
             /** Quadrants */
-            quadrants: components["schemas"]["QuadrantOut"][];
+            quadrants: components["schemas"]["app__api__insights__QuadrantOut"][];
         };
         /** OverviewOut */
         OverviewOut: {
@@ -2486,7 +2590,7 @@ export interface components {
             };
             trend: components["schemas"]["TrendOut"];
             /** Top Themes */
-            top_themes: components["schemas"]["TopThemeOut"][];
+            top_themes: components["schemas"]["app__api__report__TopThemeOut"][];
             /** Recent Resources */
             recent_resources: components["schemas"]["RecentResourceOut"][];
             last_run: components["schemas"]["LastRunOut"] | null;
@@ -2649,6 +2753,22 @@ export interface components {
             /** Trace Nodes */
             trace_nodes: string[];
         };
+        /** PlanItemOut */
+        PlanItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Theme */
+            theme: string | null;
+            /** Ice Score */
+            ice_score: number;
+            /** Outcome */
+            outcome: string;
+        };
         /** Position */
         Position: {
             /** X */
@@ -2761,13 +2881,6 @@ export interface components {
         PromptChartRequest: {
             /** Prompt */
             prompt: string;
-        };
-        /** QuadrantOut */
-        QuadrantOut: {
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
         };
         /** QuoteOut */
         QuoteOut: {
@@ -3635,22 +3748,6 @@ export interface components {
             /** H */
             h: number;
         };
-        /** TopThemeOut */
-        TopThemeOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Label */
-            label: string;
-            /** Color */
-            color: string;
-            /** Frequency */
-            frequency: number;
-            /** Business Impact */
-            business_impact: number;
-        };
         /** TrendOut */
         TrendOut: {
             /** Days */
@@ -3852,6 +3949,67 @@ export interface components {
             target_audience?: string | null;
             /** Owner Role */
             owner_role?: string | null;
+        };
+        /** QuadrantOut */
+        app__api__executive__QuadrantOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "quick_win" | "big_bet" | "fill_in" | "money_pit";
+            /** Label */
+            label: string;
+        };
+        /** TopThemeOut */
+        app__api__executive__TopThemeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Color */
+            color: string;
+            /** Frequency */
+            frequency: number;
+            /** Business Impact */
+            business_impact: number;
+            /** Sources */
+            sources: number;
+            /** Quotes */
+            quotes: number;
+            /** Confidence Score */
+            confidence_score: number | null;
+            /** Recommendation */
+            recommendation: string | null;
+            /** Detail */
+            detail: string | null;
+            /** Horizon */
+            horizon: ("now" | "next" | "later") | null;
+        };
+        /** QuadrantOut */
+        app__api__insights__QuadrantOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** TopThemeOut */
+        app__api__report__TopThemeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Color */
+            color: string;
+            /** Frequency */
+            frequency: number;
+            /** Business Impact */
+            business_impact: number;
         };
     };
     responses: never;
@@ -4949,6 +5107,37 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    executive_report_api_v1_campaigns__campaign_id__executive_report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutiveReportOut"];
                 };
             };
             /** @description Validation Error */
