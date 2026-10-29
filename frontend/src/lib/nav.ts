@@ -6,7 +6,7 @@ export type NavSection = { id: string; label: string; to: string; icon: LucideIc
 /** The side panel, top to bottom. A section with children expands into sub-pages at `<to>/<slug>`. */
 export const NAV_SECTIONS: NavSection[] = [
   { id: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-  { id: 'vault', label: 'Vault', to: '/vault', icon: BookOpenCheck, children: [{ slug: 'sources', label: 'Sources' }, { slug: 'pain-points', label: 'Pain points' }] },
+  { id: 'vault', label: 'Vault', to: '/vault', icon: BookOpenCheck },
   { id: 'chat', label: 'Chat', to: '/chat', icon: MessageSquareText },
   {
     id: 'roadmap', label: 'Roadmap', to: '/roadmap', icon: MapIcon,

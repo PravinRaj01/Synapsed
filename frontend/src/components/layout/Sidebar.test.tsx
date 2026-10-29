@@ -45,10 +45,10 @@ describe('SidebarNav, full width', () => {
     expect(within(nav()).getByRole('link', { name: 'Chat' })).toBeInTheDocument()
     expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toHaveAttribute('aria-expanded', 'true')
     const subpages = within(nav()).getAllByRole('link').map((a) => a.textContent)
-    expect(subpages).toEqual(['Dashboard', 'Chat', 'Problem space', 'Insights Studio', 'Roadmap board', 'Personas'])
+    expect(subpages).toEqual(['Dashboard', 'Vault', 'Chat', 'Problem space', 'Insights Studio', 'Roadmap board', 'Personas'])
     expect(within(nav()).getByRole('link', { name: 'Roadmap board' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav()).getByRole('link', { name: 'Insights Studio' })).not.toHaveAttribute('aria-current')
-    expect(within(nav()).getByRole('button', { name: 'Vault' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav()).getByRole('button', { name: 'Laboratory' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('marks the dashboard as current on the dashboard', () => {
@@ -59,10 +59,10 @@ describe('SidebarNav, full width', () => {
 
   it('opens another section and goes to its first sub-page in one click', async () => {
     const user = show(<SidebarNav collapsed={false} />, '/dashboard')
-    await user.click(within(nav()).getByRole('button', { name: 'Vault' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/vault/sources')
-    expect(within(nav()).getByRole('button', { name: 'Vault' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(nav()).getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(nav()).getByRole('button', { name: 'Laboratory' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/laboratory/builder')
+    expect(within(nav()).getByRole('button', { name: 'Laboratory' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav()).getByRole('link', { name: 'Workflow builder' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('folds and unfolds the section you are in, without leaving the page', async () => {

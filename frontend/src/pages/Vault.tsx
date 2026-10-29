@@ -1,10 +1,8 @@
 import { BookOpenCheck, Check, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
 import { AnalysisPanel } from '@/components/vault/AnalysisPanel'
-import { PainPoints } from '@/components/vault/PainPoints'
 import { SourcesTable } from '@/components/vault/SourcesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -32,7 +30,6 @@ export default function Vault() {
   const reject = useReject()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
 
-  const tab = useParams().view === 'pain-points' ? 'pain' : 'sources' // in the address, so it survives a reload and can be shared
   const [filter, setFilter] = useState<SourceFilter>(NO_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<Set<string>>(new Set())
@@ -87,7 +84,7 @@ export default function Vault() {
     }
   }
 
-  const header = <PageHeader eyebrow="Knowledge Vault" title={tab === 'pain' ? 'Pain points' : 'Sources'} subtitle={tab === 'pain' ? 'The problems customers raised, each with the quote behind it.' : 'Upload, review and approve the sources your analysis is built on.'} actions={campaign && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
+  const header = <PageHeader eyebrow="Knowledge Vault" title="Sources" subtitle="Upload, review and approve the sources your analysis is built on. The pain points found in them are under Roadmap." actions={campaign && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
 
   if (campaigns.isLoading) return <>{header}<Loading label="Loading"><ListCardSkeleton /></Loading></>
   if (campaigns.isError) {
@@ -118,9 +115,7 @@ export default function Vault() {
       <div className="space-y-4">
         {counts.approved > 0 && <AnalysisPanel campaignId={campaign.id} waiting={waiting} />}
 
-        {tab === 'pain' ? (
-          <PainPoints campaignId={campaign.id} onOpenSource={setOpenId} />
-        ) : sources.isLoading ? (
+        {sources.isLoading ? (
           <Loading label="Loading sources"><ListCardSkeleton rows={6} /></Loading>
         ) : sources.isError ? (
           <Card className="py-14 text-center">
