@@ -62,7 +62,7 @@ export default function Landing() {
             Synapsed reads your interviews, tickets and surveys, finds what customers struggle with, and ranks it by impact, with the customer&apos;s own words behind every decision.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link to={user ? '/dashboard' : '/login'} className={buttonVariants({ size: 'lg', variant: 'accent' })}>
+            <Link to={user ? '/dashboard' : '/signup'} className={buttonVariants({ size: 'lg', variant: 'accent' })}>
               {user ? 'Open your dashboard' : 'Get started free'} <ArrowRight className="size-4" aria-hidden />
             </Link>
             <Link to={{ pathname: '/', hash: '#how' }} className={buttonVariants({ size: 'lg', variant: 'secondary' })}>See how it works</Link>
@@ -160,7 +160,7 @@ export default function Landing() {
         <Reveal className="rounded-card bg-accent-gradient p-8 text-center text-white shadow-lift sm:p-12">
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">See what your customers are really telling you.</h2>
           <p className="mx-auto mt-2 max-w-xl text-sm text-white/85">Start with the demo sandbox, or upload your own interviews and tickets.</p>
-          <Link to={user ? '/dashboard' : '/login'} className={`${buttonVariants({ size: 'lg' })} mt-6 !bg-white !text-black hover:!bg-white/90`}>
+          <Link to={user ? '/dashboard' : '/signup'} className={`${buttonVariants({ size: 'lg' })} mt-6 !bg-white !text-black hover:!bg-white/90`}>
             {user ? 'Open your dashboard' : 'Get started free'}
           </Link>
         </Reveal>

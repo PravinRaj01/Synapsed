@@ -12,7 +12,7 @@ test.describe('first-time journey', () => {
     test.setTimeout(150_000) // the last step waits for a live model
     await page.goto('/login')
     await page.getByLabel('Email').fill(email!)
-    await page.getByLabel('Password').fill(password!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await expect(page).toHaveURL(/\/onboarding$/, { timeout: 30_000 })

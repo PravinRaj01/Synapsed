@@ -38,6 +38,7 @@ function setup(path = '/') {
             <Route path="/terms" element={<Terms />} />
           </Route>
           <Route path="/login" element={<p>Sign in page</p>} />
+          <Route path="/signup" element={<p>Sign up page</p>} />
           <Route path="/dashboard" element={<p>Dashboard page</p>} />
         </Routes>
       </MemoryRouter>
@@ -54,7 +55,7 @@ describe('the landing page', () => {
   it('says what Synapsed does and offers sign-in to a visitor', () => {
     setup()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('From a pile of customer feedback to a roadmap you can defend.')
-    expect(screen.getAllByRole('link', { name: /Get started/ })[0]).toHaveAttribute('href', '/login')
+    expect(screen.getAllByRole('link', { name: /Get started/ })[0]).toHaveAttribute('href', '/signup')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     expect(screen.queryByRole('link', { name: 'Open your dashboard' })).not.toBeInTheDocument()
   })
@@ -96,10 +97,10 @@ describe('the landing page', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
   })
 
-  it('goes to sign in from the main button', async () => {
+  it('goes to sign up from the main button', async () => {
     const user = setup()
     await user.click(screen.getAllByRole('link', { name: /Get started/ })[0])
-    expect(screen.getByText('Sign in page')).toBeInTheDocument()
+    expect(screen.getByText('Sign up page')).toBeInTheDocument()
   })
 })
 
