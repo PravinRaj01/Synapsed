@@ -71,6 +71,7 @@ def test_opening_a_link_tells_the_campaign_once_a_day(world, model):
 
 @needs_db
 def test_unknown_expired_and_revoked_links_are_all_not_found(world, model):
+    campaign = world.world.campaign
     first, second = create(world), create(world)
     with psycopg.connect(settings.database_url_admin) as admin:
         admin.execute("update share_links set expires_at = now() - interval '1 minute' where id = %s", (first.json()["id"],))
@@ -81,7 +82,7 @@ def test_unknown_expired_and_revoked_links_are_all_not_found(world, model):
     assert world.get(f"/api/v1/shared/{token_of(second)}").status_code == 404  # revoked
     assert world.get("/api/v1/shared/not-a-real-token").status_code == 404
     with psycopg.connect(settings.database_url_admin) as admin:
-        assert admin.execute("select count(*) from notifications where kind = 'info'").fetchone()[0] == 0  # nothing opened, nothing announced
+        assert admin.execute("select count(*) from notifications where kind = 'info' and campaign_id = %s", (campaign,)).fetchone()[0] == 0  # nothing opened, nothing announced
 
 
 @needs_db
@@ -114,3 +115,96 @@ def test_someone_elses_campaign_cannot_be_shared_listed_or_revoked(world, model)
     assert create(world).status_code == 404
     assert world.get(links(world)).status_code == 404
     assert world.delete(f"{links(world)}/{mine}").status_code == 404
+
+
+# ---- the Studio dashboard
+
+THEMES = {"type": "bar", "x": "theme", "y": "insights", "split_by": None, "filters": [], "limit": 12, "title": None, "since": None, "until": None, "resources": []}
+DASHBOARD = {
+    "v": 1, "page": {"filters": [], "since": None, "until": None},
+    "tiles": [
+        {"id": "themes", "kind": "chart", "title": "Themes", "prompt": "which themes", "spec": THEMES, "layout": {"x": 0, "y": 0, "w": 6, "h": 6}},
+        {"id": "matrix", "kind": "matrix", "layout": {"x": 6, "y": 0, "w": 6, "h": 6}},
+        {"id": "fc", "kind": "forecast", "forecast": {"narrative": False}, "layout": {"x": 0, "y": 6, "w": 12, "h": 6}},
+    ],
+}
+
+
+def share_dashboard(world, specs=None, doc=None, **extra):
+    return world.post(links(world), json={"kind": "dashboard", "doc": DASHBOARD if doc is None else doc, "specs": {"themes": THEMES} if specs is None else specs, **extra})
+
+
+def open_link(world, created):
+    app.dependency_overrides.pop(current_user, None)  # a visitor is not signed in
+    return world.get(f"/api/v1/shared/{token_of(created)}")
+
+
+@needs_db
+def test_a_dashboard_link_freezes_the_charts_run_on_the_server(world, model):
+    made = share_dashboard(world)
+    assert made.status_code == 201 and made.json()["kind"] == "dashboard"
+    w = world.world
+    with psycopg.connect(settings.database_url_admin) as admin:  # the live data moves on after the link was made
+        admin.execute("insert into insights (campaign_id, theme_id, summary_text, severity) values (%s, %s, 'later', 3)", (w.campaign, w.t_export))
+    body = open_link(world, made).json()
+    assert body["kind"] == "dashboard" and body["report"] is None
+    shown = body["dashboard"]
+    assert shown["campaign"] == "C" and shown["left_out"] == 1  # the forecast is not shared
+    chart, matrix = shown["tiles"]
+    assert (chart["id"], chart["title"], chart["prompt"], chart["layout"]) == ("themes", "Themes", "which themes", {"x": 0, "y": 0, "w": 6, "h": 6})
+    assert dict(zip(chart["result"]["x"], chart["result"]["series"][0]["values"])) == {"Slow export": 3, "Onboarding gaps": 1}  # not 4 for export
+    assert matrix["kind"] == "matrix" and {p["label"] for p in matrix["matrix"]["points"]} == {"Slow export", "Onboarding gaps"}
+
+
+@needs_db
+def test_the_chart_runs_with_the_spec_the_person_was_looking_at(world, model):
+    narrowed = {**THEMES, "filters": [{"field": "segment", "values": ["Enterprise"]}]}
+    body = open_link(world, share_dashboard(world, specs={"themes": narrowed})).json()
+    chart = body["dashboard"]["tiles"][0]
+    assert chart["spec"]["filters"] == [{"field": "segment", "values": ["enterprise"]}]  # values are matched in lower case
+    assert dict(zip(chart["result"]["x"], chart["result"]["series"][0]["values"])) == {"Slow export": 2}  # only the Enterprise insights
+
+
+@needs_db
+def test_a_chart_with_no_matching_data_is_shared_as_empty(world, model):
+    chart = open_link(world, share_dashboard(world, specs={"themes": None})).json()["dashboard"]["tiles"][0]
+    assert chart["spec"] is None and chart["result"] is None
+
+
+@needs_db
+def test_a_chart_without_a_given_spec_uses_its_own(world, model):
+    chart = open_link(world, share_dashboard(world, specs={})).json()["dashboard"]["tiles"][0]
+    assert chart["result"]["x"]
+
+
+@needs_db
+def test_a_dashboard_link_needs_a_good_dashboard(world, model):
+    assert world.post(links(world), json={"kind": "dashboard"}).status_code == 422
+    broken = {"v": 1, "page": {}, "tiles": [{"id": "x", "kind": "nonsense", "layout": {}}]}
+    assert share_dashboard(world, doc=broken).status_code == 422
+    assert world.get(links(world)).json() == []  # nothing was made
+
+
+@needs_db
+def test_the_list_can_be_narrowed_to_one_kind(world, model):
+    create(world)
+    share_dashboard(world)
+    everything = world.get(links(world)).json()
+    assert sorted(row["kind"] for row in everything) == ["dashboard", "report"]
+    only = world.get(links(world), params={"kind": "dashboard"}).json()
+    assert [row["kind"] for row in only] == ["dashboard"]
+
+
+@needs_db
+def test_opening_a_dashboard_link_says_a_dashboard_was_opened(world, model):
+    w = world.world
+    open_link(world, share_dashboard(world))
+    with psycopg.connect(settings.database_url_admin) as admin:
+        rows = admin.execute("select title, link from notifications where campaign_id = %s and kind = 'info'", (w.campaign,)).fetchall()
+    assert rows == [("Your shared dashboard was opened", "/roadmap/insights")]
+
+
+@needs_db
+def test_a_report_link_is_still_a_report(world, model):
+    body = open_link(world, create(world)).json()
+    assert body["kind"] == "report" and body["dashboard"] is None and body["report"]["campaign"] == "C"

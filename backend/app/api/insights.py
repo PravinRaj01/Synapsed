@@ -108,21 +108,26 @@ def call_llm(messages: list[dict]) -> Completion:
     return complete(messages, chain_for("en"), max_tokens=500)
 
 
+def matrix_for(conn, campaign_id: UUID) -> dict:
+    """The opportunity matrix as the connection's user sees it. Also what a shared dashboard freezes."""
+    themes = conn.execute(
+        """select t.id, t.label, t.color_code as color, t.frequency, t.business_impact,
+                  r.ice_score, r.horizon
+           from themes t left join lateral (
+               select ice_score, horizon from roadmap_items where theme_id = t.id order by ice_score desc limit 1
+           ) r on true
+           where t.campaign_id = %s""",
+        (campaign_id,),
+    ).fetchall()
+    return charts.opportunity_matrix(themes)
+
+
 @router.get("/campaigns/{campaign_id}/opportunity-matrix", response_model=OpportunityMatrixOut)
 def get_opportunity_matrix(campaign_id: UUID, user: AuthUser = Depends(current_user)):
     """Every theme placed by frequency and Business Impact, with its ICE score when it has a roadmap item."""
     require_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
-        themes = conn.execute(
-            """select t.id, t.label, t.color_code as color, t.frequency, t.business_impact,
-                      r.ice_score, r.horizon
-               from themes t left join lateral (
-                   select ice_score, horizon from roadmap_items where theme_id = t.id order by ice_score desc limit 1
-               ) r on true
-               where t.campaign_id = %s""",
-            (campaign_id,),
-        ).fetchall()
-    return charts.opportunity_matrix(themes)
+        return matrix_for(conn, campaign_id)
 
 
 @router.get("/campaigns/{campaign_id}/charts/presets", response_model=list[PresetChartOut])
