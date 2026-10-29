@@ -4,6 +4,7 @@ import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Lightbulb } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { PainPointExplorer } from '@/components/explorer/PainPointExplorer'
 import { ExportBar } from '@/components/report/ExportBar'
 import { SegmentHeatmap } from '@/components/report/SegmentHeatmap'
 import { ThemesTable } from '@/components/report/ThemesTable'
@@ -36,9 +37,10 @@ function StudioSkeleton() {
   )
 }
 
-type View = 'problem-space' | 'insights' | 'board' | 'personas'
+type View = 'problem-space' | 'pain-points' | 'insights' | 'board' | 'personas'
 const HEADING: Record<View, { title: string; subtitle: string }> = {
   'problem-space': { title: 'Problem space', subtitle: 'Pain points that say the same thing are grouped into themes. Each is ranked by business impact, with the evidence behind it.' },
+  'pain-points': { title: 'Pain points', subtitle: 'Everything customers raised, one by one, with their own words. Filter it, search it, and open the source.' },
   insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
   board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
   personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },
@@ -129,6 +131,13 @@ export default function Roadmap() {
         <Suspense fallback={<Loading label="Loading the board"><BoardSkeleton /></Loading>}>
           <BoardTab campaignId={campaign.id} />
         </Suspense>
+      ) : tab === 'pain-points' ? (
+        <PainPointExplorer
+          campaignId={campaign.id}
+          themes={sorted.map((t) => ({ id: t.id, label: t.label }))}
+          segments={(segments.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
+          onOpenSource={setOpenSource}
+        />
       ) : tab === 'personas' ? (
         <Suspense fallback={<Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading>}>
           <PersonasTab campaignId={campaign.id} segments={segments.data ?? []} onOpenSource={setOpenSource} />

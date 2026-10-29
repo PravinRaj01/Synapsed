@@ -1,0 +1,141 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const http = vi.hoisted(() => ({ GET: vi.fn() }))
+vi.mock('@/lib/api', () => ({
+  api: http,
+  unwrap: async (call: Promise<{ data?: unknown; error?: { detail?: string } }>) => {
+    const r = await call
+    if (r.error) throw new Error(r.error.detail ?? 'failed')
+    return r.data
+  },
+}))
+
+import { PainPointExplorer } from './PainPointExplorer'
+
+const row = (n: number, patch = {}) => ({
+  id: `i${n}`, summary_text: `Summary ${n}`, quote: `quote number ${n}`, resource_id: `r${n}`, resource_title: `Interview ${n}`,
+  start_offset: 0, end_offset: 10, theme_id: 't1', theme: 'Report exports time out', color: '#ec4899', segment_id: 's1', segment: 'Enterprise',
+  use_case: null, severity: 4, sentiment: 'negative', kind: 'pain_point', created_at: '2026-10-01T00:00:00Z', ...patch,
+})
+const page = (items: unknown[], total = items.length) => ({ data: { total, limit: 25, offset: 0, items } })
+const themes = [{ id: 't1', label: 'Report exports time out' }, { id: 't2', label: 'Bank matching' }]
+const segments = [{ id: 's1', label: 'Enterprise' }, { id: 's2', label: 'Free' }]
+
+const lastQuery = () => http.GET.mock.calls.at(-1)![1].params.query
+
+function setup(url = '/roadmap/pain-points') {
+  const onOpenSource = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[url]}>
+        <PainPointExplorer campaignId="c1" themes={themes} segments={segments} onOpenSource={onOpenSource} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { user: userEvent.setup(), onOpenSource }
+}
+
+beforeEach(() => http.GET.mockReset().mockResolvedValue(page([row(1), row(2, { segment: null, segment_id: null, severity: 2, kind: 'feature_request', sentiment: 'neutral', theme: null, theme_id: null })])))
+afterEach(() => vi.unstubAllGlobals())
+
+describe('the pain-point explorer', () => {
+  it('lists each pain point with its quote, theme, segment, severity, type and source', async () => {
+    setup()
+    const table = await screen.findByRole('table', { name: 'Pain points' })
+    const first = within(table).getByText('Summary 1').closest('tr')!
+    expect(within(first).getByText('“quote number 1”')).toBeInTheDocument()
+    expect(within(first).getByText('Report exports time out')).toBeInTheDocument()
+    expect(within(first).getByText('Enterprise')).toBeInTheDocument()
+    expect(within(first).getByText(/^4/)).toHaveTextContent('out of 5')
+    expect(within(first).getByText(/Pain point ·/)).toBeInTheDocument()
+    const second = within(table).getByText('Summary 2').closest('tr')!
+    expect(within(second).getByText('No theme')).toBeInTheDocument()
+    expect(within(second).getByText('None')).toBeInTheDocument()
+    expect(within(second).getByText(/Feature request ·/)).toBeInTheDocument()
+    expect(screen.getByText('Showing 1 to 2 of 2')).toBeInTheDocument()
+  })
+
+  it('opens the source from a row', async () => {
+    const { user, onOpenSource } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Open source Interview 1' }))
+    expect(onOpenSource).toHaveBeenCalledWith('r1')
+  })
+
+  it('asks the server again, from page one, when a filter changes', async () => {
+    const { user } = setup()
+    await screen.findByRole('table')
+    await user.selectOptions(screen.getByLabelText('Theme'), 't2')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ theme_id: 't2', offset: 0 }))
+    await user.selectOptions(screen.getByLabelText('Customer segment'), 'none')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ theme_id: 't2', segment_id: 'none' }))
+    await user.selectOptions(screen.getByLabelText('Severity'), '4')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ severity_min: 4 }))
+    await user.selectOptions(screen.getByLabelText('Kind'), 'feature_request')
+    await user.selectOptions(screen.getByLabelText('Sentiment'), 'negative')
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'newest')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ kind: 'feature_request', sentiment: 'negative', sort: 'newest' }))
+  })
+
+  it('searches after a short pause in typing, not on every letter', async () => {
+    const { user } = setup()
+    await screen.findByRole('table')
+    const calls = http.GET.mock.calls.length
+    await user.type(screen.getByLabelText('Search pain points'), 'times out')
+    expect(http.GET.mock.calls.length).toBe(calls) // nothing yet
+    await waitFor(() => expect(lastQuery()).toMatchObject({ q: 'times out' }), { timeout: 2000 })
+    expect(http.GET.mock.calls.length).toBe(calls + 1) // one request for the whole phrase
+  })
+
+  it('starts from the filters in the address', async () => {
+    setup('/roadmap/pain-points?severity=4&q=export&kind=feature_request&page=2')
+    expect(await screen.findByLabelText('Severity')).toHaveValue('4')
+    expect(screen.getByLabelText('Search pain points')).toHaveValue('export')
+    expect(screen.getByLabelText('Kind')).toHaveValue('feature_request')
+    expect(lastQuery()).toMatchObject({ severity_min: 4, q: 'export', kind: 'feature_request', offset: 25 })
+  })
+
+  it('pages through a long list', async () => {
+    http.GET.mockResolvedValue(page([row(1)], 60))
+    const { user } = setup()
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Previous/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: /Next/ }))
+    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument()
+    expect(lastQuery()).toMatchObject({ offset: 25 })
+  })
+
+  it('says when nothing matches and clears the filters', async () => {
+    http.GET.mockResolvedValue(page([], 0))
+    const { user } = setup('/roadmap/pain-points?severity=5&kind=pain_point')
+    expect(await screen.findByText('No pain points match these filters.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear 2 filters' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ severity_min: 1, kind: undefined }))
+    expect(screen.getByLabelText('Severity')).toHaveValue('1')
+  })
+
+  it('says so when there is nothing at all yet', async () => {
+    http.GET.mockResolvedValue(page([], 0))
+    setup()
+    expect(await screen.findByText(/No pain points yet/)).toBeInTheDocument()
+  })
+
+  it('shows the error and tries again', async () => {
+    http.GET.mockResolvedValueOnce({ error: { detail: 'The server is waking up' } })
+    const { user } = setup()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server is waking up')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+  })
+
+  it('shows a card for each pain point on a phone', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }))
+    setup()
+    const list = await screen.findByRole('list', { name: 'Pain points' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})

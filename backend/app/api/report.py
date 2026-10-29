@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from ai_pipeline import anomalies
@@ -334,6 +334,112 @@ def get_theme(theme_id: UUID, user: AuthUser = Depends(current_user)):
     for c in citations:
         quotes[c["insight_id"]].append({k: v for k, v in c.items() if k != "insight_id"})
     return {**theme, "insights": [{**i, "citations": quotes.get(i["id"], [])} for i in insights]}
+
+
+# ---------------------------------------------------------------- the pain-point explorer
+
+class InsightRowOut(BaseModel):
+    id: UUID
+    summary_text: str
+    quote: str | None
+    resource_id: UUID | None
+    resource_title: str | None
+    start_offset: int | None
+    end_offset: int | None
+    theme_id: UUID | None
+    theme: str | None
+    color: str | None
+    segment_id: UUID | None
+    segment: str | None
+    use_case: str | None
+    severity: int
+    sentiment: Literal["positive", "neutral", "negative"]
+    kind: Literal["pain_point", "feature_request"]
+    created_at: datetime
+
+
+class InsightPageOut(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[InsightRowOut]
+
+
+INSIGHT_SORTS = {
+    "severity": "i.severity desc, i.created_at desc, i.id",
+    "newest": "i.created_at desc, i.id",
+    "theme": "t.label nulls last, i.severity desc, i.id",
+}
+INSIGHT_FROM = """from insights i
+    left join themes t on t.id = i.theme_id
+    left join segments s on s.id = i.segment_id
+    left join lateral (
+        select c.resource_id, c.text_snippet, c.start_offset, c.end_offset, r.title
+        from citations c join resources r on r.id = c.resource_id
+        where c.insight_id = i.id order by c.start_offset limit 1
+    ) q on true"""
+
+
+def _like(text: str) -> str:
+    """A search word as a LIKE pattern that matches it literally."""
+    return "%" + text.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
+
+
+@router.get("/campaigns/{campaign_id}/insights", response_model=InsightPageOut)
+def list_insights(
+    campaign_id: UUID,
+    theme_id: UUID | None = None,
+    segment_id: str | None = Query(None, description="A segment id, or 'none' for pain points with no segment"),
+    severity_min: int = Query(1, ge=1, le=5),
+    kind: Literal["pain_point", "feature_request"] | None = None,
+    sentiment: Literal["positive", "neutral", "negative"] | None = None,
+    resource_id: UUID | None = None,
+    q: str | None = Query(None, max_length=200),
+    sort: Literal["severity", "newest", "theme"] = "severity",
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: AuthUser = Depends(current_user),
+):
+    """The individual pain points of a campaign, filtered, sorted and paged, each with the quote behind it."""
+    require_campaign(user.id, campaign_id)
+    where, params = ["i.campaign_id = %(campaign)s"], {"campaign": campaign_id, "limit": limit, "offset": offset}
+    if theme_id:
+        where.append("i.theme_id = %(theme)s")
+        params["theme"] = theme_id
+    if segment_id == "none":
+        where.append("i.segment_id is null")
+    elif segment_id:
+        try:
+            params["segment"] = UUID(segment_id)
+        except ValueError:
+            raise HTTPException(422, "segment_id must be a segment id or 'none'") from None
+        where.append("i.segment_id = %(segment)s")
+    if severity_min > 1:
+        where.append("i.severity >= %(severity)s")
+        params["severity"] = severity_min
+    if kind:
+        where.append("i.kind = %(kind)s")
+        params["kind"] = kind
+    if sentiment:
+        where.append("i.sentiment = %(sentiment)s")
+        params["sentiment"] = sentiment
+    if resource_id:
+        where.append("exists (select 1 from citations c2 where c2.insight_id = i.id and c2.resource_id = %(resource)s)")
+        params["resource"] = resource_id
+    if q and q.strip():
+        where.append("(i.summary_text ilike %(like)s or exists (select 1 from citations c3 where c3.insight_id = i.id and c3.text_snippet ilike %(like)s))")
+        params["like"] = _like(q.strip())
+    condition = " and ".join(where)
+    with user_tx(user.id) as conn:
+        total = conn.execute(f"select count(*) as n {INSIGHT_FROM} where {condition}", params).fetchone()["n"]
+        rows = conn.execute(
+            f"""select i.id, i.summary_text, q.text_snippet as quote, q.resource_id, q.title as resource_title,
+                       q.start_offset, q.end_offset, i.theme_id, t.label as theme, t.color_code as color,
+                       i.segment_id, s.name as segment, i.use_case, i.severity, i.sentiment, i.kind, i.created_at
+                {INSIGHT_FROM} where {condition} order by {INSIGHT_SORTS[sort]} limit %(limit)s offset %(offset)s""",
+            params,
+        ).fetchall()
+    return {"total": total, "limit": limit, "offset": offset, "items": rows}
 
 
 # ---------------------------------------------------------------- why a theme ranks where it does

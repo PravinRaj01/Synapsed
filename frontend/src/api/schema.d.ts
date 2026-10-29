@@ -748,6 +748,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Insights
+         * @description The individual pain points of a campaign, filtered, sorted and paged, each with the quote behind it.
+         */
+        get: operations["list_insights_api_v1_campaigns__campaign_id__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/themes/{theme_id}/breakdown": {
         parameters: {
             query?: never;
@@ -2122,6 +2142,66 @@ export interface components {
             };
             /** Pii Notice */
             pii_notice?: string | null;
+        };
+        /** InsightPageOut */
+        InsightPageOut: {
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["InsightRowOut"][];
+        };
+        /** InsightRowOut */
+        InsightRowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Summary Text */
+            summary_text: string;
+            /** Quote */
+            quote: string | null;
+            /** Resource Id */
+            resource_id: string | null;
+            /** Resource Title */
+            resource_title: string | null;
+            /** Start Offset */
+            start_offset: number | null;
+            /** End Offset */
+            end_offset: number | null;
+            /** Theme Id */
+            theme_id: string | null;
+            /** Theme */
+            theme: string | null;
+            /** Color */
+            color: string | null;
+            /** Segment Id */
+            segment_id: string | null;
+            /** Segment */
+            segment: string | null;
+            /** Use Case */
+            use_case: string | null;
+            /** Severity */
+            severity: number;
+            /**
+             * Sentiment
+             * @enum {string}
+             */
+            sentiment: "positive" | "neutral" | "negative";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pain_point" | "feature_request";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** InterpretRequest */
         InterpretRequest: {
@@ -4995,6 +5075,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThemeDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_insights_api_v1_campaigns__campaign_id__insights_get: {
+        parameters: {
+            query?: {
+                theme_id?: string | null;
+                /** @description A segment id, or 'none' for pain points with no segment */
+                segment_id?: string | null;
+                severity_min?: number;
+                kind?: ("pain_point" | "feature_request") | null;
+                sentiment?: ("positive" | "neutral" | "negative") | null;
+                resource_id?: string | null;
+                q?: string | null;
+                sort?: "severity" | "newest" | "theme";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightPageOut"];
                 };
             };
             /** @description Validation Error */

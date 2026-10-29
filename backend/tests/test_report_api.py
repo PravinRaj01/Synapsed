@@ -274,3 +274,63 @@ def test_other_users_see_nothing(world):
     assert world.patch(f"/api/v1/roadmap/{w.r1}", json={"horizon": "later"}).status_code == 404
     w.who.id = owner  # and the owner's board is untouched
     assert world.get(f"/api/v1/campaigns/{w.campaign}/roadmap").json()[0]["horizon"] == "now"
+
+
+def explore(world, **params):
+    r = world.get(f"/api/v1/campaigns/{world.world.campaign}/insights", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def ids(page):
+    return [row["id"] for row in page["items"]]
+
+
+def test_the_explorer_lists_every_pain_point_with_its_quote_strongest_first(world):
+    w = world.world
+    page = explore(world)
+    assert page["total"] == 4 and (page["limit"], page["offset"]) == (25, 0)
+    assert ids(page) == [w.i[1], w.i[0], w.i[3], w.i[2]]  # severity 5, 4, 3, 2
+    first = page["items"][0]
+    assert first["quote"] == Q_TIMEOUT and first["resource_id"] == w.res_a and first["resource_title"] == "Maya interview"
+    assert TEXT_A[first["start_offset"]:first["end_offset"]] == Q_TIMEOUT  # opens the source at the quote
+    assert (first["theme"], first["segment"], first["severity"], first["kind"], first["sentiment"]) == ("Slow export", "Enterprise", 5, "pain_point", "negative")
+    assert page["items"][2]["segment"] is None
+
+
+def test_the_explorer_filters_by_each_field(world):
+    w = world.world
+    assert ids(explore(world, theme_id=w.t_onboard)) == [w.i[3]]
+    assert ids(explore(world, segment_id="none")) == [w.i[3]]
+    assert ids(explore(world, segment_id=str(w.seg["Enterprise"]))) == [w.i[1], w.i[0]]
+    assert ids(explore(world, severity_min=4)) == [w.i[1], w.i[0]]
+    assert ids(explore(world, kind="feature_request")) == [w.i[2]]
+    assert ids(explore(world, sentiment="positive")) == [w.i[3]]
+    assert ids(explore(world, resource_id=w.res_b)) == [w.i[2]]
+    both = explore(world, theme_id=w.t_export, severity_min=4, sentiment="negative")
+    assert both["total"] == 2  # filters narrow each other
+
+
+def test_the_explorer_searches_the_summary_and_the_quote_and_treats_wildcards_literally(world):
+    w = world.world
+    assert ids(explore(world, q="times out")) == [w.i[1]]  # in the quote and the summary
+    assert ids(explore(world, q="manual csv")) == [w.i[0]]  # the summary, any case
+    assert ids(explore(world, q="stitch them together")) == [w.i[0]]  # the quote only
+    assert explore(world, q="%")["total"] == 0 and explore(world, q="_")["total"] == 0  # not wildcards
+    assert explore(world, q="   ")["total"] == 4  # blank means no search
+
+
+def test_the_explorer_sorts_and_pages(world):
+    w = world.world
+    assert ids(explore(world, sort="theme"))[0] == w.i[3]  # "Onboarding gaps" before "Slow export"
+    page = explore(world, limit=2, offset=2)
+    assert page["total"] == 4 and len(page["items"]) == 2 and ids(page) == [w.i[3], w.i[2]]
+    assert explore(world, limit=2, offset=10)["items"] == []
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/insights", params={"limit": 101}).status_code == 422
+
+
+def test_the_explorer_rejects_a_bad_segment_and_hides_other_workspaces(world):
+    w = world.world
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/insights", params={"segment_id": "enterprise"}).status_code == 422
+    w.who.id = uuid4()
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/insights").status_code == 404
