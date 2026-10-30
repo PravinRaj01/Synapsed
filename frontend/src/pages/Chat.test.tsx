@@ -42,6 +42,11 @@ const answer = (patch: Record<string, unknown> = {}) => ({
 })
 
 let sources: ReturnType<typeof source>[]
+let personas: unknown[] = []
+const persona = (id: string, name: string, segment: string | null, segmentId: string | null = segment ? `seg-${segment}` : null) => ({
+  id, campaign_id: 'c1', segment_id: segmentId, segment, tier: 'enterprise', name, description: 'About them.',
+  attributes: { generated: true, goals: [], frustrations: [], behaviours: [], typical_use_cases: [], quotes: [], insight_count: 2, evidence_used: 2 }, current_insight_count: 2,
+})
 
 function setup(list = [source('a'), source('b'), source('c', { status: 'staged' })]) {
   sources = list
@@ -49,6 +54,7 @@ function setup(list = [source('a'), source('b'), source('c', { status: 'staged' 
     if (path === '/api/v1/campaigns') return { data: [campaign] }
     if (path === '/api/v1/resources') return { data: sources }
     if (path === '/api/v1/resources/{resource_id}') return { data: detail }
+    if (path === '/api/v1/campaigns/{campaign_id}/personas') return { data: personas }
     return { data: {} }
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -74,6 +80,7 @@ beforeEach(() => {
   http.POST.mockReset()
   useCampaign.setState({ campaignId: 'c1' })
   useChatStore.setState({ byCampaign: {} })
+  personas = []
 })
 
 describe('reading an answer', () => {
@@ -135,7 +142,7 @@ describe('asking', () => {
     const { user } = setup()
     await ask(user, 'What breaks for big accounts?')
     expect(await screen.findByRole('button', { name: 'Show source 1: Source a' })).toBeInTheDocument()
-    expect(chatCalls()[0][1].body).toEqual({ campaign_id: 'c1', question: 'What breaks for big accounts?', history: [], source_ids: null })
+    expect(chatCalls()[0][1].body).toEqual({ campaign_id: 'c1', question: 'What breaks for big accounts?', history: [], source_ids: null, persona_id: null })
     expect(screen.getByTestId('telemetry')).toHaveTextContent('groq:gpt-oss · 412 tokens · 3 passages read')
     expect(screen.getByText(/“The export also times out/)).toBeInTheDocument()
   })
@@ -205,6 +212,65 @@ describe('asking', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /Clear/ }))
     expect(screen.queryByText('What breaks for big accounts?')).not.toBeInTheDocument()
     expect(screen.getByText(/Try asking|Every answer comes with/)).toBeInTheDocument()
+  })
+})
+
+describe('talking to a customer group', () => {
+  it('has no picker when the campaign has no personas', async () => {
+    setup()
+    await screen.findByLabelText('Your question')
+    expect(screen.queryByLabelText('Talk to')).not.toBeInTheDocument()
+  })
+
+  it('leaves out a persona that has no segment, since there is nothing for it to answer from', async () => {
+    personas = [persona('p1', 'Unattached', null)]
+    setup()
+    await screen.findByLabelText('Your question')
+    expect(screen.queryByLabelText('Talk to')).not.toBeInTheDocument()
+  })
+
+  it('offers all customers first, then each persona with its segment', async () => {
+    personas = [persona('p1', 'The Finance Admin', 'Enterprise'), persona('p2', 'The Newcomer', 'Free')]
+    setup()
+    const picker = await screen.findByLabelText('Talk to')
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['All customers', 'The Finance Admin (Enterprise)', 'The Newcomer (Free)'])
+    expect(picker).toHaveValue('')
+  })
+
+  it('sends the chosen persona, says whose feedback answered, and names the group in the scope', async () => {
+    personas = [persona('p1', 'The Finance Admin', 'Enterprise')]
+    http.POST.mockResolvedValue({ data: answer({ asked: { persona: 'The Finance Admin', segment: 'Enterprise' } }) })
+    const { user } = setup()
+    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1')
+    expect(screen.getByText(/Enterprise customers' sources only/)).toBeInTheDocument()
+    await ask(user, 'What do you struggle with?')
+    expect(await screen.findByText("Answering from Enterprise customers' feedback")).toBeInTheDocument()
+    expect(chatCalls()[0][1].body.persona_id).toBe('p1')
+  })
+
+  it('starts a new conversation when the group changes, so the two never mix', async () => {
+    personas = [persona('p1', 'The Finance Admin', 'Enterprise')]
+    http.POST.mockResolvedValue({ data: answer() })
+    const { user } = setup()
+    await ask(user, 'What breaks for big accounts?')
+    await screen.findByRole('button', { name: 'Show source 1: Source a' })
+    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1')
+    expect(screen.queryByRole('button', { name: 'Show source 1: Source a' })).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Talk to'), '')
+    await ask(user, 'And for small ones?')
+    await waitFor(() => expect(chatCalls()).toHaveLength(2))
+    expect(chatCalls()[1][1].body.history).toEqual([]) // nothing carried over from the other conversation
+    expect(chatCalls()[1][1].body.persona_id).toBeNull()
+  })
+
+  it('shows the group refusal as the answer when that group never raised the topic', async () => {
+    personas = [persona('p1', 'The Finance Admin', 'Enterprise')]
+    const message = "None of the Enterprise customers' feedback in your approved sources mentions this."
+    http.POST.mockResolvedValue({ data: answer({ answer: null, refused: true, reason: 'not_in_sources', message, citations: [], retrieved: [], asked: { persona: 'The Finance Admin', segment: 'Enterprise' } }) })
+    const { user } = setup()
+    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1')
+    await ask(user, 'What about pricing?')
+    expect(await screen.findByText(message)).toBeInTheDocument()
   })
 })
 

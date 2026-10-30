@@ -1654,6 +1654,13 @@ export interface components {
             /** Chunks */
             chunks: number;
         };
+        /** AskedGroupOut */
+        AskedGroupOut: {
+            /** Persona */
+            persona: string;
+            /** Segment */
+            segment: string;
+        };
         /** AssumptionsOut */
         AssumptionsOut: {
             /** Segment Weights */
@@ -2019,6 +2026,7 @@ export interface components {
         };
         /** ChatOut */
         ChatOut: {
+            asked?: components["schemas"]["AskedGroupOut"] | null;
             /** Answer */
             answer: string | null;
             /** Refused */
@@ -2055,6 +2063,8 @@ export interface components {
             source_ids?: string[] | null;
             /** History */
             history?: components["schemas"]["Turn"][];
+            /** Persona Id */
+            persona_id?: string | null;
         };
         /** CitationOut */
         CitationOut: {

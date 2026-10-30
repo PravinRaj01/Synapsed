@@ -6,11 +6,13 @@ import { historyFor, type Turn } from './chatHistory'
 import type { Highlight } from './vaultLogic'
 
 export type Citation = components['schemas']['CitationOut']
+/** The customer group an answer was asked of, when the question went to a persona. */
+export type AskedGroup = components['schemas']['AskedGroupOut']
 export type Passage = components['schemas']['RetrievedOut']
 
 export type ChatMessage =
   | { id: string; role: 'user'; content: string }
-  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean }
+  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean; asked: AskedGroup | null }
   | { id: string; role: 'error'; content: string }
 
 // ---------------------------------------------------------------- how an answer was made
@@ -84,14 +86,14 @@ export const useChatStore = create<Store>((set) => ({
 let counter = 0
 const nextId = () => `m${++counter}`
 
-/** Ask questions about a campaign's approved sources; `sourceIds` null means all of them. */
-export function useDeepChat(campaignId: string | null | undefined, sourceIds: string[] | null) {
+/** Ask questions about a campaign's approved sources; `sourceIds` null means all of them, `personaId` null means all customers. */
+export function useDeepChat(campaignId: string | null | undefined, sourceIds: string[] | null, personaId: string | null = null) {
   const messages = useChatStore((s) => (campaignId ? s.byCampaign[campaignId] : undefined)) ?? EMPTY
   const add = useChatStore((s) => s.add)
   const clear = useChatStore((s) => s.clear)
   const mutation = useMutation({
     mutationFn: (q: { text: string; history: Turn[] }) =>
-      unwrap(api.POST('/api/v1/chat', { body: { campaign_id: campaignId!, question: q.text, history: q.history, source_ids: sourceIds } })),
+      unwrap(api.POST('/api/v1/chat', { body: { campaign_id: campaignId!, question: q.text, history: q.history, source_ids: sourceIds, persona_id: personaId } })),
   })
 
   async function ask(text: string) {
@@ -103,7 +105,7 @@ export function useDeepChat(campaignId: string | null | undefined, sourceIds: st
       const r = await mutation.mutateAsync({ text: question, history })
       add(campaignId, {
         id: nextId(), role: 'assistant', refused: r.refused, citations: r.citations, model: r.model, tokens: r.tokens, passages: r.retrieved.length,
-        retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false,
+        retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false, asked: r.asked ?? null,
         content: r.refused ? (r.message ?? 'I could not find this in your approved sources.') : (r.answer ?? ''),
       })
     } catch (e) {

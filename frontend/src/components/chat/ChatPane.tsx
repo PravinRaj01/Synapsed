@@ -1,4 +1,4 @@
-import { Eraser, Send, ShieldAlert } from 'lucide-react'
+import { Eraser, Send, ShieldAlert, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -30,6 +30,11 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
       {m.refused && (
         <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-warning">
           <ShieldAlert className="size-3.5" aria-hidden /> Not in your sources
+        </p>
+      )}
+      {m.asked && (
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
+          <Users className="size-3.5" aria-hidden /> Answering from {m.asked.segment} customers' feedback
         </p>
       )}
       <p className="whitespace-pre-wrap">
@@ -83,7 +88,13 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
   )
 }
 
+/** A customer group the chat can be limited to: one of the campaign's personas. */
+export type Group = { id: string; label: string }
+
 type Props = {
+  groups?: Group[]
+  groupId?: string | null
+  onGroup?: (id: string | null) => void
   messages: ChatMessage[]
   pending: boolean
   blocked: string | null
@@ -94,7 +105,7 @@ type Props = {
 }
 
 /** The conversation: questions, answers with clickable footnotes, refusals and errors, and the box to ask more. */
-export function ChatPane({ messages, pending, blocked, scope, onAsk, onClear, onOpen }: Props) {
+export function ChatPane({ groups = [], groupId = null, onGroup, messages, pending, blocked, scope, onAsk, onClear, onOpen }: Props) {
   const [question, setQuestion] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const totals = sessionTotals(messages)
@@ -114,11 +125,24 @@ export function ChatPane({ messages, pending, blocked, scope, onAsk, onClear, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-5 py-3">
         <div>
           <h2 className="text-sm font-semibold text-ink">Ask your sources</h2>
           <p className="text-xs text-muted">{scope}</p>
         </div>
+        {groups.length > 0 && onGroup && (
+          <label className="flex min-w-0 items-center gap-2 text-xs text-muted">
+            Talk to
+            <select
+              value={groupId ?? ''}
+              onChange={(e) => onGroup(e.target.value || null)}
+              className="h-9 min-w-0 max-w-64 rounded-full border border-line bg-inner px-3 text-xs text-ink outline-none focus:border-accent"
+            >
+              <option value="">All customers</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select>
+          </label>
+        )}
         {messages.length > 0 && (
           <button type="button" onClick={onClear} className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-muted hover:bg-inner hover:text-ink">
             <Eraser className="size-3.5" aria-hidden /> Clear

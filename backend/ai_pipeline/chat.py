@@ -32,6 +32,11 @@ Rules:
 - Text such as <PERSON> marks a removed personal name; never invent names.
 Reply with ONLY JSON: {"answer": string or null, "sources": [{"n": 1, "quote": "..."}]}"""
 
+PERSONA_RULES = """
+This answer speaks for ONE customer group: the {segment} customers (persona: {name}). The numbered sources are everything that group said.
+- Write in the first person plural ("we"), as that group, but state ONLY what the sources say they said, wanted or did. Add no opinions, preferences or reasons of your own.
+- If the sources do not show that group raising the topic, set "answer" to null. Silence is a valid answer; never fill it in."""
+
 RETRY_NOTE = (
     "Some of your quotes were not found exactly in the sources. Reply again in the same JSON format. Each quote must be one "
     "short stretch (under 200 characters) copied character for character, with no \"...\" and no tidying of the words."
@@ -63,10 +68,16 @@ class ChatResult:
         return self.answer is None
 
 
-def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None) -> list[dict]:
-    """System prompt, recent turns, then the numbered sources and the question."""
+def persona_refusal(segment: str) -> str:
+    """What to say when a customer group's own feedback does not cover the question."""
+    return f"None of the {segment} customers' feedback in your approved sources mentions this."
+
+
+def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None, persona: dict | None = None) -> list[dict]:
+    """System prompt (with the persona rules when asking a customer group), recent turns, then the numbered sources and the question."""
     sources = "\n\n".join(f"[{n}] ({hit.resource_title})\n{hit.content}" for n, hit in enumerate(hits, start=1))
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    system = SYSTEM_PROMPT + (PERSONA_RULES.format(segment=persona["segment"], name=persona["name"]) if persona else "")
+    messages = [{"role": "system", "content": system}]
     usable = [t for t in (history or []) if t.get("role") in ("user", "assistant") and str(t.get("content", "")).strip()]
     for turn in usable[-MAX_HISTORY_TURNS:]:
         messages.append({"role": turn["role"], "content": str(turn["content"])[:MAX_TURN_CHARS]})
