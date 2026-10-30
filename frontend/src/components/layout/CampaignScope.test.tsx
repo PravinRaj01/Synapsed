@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,6 +7,7 @@ const campaigns = vi.hoisted(() => ({ result: {} as Record<string, unknown> }))
 vi.mock('@/lib/campaigns', () => ({ useCampaigns: () => campaigns.result }))
 
 import { useCampaign } from '@/stores/campaign'
+import { useNewCampaign } from '@/stores/newCampaign'
 import { CampaignScope } from './CampaignScope'
 
 const two = [
@@ -23,6 +25,7 @@ function show() {
 
 beforeEach(() => {
   useCampaign.setState({ campaignId: null })
+  useNewCampaign.setState({ open: false })
 })
 
 describe('campaign scope', () => {
@@ -44,6 +47,15 @@ describe('campaign scope', () => {
     show()
     expect(useCampaign.getState().campaignId).toBe('c1')
     expect(screen.getByText('Enterprise churn')).toBeInTheDocument()
+  })
+
+  it('opens the New campaign popup from the picker instead of leaving the page', async () => {
+    campaigns.result = { data: two, isLoading: false, isError: false }
+    const user = userEvent.setup()
+    show()
+    await user.click(screen.getByRole('button', { name: 'Campaign scope' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'New campaign' }))
+    expect(useNewCampaign.getState().open).toBe(true)
   })
 
   it('keeps the saved campaign while the list is still loading', () => {

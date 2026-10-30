@@ -1,16 +1,17 @@
-import { FlaskConical, Plus, Trash2, Upload } from 'lucide-react'
+import { FlaskConical, Upload } from 'lucide-react'
 import { useState } from 'react'
-import { useFieldArray, useForm } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { CampaignFields } from '@/components/campaigns/CampaignFields'
+import { TemplateGallery } from '@/components/campaigns/TemplateGallery'
 import { StepRail } from '@/components/onboarding/StepRail'
-import { WeightPreview } from '@/components/onboarding/WeightPreview'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Field'
-import { cn } from '@/lib/cn'
-import { DEFAULT_SEGMENTS, EMPTY_SETUP, MAX_SEGMENTS, setupSchema, TIER_WEIGHT, TIERS, type SetupValues } from '@/lib/onboarding'
+import { EMPTY_SETUP, setupSchema, type SetupValues } from '@/lib/onboarding'
+import { templateSegments, type CampaignTemplate } from '@/lib/templates'
 import { useCreateSetup, useWorkspaces } from '@/lib/workspaces'
 import { zodResolver } from '@/lib/zodResolver'
 import { Loading, Skeleton } from '@/components/ui/Skeleton'
@@ -43,10 +44,17 @@ export default function Onboarding() {
     resolver: (values, context, options) => zodResolver(setupSchema(needsProfile))(values, context, options),
     defaultValues: EMPTY_SETUP,
   })
-  const { register, control, formState, trigger, handleSubmit } = form
-  const segments = useFieldArray({ control, name: 'campaign.segments' })
+  const { register, formState, trigger, handleSubmit } = form
   const errors = formState.errors
-  const typedSegments = form.watch('campaign.segments')
+  const [template, setTemplate] = useState<CampaignTemplate['id'] | undefined>()
+
+  // A template fills in the campaign's name, goal and customer groups. Everything stays editable below it.
+  function fillFromTemplate(t: CampaignTemplate) {
+    setTemplate(t.id)
+    form.setValue('campaign.name', t.name, { shouldDirty: true })
+    form.setValue('campaign.goal', t.goal, { shouldDirty: true })
+    form.setValue('campaign.segments', templateSegments(t), { shouldDirty: true })
+  }
 
   const current: Step = step && steps.includes(step) ? step : steps[0]
 
@@ -107,67 +115,13 @@ export default function Onboarding() {
         )}
 
         {!isLoading && current === 'campaign' && (
-          <section className="space-y-5" aria-label="Your campaign">
-            <Field label="Campaign name" error={errors.campaign?.name?.message}>
-              <input className={inputClass} placeholder="Q4 churn research" {...register('campaign.name')} />
-            </Field>
-            <Field label="What do you want to learn?" hint="Optional. It keeps the research focused." error={errors.campaign?.goal?.message}>
-              <input className={inputClass} placeholder="Why do enterprise customers leave?" {...register('campaign.goal')} />
-            </Field>
-
+          <section className="space-y-6" aria-label="Your campaign">
             <div>
-              <h2 className="text-sm font-medium text-ink">Customer segments</h2>
-              <p className="mt-0.5 mb-3 px-0 text-xs text-muted">
-                A weight says how much a customer group counts when problems are ranked. A problem raised by an Enterprise customer (weight 3) counts three times as much as the same problem from a Free user (weight 1).
-              </p>
-              <ul className="space-y-2">
-                {segments.fields.map((field, i) => (
-                  <li key={field.id} className="grid grid-cols-[1fr_5.5rem_auto] gap-2 sm:grid-cols-[1fr_9rem_5.5rem_auto]">
-                    <input aria-label={`Segment ${i + 1} name`} className={cn(inputClass, 'col-span-3 sm:col-span-1')} {...register(`campaign.segments.${i}.name`)} />
-                    <select aria-label={`Segment ${i + 1} type`} className={inputClass} {...register(`campaign.segments.${i}.tier`, { onChange: (e) => form.setValue(`campaign.segments.${i}.weight`, TIER_WEIGHT[e.target.value as keyof typeof TIER_WEIGHT] ?? 1, { shouldDirty: true }) })}>
-                      {TIERS.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                    <input aria-label={`Segment ${i + 1} weight`} type="number" step="0.5" min="0.5" max="20" className={inputClass} {...register(`campaign.segments.${i}.weight`, { valueAsNumber: true })} />
-                    <button
-                      type="button"
-                      onClick={() => segments.remove(i)}
-                      aria-label={`Remove segment ${i + 1}`}
-                      className="grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-inner hover:text-negative"
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
-                    {errors.campaign?.segments?.[i] && (
-                      <p role="alert" className="col-span-full px-2 text-xs text-negative">
-                        {errors.campaign.segments[i]?.name?.message ?? errors.campaign.segments[i]?.weight?.message}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {errors.campaign?.segments?.message && (
-                <p role="alert" className="mt-2 px-2 text-xs text-negative">
-                  {errors.campaign.segments.message}
-                </p>
-              )}
-              {errors.campaign?.segments?.root?.message && (
-                <p role="alert" className="mt-2 px-2 text-xs text-negative">
-                  {errors.campaign.segments.root.message}
-                </p>
-              )}
-              <div className="mt-4"><WeightPreview segments={typedSegments ?? []} /></div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" variant="secondary" size="sm" disabled={segments.fields.length >= MAX_SEGMENTS} onClick={() => segments.append({ name: '', tier: 'other', weight: 1 })}>
-                  <Plus className="size-4" aria-hidden /> Add segment
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => segments.replace(DEFAULT_SEGMENTS)}>
-                  Reset to defaults
-                </Button>
-              </div>
+              <h2 className="text-sm font-medium text-ink">Start from a template</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted">Pick the kind of product you are researching and the customer groups are set up for you. You can change everything below.</p>
+              <TemplateGallery onPick={fillFromTemplate} includeSample={false} picked={template} />
             </div>
+            <CampaignFields form={form} />
           </section>
         )}
 

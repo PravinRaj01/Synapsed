@@ -20,6 +20,7 @@ import { greeting, percentChange, suggestedActions } from '@/lib/onboarding'
 import { firstName, useSession } from '@/lib/session'
 import { useLoadDemo, useOverview, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
+import { useNewCampaign } from '@/stores/newCampaign'
 import { ChartCardSkeleton, FadeIn, Loading, StatCardsSkeleton } from '@/components/ui/Skeleton'
 
 const FILLS = [
@@ -74,13 +75,14 @@ export default function Dashboard() {
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.[0]
   const overview = useOverview(campaign?.id)
   const loadDemo = useLoadDemo()
+  const showNewCampaign = useNewCampaign((s) => s.show)
 
   const header = (
     <PageHeader
       title={`${greeting()}, ${user ? firstName(user) : 'there'}`}
       subtitle="Stay on top of your research, monitor progress and track what customers are saying."
       actions={
-        <Button variant="secondary" onClick={() => navigate('/onboarding')}>
+        <Button variant="secondary" onClick={showNewCampaign}>
           <Plus className="size-4" aria-hidden /> New campaign
         </Button>
       }
