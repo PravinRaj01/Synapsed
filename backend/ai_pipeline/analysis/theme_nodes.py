@@ -157,7 +157,7 @@ def name_themes_node(state: RunState, deps: Deps) -> dict:
         payload = []
         for theme in themes:
             examples = conn.execute(
-                "select summary_text from insights where theme_id = %s order by created_at limit %s",
+                "select summary_text from insights where theme_id = %s order by created_at, summary_text limit %s",  # ties: one run stamps them alike
                 (theme["id"], NAME_EXAMPLES),
             ).fetchall()
             payload.append({"id": theme["id"], "suggested_label": theme["label"],
