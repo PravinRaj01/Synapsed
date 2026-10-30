@@ -63,12 +63,14 @@ REPLIES = {
 class FakeLlm:
     def __init__(self, fail_on=()):
         self.calls, self.fail_on, self.theme_calls = [], fail_on, 0
+        self.naming_payload: list[dict] = []
 
     def __call__(self, messages, language):
         text = messages[-1]["content"]
         if messages[0]["content"].startswith("You name themes"):  # theme naming: one call for all new themes
             self.theme_calls += 1
             themes = json.loads(text)["themes"]
+            self.naming_payload = themes
             return Completion(json.dumps({"themes": [
                 {"id": t["id"], "label": f"Theme: {t['pain_points'][0][:30]}", "description": "Customers struggle here."} for t in themes
             ]}), "gemini", "flash-lite", 200, 60, 700)
@@ -350,7 +352,7 @@ def test_run_creates_one_named_theme_with_scores_and_a_roadmap_item(world):
     themes = q(world.user, "select * from themes")
     assert len(themes) == 1
     theme = themes[0]
-    assert theme["label"] == "Theme: Monthly reports need manual CS" and theme["description"] == "Customers struggle here."
+    assert theme["label"] == "Theme: Export times out on large acco" and theme["description"] == "Customers struggle here."  # named from its first pain point, in the order the namer is shown them (see below)
     assert theme["frequency"] == 2 and float(theme["business_impact"]) == 100.0  # the only theme is the strongest
     assert {r["theme_id"] for r in q(world.user, "select theme_id from insights")} == {theme["id"]}
     item = q(world.user, "select * from roadmap_items")[0]
@@ -358,7 +360,7 @@ def test_run_creates_one_named_theme_with_scores_and_a_roadmap_item(world):
     assert (item["theme_id"], item["horizon"], item["impact_score"], item["confidence_score"], item["ease_score"]) == (
         theme["id"], "now", 10, 4, 7)
     assert item["ice_score"] == 280
-    assert item["title"] == "Fix: Theme: Monthly reports need ma" and item["description"] == "The product would handle this."  # product framed, not the theme label
+    assert item["title"] == "Fix: Theme: Export times out on lar" and item["description"] == "The product would handle this."  # product framed, not the theme label
     assert llm.theme_calls == 2  # one naming call and one planning call, however many themes
 
 
@@ -407,9 +409,9 @@ def test_naming_failure_keeps_a_readable_label_and_the_run_completes(world):
 
     state = run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
     assert state["errors"] == []
-    assert q(world.user, "select label from themes")[0]["label"] == "Monthly reports need manual CSV merging"
+    assert q(world.user, "select label from themes")[0]["label"] == "Export times out on large accounts"
     card = q(world.user, "select ease_score, title from roadmap_items")[0]
-    assert card["ease_score"] == 5 and card["title"] == "Monthly reports need manual CSV merging"  # the default estimate and the theme's own label
+    assert card["ease_score"] == 5 and card["title"] == "Export times out on large accounts"  # the default estimate and the theme's own label
 
 
 def test_a_later_run_adds_to_existing_themes_and_keeps_the_pms_card_where_it_is(world):
@@ -492,3 +494,26 @@ def test_a_run_without_options_is_exactly_as_before(world):
     d, _ = deps(embed=embed_by_text, llm_tools=join_first_candidate)
     state = run_analysis(world.user, world.campaign, deps=d)
     assert "options" not in state and state["cluster_methods"] == {"threshold": 3, "agent": 1}
+
+
+# ---------------------------------------------------------------- ties: rows written together share a timestamp
+
+def test_a_themes_pain_points_reach_the_namer_in_a_fixed_order(world):
+    """Insights saved in one run get the same created_at, so ordering by it alone left their order to chance (issue #162)."""
+    world.resource(INTERVIEW, segment=world.segment)
+    llm = FakeLlm()
+    run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
+    stamps = {r["created_at"] for r in q(world.user, "select created_at from insights")}
+    assert len(stamps) == 1  # the tie that made the order arbitrary
+    [shown] = llm.naming_payload
+    assert shown["pain_points"] == ["Export times out on large accounts", "Monthly reports need manual CSV merging"]  # alphabetical, every time
+
+
+def test_a_capped_run_picks_the_same_sources_when_they_share_a_timestamp(world):
+    """Sources added together share a created_at; when a run is capped, which ones it takes must not depend on luck."""
+    ids = {title: world.resource(INTERVIEW) for title in ("c", "a", "b")}
+    with psycopg.connect(settings.database_url_admin) as admin:
+        for title, rid in ids.items():
+            admin.execute("update resources set title = %s, created_at = '2026-10-01 10:00:00+00' where id = %s", (title, rid))
+    state = run_analysis(world.user, world.campaign, deps=deps()[0], max_resources=2)
+    assert state["resource_ids"] == [ids["a"], ids["b"]]  # by title, then id

@@ -50,7 +50,7 @@ def select_node(state: RunState, deps: Deps) -> dict:
             """select id from resources
                where campaign_id = %s and status = 'approved' and analyzed_at is null
                  and (%s::uuid[] is null or id = any(%s::uuid[]))
-               order by created_at limit %s""",
+               order by created_at, title, id limit %s""",  # sources added together share a timestamp: tie-break so a capped run picks the same ones
             (state["campaign_id"], only, only, min(MAX_RESOURCES_PER_RUN, state.get("max_resources") or MAX_RESOURCES_PER_RUN)),
         ).fetchall()
     return {"resource_ids": [str(r["id"]) for r in rows]}
