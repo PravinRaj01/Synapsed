@@ -108,6 +108,36 @@ function TopThemes({ report }: { report: Report }) {
   )
 }
 
+/** Only shown when the team has written personas; a report without them has no such section. */
+function WhoIsAffected({ report }: { report: Report }) {
+  const personas = report.personas ?? []
+  if (personas.length === 0) return null
+  return (
+    <Card data-pdf-block>
+      <CardTitle>Who is affected</CardTitle>
+      <p className="mt-0.5 text-xs text-muted">Customer groups written up from this research, with their share of all pain points and requests.</p>
+      <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {personas.map((p) => (
+          <li key={`${p.segment}:${p.name}`}>
+            <InnerCard className="h-full" aria-label={p.name}>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold text-ink">{p.name}</p>
+                <span className="shrink-0 text-xs tabular-nums text-muted">{p.share}%</span>
+              </div>
+              <p className="text-xs text-muted">{p.segment} · {p.pain_points} {p.pain_points === 1 ? 'pain point' : 'pain points'}</p>
+              {p.frustrations.length > 0 && (
+                <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-ink">
+                  {p.frustrations.map((f) => <li key={f}>{f}</li>)}
+                </ul>
+              )}
+            </InnerCard>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function Matrix({ report }: { report: Report }) {
   if (report.matrix.length === 0) return null
   return (
@@ -202,6 +232,7 @@ export function ExecutiveReportView({ report, share }: { report: Report; share?:
         <Numbers report={report} />
         <Summary report={report} />
         <TopThemes report={report} />
+        <WhoIsAffected report={report} />
         <Matrix report={report} />
         <Plan report={report} />
       </div>

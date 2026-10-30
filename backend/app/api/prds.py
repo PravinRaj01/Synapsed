@@ -112,6 +112,13 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
         theme = conn.execute("select label, description from themes where id = %s", (item["theme_id"],)).fetchone()
         evidence = prd_logic.gather_evidence(conn, item["theme_id"])
         context = product_context(conn, item["campaign_id"])
+        segments = sorted({e["segment"] for e in evidence if e["segment"]})
+        personas = [
+            {"name": p["name"], "segment": p["segment"], "description": p["description"], "frustrations": (p["attributes"] or {}).get("frustrations", [])}
+            for p in conn.execute(
+                """select p.name, s.name as segment, p.description, p.attributes from personas p join segments s on s.id = p.segment_id
+                   where p.campaign_id = %s and s.name = any(%s) order by s.name, p.name""", (item["campaign_id"], segments)).fetchall()
+        ] if segments else []
     if not evidence:
         raise HTTPException(422, "This item has no cited evidence yet. Run an analysis first.")
 
@@ -123,7 +130,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
             logger.warning("Could not record telemetry", exc_info=True)
 
     try:
-        content = prd_logic.generate(item, theme, evidence, call_llm, record, context)
+        content = prd_logic.generate(item, theme, evidence, call_llm, record, context, personas)
     except AllProvidersFailed as exc:
         logger.warning("PRD generation unavailable: %s", exc)
         raise HTTPException(502, "The PRD writer is unavailable right now. Try again shortly.") from exc

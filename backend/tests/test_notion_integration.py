@@ -429,3 +429,11 @@ def test_an_unconfigured_server_says_so(world, monkeypatch):
     monkeypatch.setattr(api, "get_settings", lambda: Settings())
     assert status_of(world)["available"] is False
     assert world.post(f"{w.base}/notion/connect", json={"origin": ORIGIN}).status_code == 503
+
+
+def test_the_report_markdown_names_who_is_affected_only_when_there_are_personas():
+    assert "## Who is affected" not in executive.markdown(REPORT)
+    withp = {**REPORT, "personas": [{"name": "The Finance Admin", "segment": "Enterprise", "weight": 3.0, "pain_points": 2, "share": 50,
+                                     "frustrations": ["Slow exports", "CSV merging"]}]}
+    md = executive.markdown(withp)
+    assert "## Who is affected" in md and "- The Finance Admin (Enterprise): 2 pain points, 50%. Frustrations: Slow exports; CSV merging" in md

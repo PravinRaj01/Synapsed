@@ -22,7 +22,8 @@ router = APIRouter(prefix="/api/v1", tags=["personas"])
 MAX_SEGMENTS_PER_RUN = 10
 
 PERSONA_SELECT = """
-    select p.id, p.campaign_id, p.segment_id, s.name as segment, s.tier, p.name, p.description, p.attributes
+    select p.id, p.campaign_id, p.segment_id, s.name as segment, s.tier, p.name, p.description, p.attributes,
+           (select count(*) from insights i where i.segment_id = p.segment_id) as current_insight_count
     from personas p left join segments s on s.id = p.segment_id
 """
 
@@ -57,6 +58,7 @@ class PersonaOut(BaseModel):
     name: str
     description: str
     attributes: PersonaAttributesOut
+    current_insight_count: int | None = None  # pain points in the segment now; a generated persona is out of date when this is above attributes.insight_count
 
 
 class SkippedOut(BaseModel):

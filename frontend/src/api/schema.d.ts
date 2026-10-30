@@ -2233,6 +2233,11 @@ export interface components {
             plan: {
                 [key: string]: components["schemas"]["PlanItemOut"][];
             };
+            /**
+             * Personas
+             * @default []
+             */
+            personas: components["schemas"]["ReportPersonaOut"][];
         };
         /** ExtraAssumptionOut */
         ExtraAssumptionOut: {
@@ -3007,6 +3012,8 @@ export interface components {
             /** Description */
             description: string;
             attributes: components["schemas"]["PersonaAttributesOut"];
+            /** Current Insight Count */
+            current_insight_count?: number | null;
         };
         /** PersonaPatch */
         PersonaPatch: {
@@ -3272,6 +3279,27 @@ export interface components {
              * @constant
              */
             status: "rejected";
+        };
+        /**
+         * ReportPersonaOut
+         * @description A customer group the team has written up, with how much of the feedback comes from it.
+         */
+        ReportPersonaOut: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /** Weight */
+            weight: number;
+            /** Pain Points */
+            pain_points: number;
+            /** Share */
+            share: number;
+            /**
+             * Frustrations
+             * @default []
+             */
+            frustrations: string[];
         };
         /** ResearchRequest */
         ResearchRequest: {

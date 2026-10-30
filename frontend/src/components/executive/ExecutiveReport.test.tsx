@@ -44,6 +44,7 @@ const REPORT: ExecutiveReport = {
     next: [],
     later: [{ id: 'r2', title: 'Metric glossary', theme: 'Onboarding gaps', ice_score: 72, outcome: 'Addresses 1 pain point from 1 source, 25% of everything customers raised.' }],
   },
+  personas: [],
 }
 
 function setup(report: ExecutiveReport = REPORT) {
@@ -103,6 +104,32 @@ describe('the executive report', () => {
     expect(within(screen.getByLabelText('Quick wins')).getByText('Nothing here.')).toBeInTheDocument()
     expect(within(screen.getByLabelText('Now')).getByText(/Addresses 3 pain points from 2 sources, 75%/)).toBeInTheDocument()
     expect(within(screen.getByLabelText('Next')).getByText('Nothing planned.')).toBeInTheDocument()
+  })
+
+  it('has no Who is affected section when there are no personas, and shows one per persona when there are', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Q3 Launch' })
+    expect(screen.queryByText('Who is affected')).not.toBeInTheDocument()
+  })
+
+  it('names the customer groups written up as personas, with their share and frustrations', async () => {
+    setup({ ...REPORT, personas: [
+      { name: 'The Finance Admin', segment: 'Enterprise', weight: 3, pain_points: 2, share: 50, frustrations: ['Exports time out', 'Manual CSV merging'] },
+      { name: 'The Hobbyist', segment: 'Free', weight: 1, pain_points: 1, share: 25, frustrations: [] },
+    ] })
+    expect(await screen.findByText('Who is affected')).toBeInTheDocument()
+    const admin = screen.getByLabelText('The Finance Admin')
+    expect(within(admin).getByText('50%')).toBeInTheDocument()
+    expect(within(admin).getByText('Enterprise · 2 pain points')).toBeInTheDocument()
+    expect(within(admin).getByText('Exports time out')).toBeInTheDocument()
+    expect(within(screen.getByLabelText('The Hobbyist')).getByText('Free · 1 pain point')).toBeInTheDocument()
+  })
+
+  it('opens a report frozen before personas existed', async () => {
+    const { personas: _gone, ...old } = REPORT
+    setup(old as ExecutiveReport)
+    await screen.findByRole('heading', { name: 'Q3 Launch' })
+    expect(screen.queryByText('Who is affected')).not.toBeInTheDocument()
   })
 
   it('says so when there is no written summary', async () => {

@@ -223,3 +223,19 @@ def test_other_users_see_and_change_nothing(world, monkeypatch):
     assert world.delete(f"/api/v1/personas/{persona_id}").status_code == 404
     w.who.id = owner
     assert len(world.get(f"/api/v1/campaigns/{w.campaign}/personas").json()) == 2
+
+
+@needs_db
+def test_the_list_says_how_many_pain_points_a_segment_has_now(world, monkeypatch):
+    w = world.world
+    monkeypatch.setattr(api, "call_llm", scripted(persona_json(), persona_json(name="The Newcomer"), persona_json(name="The Month-End Reporter, again")))
+    generate(world, segment_ids=[w.seg["Enterprise"]])
+    by_hand = world.post(f"/api/v1/campaigns/{w.campaign}/personas", json={"name": "No segment", "description": "Added by hand."}).json()
+    listed = {p["name"]: p for p in world.get(f"/api/v1/campaigns/{w.campaign}/personas").json()}
+    enterprise = listed["The Month-End Reporter"]
+    assert (enterprise["attributes"]["insight_count"], enterprise["current_insight_count"]) == (2, 2)
+    assert listed[by_hand["name"]]["current_insight_count"] == 0  # no segment, nothing to compare
+    with database.user_tx(w.who.id) as conn:
+        conn.execute("insert into insights (campaign_id, segment_id, summary_text, severity, sentiment) values (%s, %s, 'New complaint', 3, 'negative')", (w.campaign, w.seg["Enterprise"]))
+    enterprise = next(p for p in world.get(f"/api/v1/campaigns/{w.campaign}/personas").json() if p["name"] == "The Month-End Reporter")
+    assert (enterprise["attributes"]["insight_count"], enterprise["current_insight_count"]) == (2, 3)  # out of date: the card offers a refresh

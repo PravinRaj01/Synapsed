@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
-import { personaPatch, SECTIONS, useDeletePersona, useUpdatePersona, type Persona } from '@/lib/personas'
+import { newSinceWritten, personaPatch, SECTIONS, useDeletePersona, useGeneratePersonas, useUpdatePersona, type Persona } from '@/lib/personas'
 import { TIERS } from '@/lib/onboarding'
 
 const tierLabel = (tier: string | null) => TIERS.find((t) => t.value === tier)?.label
@@ -14,6 +14,7 @@ const tierLabel = (tier: string | null) => TIERS.find((t) => t.value === tier)?.
 export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Persona; campaignId: string; onOpenSource: (id: string) => void }) {
   const update = useUpdatePersona(campaignId)
   const remove = useDeletePersona(campaignId)
+  const regenerate = useGeneratePersonas(campaignId)
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [name, setName] = useState(persona.name)
@@ -30,6 +31,17 @@ export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Pe
       setEditing(false)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'It could not be saved.')
+    }
+  }
+
+  async function refresh() {
+    try {
+      const result = await regenerate.mutateAsync([persona.segment_id!])
+      if (result.personas.length > 0) toast.success('Persona refreshed.')
+      else toast.info(result.skipped[0]?.reason ? `Not refreshed: ${result.skipped[0].reason}.` : 'It could not be refreshed.')
+      if (result.failed.length > 0) toast.error(result.failed[0].error)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'It could not be refreshed.')
     }
   }
 
@@ -67,6 +79,15 @@ export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Pe
           {a.generated ? <span>Written from {a.insight_count ?? '?'} {a.insight_count === 1 ? 'insight' : 'insights'}</span> : <span>Added by hand</span>}
         </div>
       </header>
+
+      {!editing && newSinceWritten(persona) > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-inner p-3 text-sm" role="status">
+          <span className="text-ink">
+            Written from {a.insight_count} {a.insight_count === 1 ? 'pain point' : 'pain points'}; there {persona.current_insight_count === 1 ? 'is' : 'are'} now {persona.current_insight_count}.
+          </span>
+          <Button size="sm" variant="secondary" loading={regenerate.isPending} onClick={refresh}>Refresh from the latest</Button>
+        </div>
+      )}
 
       {editing ? (
         <div className="space-y-3">
