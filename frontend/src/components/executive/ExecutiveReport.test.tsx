@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutiveReport } from '@/lib/executive'
 
-const http = vi.hoisted(() => ({ GET: vi.fn() }))
+const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   api: http,
   unwrap: async (call: Promise<{ data?: unknown; error?: { detail?: string } }>) => {
@@ -55,6 +55,7 @@ function setup(report: ExecutiveReport = REPORT) {
 
 beforeEach(() => {
   http.GET.mockReset()
+  http.POST.mockReset()
   pdf.savePdf.mockReset()
   Object.values(toast).forEach((f) => f.mockReset())
   who.canManage = false
@@ -71,6 +72,33 @@ describe('the executive report', () => {
     who.canManage = true
     setup()
     expect(await screen.findByRole('button', { name: 'Share' })).toBeInTheDocument()
+  })
+
+  it('has no Refresh for someone who cannot manage', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Q3 Launch' })
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+  })
+
+  it('refreshes the whole report and shows the new summary', async () => {
+    who.canManage = true
+    const user = setup()
+    await screen.findByText('Customers mostly raised Slow export.')
+    http.POST.mockResolvedValue({ data: { ...REPORT, summary: 'A fresh summary of Slow export.' } })
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(await screen.findByText('A fresh summary of Slow export.')).toBeInTheDocument()
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/executive-report/refresh', { params: { path: { campaign_id: 'c1' } } })
+    expect(toast.success).toHaveBeenCalledWith('The report is up to date.')
+  })
+
+  it('says so when the refresh fails, and keeps the report on screen', async () => {
+    who.canManage = true
+    const user = setup()
+    await screen.findByText('Customers mostly raised Slow export.')
+    http.POST.mockResolvedValue({ error: { detail: 'Only an owner or PM can refresh the report' } })
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Only an owner or PM can refresh the report'))
+    expect(screen.getByText('Customers mostly raised Slow export.')).toBeInTheDocument()
   })
 
   it('shows the health score with its working, the numbers and the summary', async () => {

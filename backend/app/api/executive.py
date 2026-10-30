@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from ai_pipeline import executive, narrative
 from ai_pipeline.providers import Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
-from app.api.common import require_campaign
+from app.api.common import require_campaign, require_campaign_manager
 from app.api.report import ROADMAP_SELECT
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
@@ -120,16 +120,18 @@ def call_llm(messages: list[dict]) -> Completion:
     return complete(messages, chain_for("en"), max_tokens=400)
 
 
-def summary_for(user_id, campaign_id: UUID, facts: dict) -> str | None:
-    """The stored summary for these facts, or a fresh one (stored if it passed the figure check)."""
+def summary_for(user_id, campaign_id: UUID, facts: dict, force: bool = False) -> str | None:
+    """The stored summary for these facts, or a fresh one (stored if it passed the figure check).
+    `force` writes it again even when the facts are unchanged; if that cannot be done, the stored one stays."""
     key = executive.input_hash(facts)
     with user_tx(user_id) as conn:
         row = conn.execute("select input_hash, summary from executive_summaries where campaign_id = %s", (campaign_id,)).fetchone()
-    if row and row["input_hash"] == key:
-        return row["summary"]
+    stored = row["summary"] if row and row["input_hash"] == key else None
+    if stored and not force:
+        return stored
     settings = get_settings()
     if settings.rate_limit_enabled and consume(user_id, "forecast", *limits_for("forecast", settings)) is not None:
-        return None  # over the limit: the report still shows, without the written summary
+        return stored  # over the limit: the report still shows, with the stored summary if there is one
 
     def record(completion: Completion) -> None:
         try:
@@ -145,10 +147,10 @@ def summary_for(user_id, campaign_id: UUID, facts: dict) -> str | None:
                 """insert into executive_summaries (campaign_id, input_hash, summary) values (%s, %s, %s)
                    on conflict (campaign_id) do update set input_hash = excluded.input_hash, summary = excluded.summary, created_at = now()""",
                 (campaign_id, key, text))
-    return text
+    return text or stored
 
 
-def build_report(user_id, campaign_id: UUID) -> dict:
+def build_report(user_id, campaign_id: UUID, force_summary: bool = False) -> dict:
     """The report's data as the given user sees it. Also what a share link freezes."""
     with user_tx(user_id) as conn:
         name = conn.execute("select name from campaigns where id = %s", (campaign_id,)).fetchone()["name"]
@@ -199,7 +201,7 @@ def build_report(user_id, campaign_id: UUID) -> dict:
         "top_themes": [{"label": t["label"], "mentions": t["frequency"], "business_impact": float(t["business_impact"])} for t in themes[:3]],
         "planned_now": [c["title"] for c in cards if c["horizon"] == "now"][:3],
     }
-    summary = summary_for(user_id, campaign_id, facts) if total else None
+    summary = summary_for(user_id, campaign_id, facts, force_summary) if total else None
     return {
         "campaign": name, "generated_at": datetime.now(timezone.utc), "numbers": numbers,
         "health": {**health, "formula": HEALTH_FORMULA}, "summary": summary,
@@ -216,3 +218,11 @@ def executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
     """Summary numbers, the health score, the top themes with their recommendation, the priority matrix and Now / Next / Later."""
     require_campaign(user.id, campaign_id)
     return build_report(user.id, campaign_id)
+
+
+@router.post("/campaigns/{campaign_id}/executive-report/refresh", response_model=ExecutiveReportOut)
+def refresh_executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
+    """The report rebuilt now, with the written summary written again. Owners and PMs only: it can spend a model call."""
+    with user_tx(user.id) as conn:
+        require_campaign_manager(conn, campaign_id, user.id, "refresh the report")
+    return build_report(user.id, campaign_id, force_summary=True)
