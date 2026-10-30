@@ -1,0 +1,339 @@
+<p align="center">
+  <img src="frontend/public/landing/board.jpg" alt="The Synapsed roadmap board: a Now, Next and Later board of cards, each with its ICE score" width="820">
+</p>
+
+<h1 align="center">Synapsed</h1>
+
+<p align="center"><b>Turn interviews, support tickets and survey answers into ranked pain points, a roadmap and PRDs, with a real customer quote behind every claim. Built for product teams.</b></p>
+
+| Site | API | Frontend | Backend |
+|---|---|---|---|
+| [synapsed-web.vercel.app](https://synapsed-web.vercel.app) | [synapsed-api.vercel.app](https://synapsed-api.vercel.app) (`GET /health`) | React 19, TypeScript, Vite, Tailwind CSS 4 | FastAPI, Neon Postgres with pgvector, LangGraph |
+
+---
+
+## Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+  - [Architecture](#architecture)
+  - [An analysis run](#an-analysis-run)
+  - [Where the model is, and where it is not](#where-the-model-is-and-where-it-is-not)
+  - [Who can see what](#who-can-see-what)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+  - [Requirements](#requirements)
+  - [Database](#database)
+  - [Backend](#backend)
+  - [Frontend](#frontend)
+  - [Environment variables](#environment-variables)
+  - [Tests](#tests)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Security and privacy](#security-and-privacy)
+- [Limitations](#limitations)
+- [Issues](#issues)
+- [License](#license)
+
+---
+
+## Features
+
+| Area | What it does |
+|---|---|
+| **Knowledge Vault** | Upload text, Markdown, JSON, PDF, images, audio, CSV and Excel files. Add web research (a search and up to 10 pages), Hacker News threads and GitHub issues. Everything lands in a staging area first and is only analysed once you approve it. |
+| **Personal-detail scrub** | Names, emails and phone numbers are replaced with tokens such as `<PERSON>` before any text is stored or sent to a model. |
+| **Source quality** | Each source gets a 0 to 100 trust score with the reasons that lowered it, and near-duplicates of an approved source are flagged. |
+| **Analysis** | An agent pipeline reads each approved source, extracts pain points and feature requests, checks every quote against the stored text, groups them into themes and ranks them. The run streams its steps as they happen. |
+| **Business Impact and ICE** | A theme's impact is segment weight times severity, so the customer groups you value count more. Roadmap items are scored Impact x Confidence x Ease. |
+| **Roadmap board** | A Now / Next / Later board you can drag, with a PRD that can be drafted for any card. A PRD's evidence section is built from the stored quotes, not written by the model. |
+| **Chat with your data** | Ask a question and get an answer with numbered citations that open the source passage. Retrieval combines vector search and keyword search. |
+| **Personas (optional)** | One persona per customer segment, written from that segment's own evidence. You can talk to one in chat, and personas show up in PRDs, roadmap cards and the executive report. Nothing depends on them. |
+| **Insights Studio** | Charts built from a validated spec (the model picks from fixed lists and never writes SQL), saved as a team dashboard, with your own arrangement on top. |
+| **Scenario** | A weekly trend forecast and a what-if on segment weights, labelled as estimates, plus a list of themes that changed lately. |
+| **Executive report** | One page for stakeholders: health score with its working, numbers, top themes with a recommendation, priority matrix and Now / Next / Later. Download it as a PDF, send it to Notion or share it as a read-only link. Owners and PMs can refresh it. |
+| **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. |
+| **Teams** | Workspaces with the roles owner, PM, researcher and viewer, notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
+| **English and Malay** | Sources are language-detected, Malay names are found with a local model, and non-English text goes down a different provider chain that includes a Malay and Tamil specialist model (SEA-LION). |
+| **Demo sandbox** | A finished sample campaign loaded from files with no model calls, in English and Malay. |
+
+---
+
+## How it works
+
+### Architecture
+
+```mermaid
+flowchart LR
+  U["Browser<br/>React single-page app"]
+
+  subgraph Vercel
+    FE["Frontend project<br/>static build + /neon-auth proxy"]
+    API["API project<br/>FastAPI in a container · sin1"]
+  end
+
+  DB[("Neon Postgres<br/>data · vectors · row-level security")]
+  AUTH["Neon Auth<br/>sign-in and tokens"]
+  OBJ[("Neon Object Storage<br/>uploaded files")]
+  LLM["Model providers<br/>Groq · Gemini · SEA-LION"]
+  GH["GitHub Actions<br/>weekly email schedule"]
+  EXT["Jira · Notion"]
+
+  U --> FE
+  U -->|"JSON + event streams"| API
+  U -->|"presigned uploads"| OBJ
+  FE --> AUTH
+  API --> DB
+  API --> OBJ
+  API --> LLM
+  API --> EXT
+  GH -->|"POST /api/v1/cron/weekly-digest"| API
+```
+
+| Piece | Runs in | Job |
+|---|---|---|
+| `frontend/` | Vercel (Vite build) | The app, plus `api/neon-auth.ts`, a small proxy that keeps sign-in on the app's own origin and checks the Cloudflare Turnstile token when its secret is set |
+| `backend/app/api/` | Vercel container function | The REST API. One router per area: sources, ingestion, runs, insights, chat, personas, PRDs, report, executive report, shares, workspaces, integrations and more |
+| `backend/ai_pipeline/` | Inside the API | The analysis graph, retrieval, extraction, scoring, forecasting, chat, PRD and persona writers, and the provider chain |
+| `backend/app/ingestion/` | Inside the API | Parsing, cleaning, chunking, OCR, transcription, web research, quality scoring |
+| `schema.sql` | Neon Postgres | All tables and the row-level security policies, in numbered sections |
+| `.github/workflows/weekly-digest.yml` | GitHub Actions | Calls the API every Monday 01:00 UTC to send the opt-in weekly email |
+
+### An analysis run
+
+A run executes inside one request and streams its trace as Server-Sent Events, because a serverless function stops working when the response ends. Each request takes one batch of sources (10 by default) and the closing summary says how many are still waiting, so the browser calls again until none remain.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as API
+  participant G as Analysis graph
+  participant D as Postgres
+
+  B->>A: POST /api/v1/analyze (one batch)
+  A->>G: select approved, unread sources
+  G->>G: extract pain points with quotes
+  G->>G: embed, then cluster into themes
+  G->>G: name themes, score, build roadmap
+  G-->>A: a trace event per step
+  A-->>B: event stream (steps, then a summary)
+  A->>D: every event is also stored for run history
+  B->>A: again, while the summary says sources remain
+```
+
+The graph is `select -> extract -> embed -> cluster -> name_themes -> score -> roadmap`, built with LangGraph for control flow and streaming. The nodes call the project's own provider layer, so no LangChain model wrappers are used.
+
+### Where the model is, and where it is not
+
+The model is used where language is the job, and kept out of the numbers.
+
+| Step | Done by | Why |
+|---|---|---|
+| Pain points and quotes | One model call per source | The free tiers cannot afford a call per chunk. Each quote is checked against the stored text, so an invented quote is dropped. |
+| Which theme a pain point joins | Similarity in code for clear cases, a tool-using agent for the unclear middle, a plain similarity rule if the agent runs out of steps or every provider fails | Cheap and predictable where it can be, with judgement only where needed |
+| Business Impact, ICE, health score, forecast, anomalies | Plain code | The same data always gives the same numbers |
+| Summaries and forecast narrative | Model, then checked | Text that states a figure not in the data is dropped |
+| Persona quotes and PRD evidence | Real stored quotes attached in code | The model only picks evidence numbers |
+| Search | Vectors plus Postgres full text, merged with Reciprocal Rank Fusion | Embeddings blur feature names and short Malay words, keywords catch them |
+
+A request goes down a provider chain (`groq-fast, gemini, sealion` for English, `gemini, sealion, groq-fast` otherwise). A provider is skipped when it is not configured, cooling down after a rate limit, or would have to wait too long, and is abandoned for the next one on errors or an empty reply.
+
+### Who can see what
+
+Every tenant table carries a workspace, and the API connects as a database role that row-level security applies to. Each request runs in a transaction that sets the signed-in user, so a query cannot read another workspace's rows even if the API code forgot a filter. The roles are owner, PM, researcher and viewer. Some actions, such as refreshing the executive report or changing a Jira or Notion connection, are limited to owners and PMs.
+
+---
+
+## Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| UI | **React 19**, **TypeScript**, **Vite**, **Tailwind CSS 4** | Fast dev loop and typed contracts |
+| Data fetching | **TanStack Query**, **openapi-fetch**, types generated from the API's OpenAPI document | The client cannot drift from the server |
+| Interface pieces | **Radix** dialogs and menus, **React Flow** (workflow builder), **dnd-kit** (board), **Recharts**, **react-grid-layout**, **motion** | Accessible primitives, and motion that respects reduced-motion settings |
+| API | **FastAPI**, **Pydantic**, **psycopg** with a connection pool | Typed endpoints and streaming responses |
+| Database | **Neon Postgres** with **pgvector**, row-level security | Vectors and tenant isolation in one database |
+| Auth | **Neon Auth**, **Cloudflare Turnstile** on sign-in | Managed sign-in with a human check |
+| Files | **Neon Object Storage** (S3-compatible) | Browsers upload straight to storage with presigned URLs |
+| Agents | **LangGraph** | Control flow, streaming and a diagram of the graph |
+| Models | **Groq**, **Google Gemini**, **SEA-LION** over one provider layer | Free tiers with automatic failover; Gemini also does embeddings and OCR, Groq does transcription |
+| Privacy | **Presidio**, **spaCy**, a Malay name model run on **PyTorch** (CPU) | Names found locally, before anything leaves the server |
+| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 886 backend tests, 1,012 frontend tests, 14 end-to-end spec files |
+
+---
+
+## Getting started
+
+### Requirements
+
+- Python 3.12
+- Node.js 24 and npm
+- A Neon project with Auth and Object Storage enabled, and free API keys for Groq and Google AI Studio (SEA-LION is optional)
+
+### Database
+
+Run `schema.sql` on your database as the owner role. It is split into numbered sections and is safe to run twice. The API connects as a separate non-owner role so row-level security applies to it.
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt   # on macOS or Linux: .venv/bin/python
+.venv/Scripts/python -m spacy download en_core_web_sm
+cp .env.example .env                                           # then fill in the values
+.venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
+```
+
+`GET http://localhost:8000/health` should answer `{"status": "healthy", "database": true}`. The first Malay upload loads the name model, which takes 15 to 25 seconds; set `PII_WARMUP=true` to load it at startup instead.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local
+VITE_API_URL=http://localhost:8000 npm run dev    # PowerShell: $env:VITE_API_URL = 'http://localhost:8000'; npm run dev
+```
+
+The app opens at `http://localhost:5173`. `.env.example` points at the deployed API, so set `VITE_API_URL` to use your own. `npm run api:types` regenerates `src/api/schema.d.ts` from a running API's OpenAPI document.
+
+### Environment variables
+
+Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Yes | Pooled connection string for the non-owner role, so row-level security applies |
+| `DATABASE_URL_ADMIN` | Migrations and tests only | The owner role. Never set it on the deployed server |
+| `NEON_AUTH_BASE_URL` | Yes | Used to verify sign-in tokens |
+| `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_ACCESS_KEY`, `NEON_STORAGE_SECRET_KEY`, `NEON_STORAGE_BUCKET` | Yes | Uploaded files |
+| `FRONTEND_ORIGIN` | Deployed only | Allowed origin(s) for CORS. `http://localhost:5173` is always allowed |
+| `GROQ_API_KEY`, `GOOGLE_API_KEY` | Yes | Chat and transcription, embeddings and OCR |
+| `SEALION_API_KEY` | No | The Malay and Tamil specialist model in the provider chain |
+| `GROQ_MODEL_FAST`, `GROQ_MODEL_WHISPER`, `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `SEALION_MODEL`, `LLM_CHAIN_EN`, `LLM_CHAIN_OTHER`, `LLM_MAX_WAIT_SECONDS` | No | Model names and provider order |
+| `MAX_UPLOAD_MB`, `ANALYZE_BATCH_SIZE` | No | Upload and batch limits |
+| `PII_MALAY_MODEL`, `PII_WARMUP`, `PII_MALAY_INT8` | No | The Malay name model: which one, when to load it, whether to compress it |
+| `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI` | No | Jira connections |
+| `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | No | Notion connections |
+| `INTEGRATIONS_SECRET_KEY` | With Jira or Notion | Fernet key that encrypts stored connection tokens |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER`, `SMTP_SENDER_NAME` | No | The mailbox that sends the weekly email. Blank means nothing is sent |
+| `CRON_SECRET` | With the weekly email | Authorises the scheduled call and signs unsubscribe links |
+
+Frontend (`frontend/.env.local`, public values that ship in the browser bundle):
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `VITE_API_URL` | Yes | The API's address |
+| `VITE_NEON_AUTH_PATH` | Yes | Where the browser reaches Neon Auth, normally `/neon-auth` |
+| `VITE_TURNSTILE_SITE_KEY` | No | Cloudflare Turnstile site key. Blank shows no human check |
+
+The frontend project also reads `TURNSTILE_SECRET_KEY` on the server (Vercel, Production only). The proxy only checks tokens when it exists.
+
+### Tests
+
+```bash
+# Backend: the maths and logic run anywhere; the endpoint tests need DATABASE_URL and DATABASE_URL_ADMIN
+cd backend && .venv/Scripts/python -m pytest
+
+# Frontend: type check, lint, unit tests
+cd frontend && npm run typecheck && npm run lint && npm test
+
+# End to end, against an API on your own machine
+cd frontend && E2E_API_URL=http://localhost:8000 npx playwright test --project=desktop
+```
+
+Endpoint tests create their own workspace on the database and delete it afterwards, and they skip themselves when the database variables are not set. Signed-in end-to-end journeys also need `E2E_EMAIL` and `E2E_PASSWORD`; without them those tests are skipped.
+
+---
+
+## Deployment
+
+The frontend and the API are two Vercel projects built from this repository.
+
+| Project | Root directory | What runs |
+|---|---|---|
+| `synapsed` | `frontend` | The Vite build and the `/neon-auth` proxy function |
+| `synapsed-api` | `backend` | A container built from `backend/Dockerfile.vercel`, in `sin1` next to the database |
+
+The API ships as a container because its dependencies (PyTorch for the Malay model, spaCy, Presidio) are about 1.1 GB, over the limit of Vercel's Python runtime. The model weights are baked into the image so a cold start never downloads them. The full steps, the Vercel settings, Jira, Google sign-in and Turnstile setup are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Order for a first deploy:
+
+1. Create the Neon project, enable Auth and Object Storage, and run `schema.sql`.
+2. Create the API project, set its environment variables, and deploy.
+3. Check `GET /health`.
+4. Create the frontend project with `VITE_API_URL` pointing at the API, and deploy.
+5. Add the frontend's address to the Neon Auth trusted domains, and narrow the storage bucket's CORS rule to it.
+
+---
+
+## Project structure
+
+```
+.
+├── schema.sql                 # every table and policy, in numbered sections
+├── docs/DEPLOYMENT.md         # Vercel settings, Jira, Google sign-in, Turnstile, limits
+├── PRIVACY.md                 # points to the in-app privacy policy
+├── .github/workflows/         # weekly email schedule
+├── backend/
+│   ├── app/
+│   │   ├── api/               # one router per area (sources, runs, chat, report, shares, ...)
+│   │   ├── core/              # config, auth, database, rate limits, storage, PII scrub
+│   │   ├── ingestion/         # parsers, cleaning, chunking, OCR, transcription, web research
+│   │   ├── integrations/      # Jira, Notion, token encryption
+│   │   └── models/            # request and response schemas
+│   ├── ai_pipeline/           # analysis graph, retrieval, scoring, forecast, chat, PRD, personas
+│   ├── data/demo/             # the demo campaign and its vectors
+│   ├── scripts/               # demo data, model prefetch, storage CORS
+│   ├── tests/                 # pytest
+│   └── Dockerfile.vercel      # the API's container image
+└── frontend/
+    ├── api/                   # Vercel functions: the sign-in proxy and the Turnstile check
+    ├── e2e/                   # Playwright specs and fixtures
+    ├── public/                # landing screenshots, sample files
+    └── src/
+        ├── pages/             # one file per screen
+        ├── components/        # grouped by area (vault, board, chat, executive, lab, ...)
+        ├── lib/               # data hooks and pure logic, each with its test
+        ├── stores/            # client state (theme, campaign, layout, guide)
+        └── api/               # generated OpenAPI types
+```
+
+---
+
+## Security and privacy
+
+- **What is stored:** the text of the sources you add, after the personal-detail scrub, with its embeddings, plus the pain points, themes, roadmap items and the quotes that support them. Uploaded files sit in object storage, and browsers upload to it with presigned URLs.
+- **What leaves the server:** scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. Everything after those steps works on scrubbed text.
+- **Isolation:** row-level security on every tenant table, with the API connecting as a non-owner role. The owner connection string is for migrations and tests and is not set on the server.
+- **Secrets:** Jira and Notion tokens are encrypted in the database and never returned by an endpoint. Share links store only the SHA-256 of the token.
+- **Abuse limits:** per-user rate limits on the expensive actions (uploads, research, analysis, chat, PRDs, charts, personas, forecasts), and a Cloudflare Turnstile check on sign-in when configured.
+- **Browser:** a Content Security Policy and the usual hardening headers are set in `frontend/vercel.json`.
+- **Never:** it does not crawl; web research and community sources are fetched on request, and Hacker News and GitHub usernames are left out.
+
+The privacy policy and terms are part of the app, at `/privacy` and `/terms` (source: `frontend/src/content/legal.tsx`).
+
+---
+
+## Limitations
+
+- **Free tiers.** Analysis runs in batches and is rate limited because the model providers' free plans are the budget. A large backlog takes several batches.
+- **Hosting.** The API runs on Vercel Hobby, which allows 4 hours of active CPU a month, 300 seconds a request and scales to zero, so the first request after a pause takes about 10 seconds. Hobby is for non-commercial use.
+- **Scrubbing is best effort.** Names, emails and phone numbers are found by a model and a regex pass, so some personal details can be missed. Check sources before approving them.
+- **Estimates are estimates.** The forecast refuses to run on fewer than 4 complete weeks of data, and themes are only flagged as changed when there are at least two earlier weeks to compare against.
+- **Languages.** English and Malay are supported and tested; other languages are detected but have no specific handling.
+- **Jira and Notion** each need their own OAuth app registered by whoever runs the server.
+- **Sign-in screen.** Google sign-in shows a Neon address on its consent screen, because the sign-in runs on Neon Auth.
+
+---
+
+## Issues
+
+Bugs and ideas go to the [issue tracker](https://github.com/PravinRaj01/Synapsed/issues). For a bug, say what you did, what you expected and what happened, and which page you were on.
+
+---
+
+## License
+
+There is no license file in this repository yet, so all rights are reserved by the author.
