@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     # Ingestion limits and tools.
     max_upload_mb: int = 50
 
+    # GitHub issues as a source (optional): without a token GitHub allows about 60 requests an hour per address,
+    # which a hosted API shares; a token with no scopes (public data only) raises that to 5,000.
+    github_token: str = ""
+
     # Jira (optional): each workspace connects its own Jira through one Atlassian OAuth 2.0 (3LO) app registered
     # for Synapsed. When any of these is blank the Jira card in Settings says the server is not set up.
     atlassian_client_id: str = ""
