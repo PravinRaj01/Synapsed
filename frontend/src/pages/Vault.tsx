@@ -1,4 +1,4 @@
-import { BookOpenCheck, Check, Search, X } from 'lucide-react'
+import { BookOpenCheck, Check, Play, RotateCcw, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
@@ -9,12 +9,14 @@ import { SourcesTable } from '@/components/vault/SourcesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { NextSteps } from '@/components/ui/NextSteps'
 import { Card } from '@/components/ui/Card'
 import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
-import { runForEach, useApprove, useBulkSegment, useReject, useSegments, useSources } from '@/lib/vault'
+import { useAnalysisRun } from '@/lib/useAnalysisRun'
+import { runForEach, useApprove, useBulkSegment, useReanalyse, useReject, useSegments, useSources } from '@/lib/vault'
 import { awaitingAnalysis, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
@@ -32,6 +34,9 @@ export default function Vault() {
   const approve = useApprove()
   const reject = useReject()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
+  const reanalyse = useReanalyse()
+  const run = useAnalysisRun(campaign?.id ?? '')
+  const [confirmAgain, setConfirmAgain] = useState(false)
 
   const [filter, setFilter] = useState<SourceFilter>(NO_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -45,6 +50,8 @@ export default function Vault() {
   const collections = useMemo(() => channelCounts(all), [all])
   const chosen = visible.filter((s) => selected.has(s.id))
   const chosenStaged = chosen.filter((s) => s.status === 'staged')
+  const chosenToRead = chosen.filter((s) => s.status === 'approved' && !s.analyzed_at)
+  const chosenAnalysed = chosen.filter((s) => s.status === 'approved' && s.analyzed_at)
 
   const markBusy = (id: string, on: boolean) =>
     setBusy((prev) => {
@@ -75,6 +82,23 @@ export default function Vault() {
     setSelected(new Set())
     if (result.done.length) toast.success(`${verb === 'Approve' ? 'Approved' : 'Rejected'} ${plural(result.done.length, 'source')}.`)
     if (result.failed.length) toast.error(result.stoppedEarly ? `${result.failed[0].message} ${plural(result.failed.length, 'source was', 'sources were')} not done.` : `${plural(result.failed.length, 'source')} could not be ${verb === 'Approve' ? 'approved' : 'rejected'}: ${result.failed[0].message}`)
+  }
+
+  /** Read these sources now: only them, however many other sources are waiting. */
+  function analyse(ids: string[]) {
+    void run.start({ total: ids.length, resourceIds: ids })
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }
+
+  async function analyseChosenAgain() {
+    const ids = chosenAnalysed.map((s) => s.id)
+    setConfirmAgain(false)
+    setProgress(`Clearing 0 of ${ids.length}…`)
+    const result = await runForEach(ids, reanalyse.mutateAsync, (done, total) => setProgress(`Clearing ${done} of ${total}…`))
+    setProgress(null)
+    setSelected(new Set())
+    if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be cleared: ${result.failed[0].message}`)
+    if (result.done.length) analyse(result.done.map(String))
   }
 
   async function setSegment(segmentId: string) {
@@ -116,7 +140,7 @@ export default function Vault() {
     <>
       {header}
       <div className="space-y-4">
-        {counts.approved > 0 && <AnalysisPanel campaignId={campaign.id} waiting={waiting} />}
+        {counts.approved > 0 && <AnalysisPanel run={run} waiting={waiting} />}
 
         {sources.isLoading ? (
           <Loading label="Loading sources"><ListCardSkeleton rows={6} /></Loading>
@@ -158,6 +182,16 @@ export default function Vault() {
                     <Button size="sm" variant="secondary" disabled={!!progress} onClick={() => bulk('Reject')}><X className="size-3.5" aria-hidden /> Reject {chosenStaged.length}</Button>
                   </>
                 )}
+                {chosenToRead.length > 0 && (
+                  <Button size="sm" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => { analyse(chosenToRead.map((s) => s.id)); setSelected(new Set()) }}>
+                    <Play className="size-3.5" aria-hidden /> Analyse {chosenToRead.length}
+                  </Button>
+                )}
+                {chosenAnalysed.length > 0 && (
+                  <Button size="sm" variant="secondary" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => setConfirmAgain(true)}>
+                    <RotateCcw className="size-3.5" aria-hidden /> Analyse {chosenAnalysed.length} again
+                  </Button>
+                )}
                 <select aria-label="Set segment for selected" className="h-8 rounded-full border border-line bg-card px-3 text-xs" value="" disabled={!!progress || bulkSegment.isPending} onChange={(e) => e.target.value && setSegment(e.target.value)}>
                   <option value="">Set segment…</option>
                   <option value="none">No segment</option>
@@ -189,7 +223,10 @@ export default function Vault() {
           </div>
         )}
       </div>
-      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} onClose={() => setOpenId(null)} />
+      <ConfirmDialog open={confirmAgain} onOpenChange={setConfirmAgain} title={`Analyse ${plural(chosenAnalysed.length, 'source')} again?`} confirmLabel="Remove and analyse again" onConfirm={analyseChosenAgain}>
+        This removes the pain points found in {chosenAnalysed.length === 1 ? 'this source' : 'these sources'} and reads {chosenAnalysed.length === 1 ? 'it' : 'them'} again. It uses AI model time.
+      </ConfirmDialog>
+      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} busyRunning={run.running} onAnalyse={(id) => analyse([id])} onClose={() => setOpenId(null)} />
     </>
   )
 }

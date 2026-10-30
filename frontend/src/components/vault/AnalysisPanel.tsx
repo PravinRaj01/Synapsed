@@ -1,13 +1,11 @@
 import { CheckCircle2, Loader2, Play, Sparkles, XCircle } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
-import { useRef, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
-import { runAnalysis, type AnalysisOutcome } from '@/lib/analysis'
-import { useRefreshVault } from '@/lib/vault'
-import { analysisProgress, applyTrace, stepTime, type Step } from '@/lib/vaultLogic'
+import type { AnalysisRun } from '@/lib/useAnalysisRun'
+import { analysisProgress, stepTime } from '@/lib/vaultLogic'
 
 /** A step icon or result chip that eases in, one after another (nothing moves when motion is reduced). */
 function Pop({ i = 0, children }: { i?: number; children: ReactNode }) {
@@ -19,57 +17,11 @@ function Pop({ i = 0, children }: { i?: number; children: ReactNode }) {
   )
 }
 
-/** Run the analysis on approved sources and show it happening: each step, the batch, then what was found. */
-export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; waiting: number }) {
-  const refresh = useRefreshVault()
+
+/** The analysis run, shown happening: each step, the batch, then what was found. The run itself lives on the page so a bulk action can start it too. */
+export function AnalysisPanel({ run, waiting }: { run: AnalysisRun; waiting: number }) {
   const reduced = useReducedMotion()
-  const [running, setRunning] = useState(false)
-  const [steps, setSteps] = useState<Step[]>([])
-  const [batch, setBatch] = useState(0)
-  const [total, setTotal] = useState(0) // the sources this run set out to read
-  const [remaining, setRemaining] = useState(0)
-  const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const controller = useRef<AbortController | null>(null)
-  const currentBatch = useRef(0)
-
-  async function start() {
-    controller.current = new AbortController()
-    setRunning(true)
-    setSteps([])
-    setOutcome(null)
-    setError(null)
-    setBatch(1)
-    setTotal(waiting)
-    setRemaining(waiting)
-    currentBatch.current = 1
-    try {
-      const result = await runAnalysis(
-        campaignId,
-        {
-          onTrace: (event, b) => {
-            setBatch(b)
-            const fresh = b !== currentBatch.current // a new batch starts its steps from the top
-            currentBatch.current = b
-            setSteps((prev) => applyTrace(fresh ? [] : prev, event))
-          },
-          onBatch: (summary) => {
-            setRemaining(summary.remaining)
-            void refresh()
-          },
-        },
-        controller.current.signal,
-      )
-      setOutcome(result)
-      if (result.summary.insights > 0) toast.success(`Found ${result.summary.insights} pain points.`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'The analysis failed.')
-    } finally {
-      setRunning(false)
-      await refresh()
-    }
-  }
-
+  const { running, scoped, steps, batch, total, remaining, outcome, error } = run
   const summary = outcome?.summary
   const percent = analysisProgress(total, running ? remaining : (summary?.remaining ?? remaining))
   return (
@@ -83,7 +35,7 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
             <h2 className="text-base font-semibold text-ink">Analysis</h2>
             <p className="text-sm text-muted">
               {running
-                ? `Working through your approved sources${batch > 1 ? ` (batch ${batch})` : ''}…`
+                ? `${scoped ? 'Reading the sources you selected' : 'Working through your approved sources'}${batch > 1 ? ` (batch ${batch})` : ''}…`
                 : waiting > 0
                   ? `${waiting} approved ${waiting === 1 ? 'source is' : 'sources are'} ready to be analysed.`
                   : 'Everything approved has been analysed.'}
@@ -91,11 +43,11 @@ export function AnalysisPanel({ campaignId, waiting }: { campaignId: string; wai
           </div>
         </div>
         {running ? (
-          <Button variant="secondary" onClick={() => controller.current?.abort()}>
+          <Button variant="secondary" onClick={run.stop}>
             Stop after this batch
           </Button>
         ) : (
-          <Button variant="accent" disabled={waiting === 0} onClick={start}>
+          <Button variant="accent" disabled={waiting === 0} onClick={() => run.start({ total: waiting })}>
             <Play className="size-4" aria-hidden /> Run analysis
           </Button>
         )}
