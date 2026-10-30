@@ -17,7 +17,7 @@ const pdf = vi.hoisted(() => ({ savePdf: vi.fn() }))
 vi.mock('@/lib/executive', async (original) => ({ ...(await original<typeof import('@/lib/executive')>()), savePdf: pdf.savePdf }))
 const who = vi.hoisted(() => ({ canManage: false }))
 vi.mock('@/lib/workspaces', () => ({ useCanManage: () => who.canManage }))
-vi.mock('./ShareDialog', () => ({ ShareDialog: () => <button type="button">Share</button> }))
+vi.mock('@/components/share/ShareDialog', () => ({ ShareDialog: () => <button type="button">Share</button> }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 

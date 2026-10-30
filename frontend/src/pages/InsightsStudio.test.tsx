@@ -15,6 +15,9 @@ vi.mock('@/lib/api', () => ({
   unwrapEmpty: async () => undefined,
 }))
 
+const pdf = vi.hoisted(() => ({ saveDashboardPdf: vi.fn() }))
+vi.mock('@/lib/studioPdf', () => pdf)
+
 import { useCampaign } from '@/stores/campaign'
 import Roadmap from './Roadmap'
 
@@ -378,6 +381,34 @@ describe('arranging and saving', () => {
     await new Promise((r) => setTimeout(r, 2200))
     expect(posts('/canvases')).toHaveLength(0)
     expect(http.PUT).not.toHaveBeenCalled()
+  })
+
+  it('offers Share to an owner and only Download PDF to a viewer', async () => {
+    setup()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    expect(screen.getByRole('button', { name: /^Share$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeInTheDocument()
+  })
+
+  it('does not offer Share to a viewer', async () => {
+    setup({ role: 'viewer' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeInTheDocument()
+  })
+
+  it('saves the dashboard as it is shown as a PDF named after the campaign', async () => {
+    pdf.saveDashboardPdf.mockResolvedValue(undefined)
+    const user = setup()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await user.click(await screen.findByRole('button', { name: 'Download PDF' }))
+    await waitFor(() => expect(pdf.saveDashboardPdf).toHaveBeenCalledTimes(1))
+    const [snapshot, filename] = pdf.saveDashboardPdf.mock.calls[0]
+    expect(filename).toBe('month-end-research-dashboard.pdf')
+    expect(snapshot.campaign).toBe('Month-end research')
+    expect(snapshot.tiles.map((t: { title: string | null }) => t.title)).toContain('Themes by weighted pain points')
+    const themes = snapshot.tiles.find((t: { title: string | null }) => t.title === 'Themes by weighted pain points')
+    expect(themes.result.x).toEqual(['Report exports time out', 'Approvals are opaque']) // it carries the numbers that are on screen
   })
 
   it('lets a viewer save their own arrangement by hand', async () => {
