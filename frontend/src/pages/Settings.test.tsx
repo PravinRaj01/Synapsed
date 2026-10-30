@@ -221,6 +221,21 @@ describe('Settings: Notion', () => {
     expect(screen.getByRole('button', { name: 'Connect again to pick pages' })).toBeInTheDocument()
   })
 
+  it('offers to reconnect when Notion refuses the page list because the grant was lost', async () => {
+    notion = { ...notionBase, status: 'needs_page', workspace_name: 'Acme Notion' }
+    const standard = http.GET.getMockImplementation()
+    const user = setup(connected)
+    await screen.findByText(/Choose the page new pages go under/)
+    // the server marked the connection when Notion said no; the page list then fails and the card looks again
+    http.GET.mockImplementation(async (path: string, ...rest: unknown[]) => {
+      if (path.endsWith('/notion/pages')) return { error: { detail: 'Reconnect Notion in Settings' } }
+      if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira, notion: { ...notionBase, status: 'reconnect' } } }
+      return standard ? standard(path, ...rest) : { data: [] }
+    })
+    await user.type(screen.getByLabelText('Find a page'), 'x')
+    expect(await screen.findByRole('button', { name: 'Reconnect Notion' })).toBeInTheDocument()
+  })
+
   it('shows where pages go and disconnects only after asking', async () => {
     notion = notionConnected
     http.DELETE.mockResolvedValue({ response: { ok: true } })

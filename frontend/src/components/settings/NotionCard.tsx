@@ -1,5 +1,6 @@
 import { CheckCircle2, Plug, Search, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -17,6 +18,11 @@ function PagePicker({ workspaceId, onDone, onReconnect }: { workspaceId: string;
   const query = useDebounced(text.trim())
   const pages = useNotionPages(workspaceId, query, true)
   const save = useSetNotionTarget(workspaceId)
+  const queryClient = useQueryClient()
+  // A page list Notion refused usually means the grant was lost: the server has marked it, so look again and the card offers to reconnect.
+  useEffect(() => {
+    if (pages.isError) void queryClient.invalidateQueries({ queryKey: ['integrations', workspaceId] })
+  }, [pages.isError, queryClient, workspaceId])
   const [picked, setPicked] = useState('')
   const chosen = picked || pages.data?.[0]?.id || ''
 
