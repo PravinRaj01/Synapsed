@@ -140,34 +140,45 @@ describe('the step rail and the weight example', () => {
 })
 
 describe('starting from a template', () => {
-  it('offers the product types on the campaign step, but not the sample data, which has its own step', async () => {
+  const products = () => within(screen.getByRole('list', { name: 'Product types' })).getAllByRole('button').map((x) => x.querySelector('span:nth-of-type(2)')?.textContent)
+
+  it('first asks the kind of product, without the sample data, which has its own step', async () => {
     setup([workspace])
-    const gallery = await screen.findByRole('list', { name: 'Campaign templates' })
-    expect(within(gallery).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      expect.stringContaining('Blank'), expect.stringContaining('B2B SaaS'), expect.stringContaining('Consumer app'), expect.stringContaining('E-commerce / retail'), expect.stringContaining('Marketplace / platform'),
-    ])
+    await screen.findByRole('list', { name: 'Product types' })
+    expect(products()).toEqual(['B2B SaaS', 'Consumer app', 'E-commerce / retail', 'Marketplace / platform', 'Blank'])
+    expect(screen.queryByRole('list', { name: 'Research stages' })).not.toBeInTheDocument() // the second layer waits for a kind of product
     expect(screen.getByLabelText('Campaign name')).toHaveValue('') // nothing is chosen for you
   })
 
-  it('fills in the name, goal and customer groups from the template, then creates it with what is in the form', async () => {
+  it('sets the customer groups from the product, then the name and question from the stage', async () => {
     const user = setup([workspace])
     await user.click(await screen.findByRole('button', { name: /^E-commerce \/ retail/ }))
-    expect(screen.getByLabelText('Campaign name')).toHaveValue('Shopper experience research')
-    expect(screen.getByLabelText('What do you want to learn?')).toHaveValue('Why do shoppers abandon their basket, or not come back?')
     expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Repeat buyers')
+    expect(screen.getByLabelText('Campaign name')).toHaveValue('') // a named product waits for its stage
+    const stages = await screen.findByRole('list', { name: 'Research stages' })
+    expect(within(stages).getAllByRole('button')).toHaveLength(7)
+    await user.click(within(stages).getByRole('button', { name: /^Churn or retention/ }))
+    expect(screen.getByLabelText('Campaign name')).toHaveValue('Churn research')
+    expect(screen.getByLabelText('What do you want to learn?')).toHaveValue('Why do shoppers leave or stop coming back?')
     expect(screen.getByLabelText('Segment 3 name')).toHaveValue('First-time buyers')
+  })
+
+  it('creates the campaign with what is in the form, edits included', async () => {
+    const user = setup([workspace])
+    await user.click(await screen.findByRole('button', { name: /^Marketplace/ }))
+    await user.click(await screen.findByRole('button', { name: /^Launch/ }))
     await user.clear(screen.getByLabelText('Segment 3 name'))
-    await user.type(screen.getByLabelText('Segment 3 name'), 'New shoppers') // still editable
+    await user.type(screen.getByLabelText('Segment 3 name'), 'Newcomers') // still editable
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(await screen.findByRole('button', { name: /Upload my own data/ }))
     expect(await screen.findByText('Vault page')).toBeInTheDocument()
     expect(calls('/api/v1/campaigns')[0][1].body).toEqual({
-      workspace_id: 'w1', name: 'Shopper experience research', goal: 'Why do shoppers abandon their basket, or not come back?',
-      segments: [{ name: 'Repeat buyers', tier: 'enterprise', weight: 3 }, { name: 'Wholesale buyers', tier: 'mid_market', weight: 2 }, { name: 'New shoppers', tier: 'free', weight: 1 }],
+      workspace_id: 'w1', name: 'Launch feedback', goal: 'What did sellers and buyers say about the launch?',
+      segments: [{ name: 'Top sellers', tier: 'enterprise', weight: 3 }, { name: 'Buyers', tier: 'mid_market', weight: 2 }, { name: 'Newcomers', tier: 'free', weight: 1 }],
     })
   })
 
-  it('lets another template replace the first one\'s groups', async () => {
+  it('lets another product replace the groups, and Blank goes back to the usual three with no stage to pick', async () => {
     const user = setup([workspace])
     await user.click(await screen.findByRole('button', { name: /^Marketplace/ }))
     expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Top sellers')
@@ -175,7 +186,14 @@ describe('starting from a template', () => {
     expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Paying subscribers')
     expect(screen.queryByLabelText('Segment 4 name')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Blank/ }))
-    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Enterprise') // Blank goes back to the usual three groups
+    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Enterprise')
+    expect(screen.queryByRole('list', { name: 'Research stages' })).not.toBeInTheDocument()
+  })
+
+  it('groups the campaign step into named regions', async () => {
+    const user = setup([workspace])
+    await user.click(await screen.findByRole('button', { name: /^B2B SaaS/ }))
+    for (const name of ['Your kind of product', 'Where is your product right now?', 'About the campaign', 'Customer segments']) expect(await screen.findByRole('region', { name })).toBeInTheDocument()
   })
 })
 

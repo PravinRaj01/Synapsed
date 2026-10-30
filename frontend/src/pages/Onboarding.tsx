@@ -4,14 +4,14 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { CampaignFields } from '@/components/campaigns/CampaignFields'
-import { TemplateGallery } from '@/components/campaigns/TemplateGallery'
+import { ProductGallery, StageGallery } from '@/components/campaigns/TemplateGallery'
 import { StepRail } from '@/components/onboarding/StepRail'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Field'
 import { EMPTY_SETUP, setupSchema, type SetupValues } from '@/lib/onboarding'
-import { templateSegments, type CampaignTemplate } from '@/lib/templates'
+import { needsStage, presetFor, type Stage, type StartOption } from '@/lib/templates'
 import { useCreateSetup, useWorkspaces } from '@/lib/workspaces'
 import { zodResolver } from '@/lib/zodResolver'
 import { Loading, Skeleton } from '@/components/ui/Skeleton'
@@ -46,14 +46,24 @@ export default function Onboarding() {
   })
   const { register, formState, trigger, handleSubmit } = form
   const errors = formState.errors
-  const [template, setTemplate] = useState<CampaignTemplate['id'] | undefined>()
+  const [option, setOption] = useState<StartOption | undefined>()
+  const [stage, setStage] = useState<Stage['id'] | undefined>()
 
-  // A template fills in the campaign's name, goal and customer groups. Everything stays editable below it.
-  function fillFromTemplate(t: CampaignTemplate) {
-    setTemplate(t.id)
-    form.setValue('campaign.name', t.name, { shouldDirty: true })
-    form.setValue('campaign.goal', t.goal, { shouldDirty: true })
-    form.setValue('campaign.segments', templateSegments(t), { shouldDirty: true })
+  // The kind of product sets the customer groups; its stage sets the name and the question. Everything stays editable below.
+  function fill(preset: ReturnType<typeof presetFor>) {
+    form.setValue('campaign.name', preset.name, { shouldDirty: true })
+    form.setValue('campaign.goal', preset.goal, { shouldDirty: true })
+    form.setValue('campaign.segments', preset.segments, { shouldDirty: true })
+  }
+  function chooseProduct(next: StartOption) {
+    setOption(next)
+    setStage(undefined)
+    fill(presetFor(next)) // a named product waits for its stage to fill the name and question
+  }
+  function chooseStage(next: Stage) {
+    if (!option) return
+    setStage(next.id)
+    fill(presetFor(option, next))
   }
 
   const current: Step = step && steps.includes(step) ? step : steps[0]
@@ -115,12 +125,19 @@ export default function Onboarding() {
         )}
 
         {!isLoading && current === 'campaign' && (
-          <section className="space-y-6" aria-label="Your campaign">
-            <div>
-              <h2 className="text-sm font-medium text-ink">Start from a template</h2>
-              <p className="mt-0.5 mb-3 text-xs text-muted">Pick the kind of product you are researching and the customer groups are set up for you. You can change everything below.</p>
-              <TemplateGallery onPick={fillFromTemplate} includeSample={false} picked={template} />
-            </div>
+          <section className="space-y-4" aria-label="Your campaign">
+            <section aria-labelledby="product-type" className="rounded-card border border-line p-4">
+              <h2 id="product-type" className="text-sm font-semibold text-ink">Your kind of product</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted">It sets up your customer groups for you. Next you choose what you want to learn, and you can change everything below.</p>
+              <ProductGallery onPick={chooseProduct} includeSample={false} picked={option?.id} />
+            </section>
+            {option && needsStage(option) && (
+              <section aria-labelledby="research-stage" className="rounded-card border border-line p-4">
+                <h2 id="research-stage" className="text-sm font-semibold text-ink">Where is your product right now?</h2>
+                <p className="mt-0.5 mb-3 text-xs text-muted">Pick where your product is right now. It fills in the campaign name and question below.</p>
+                <StageGallery onPick={chooseStage} picked={stage} />
+              </section>
+            )}
             <CampaignFields form={form} />
           </section>
         )}
