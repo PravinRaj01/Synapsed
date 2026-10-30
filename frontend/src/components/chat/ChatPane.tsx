@@ -136,7 +136,7 @@ export function ChatPane({ groups = [], groupId = null, onGroup, messages, pendi
             <select
               value={groupId ?? ''}
               onChange={(e) => onGroup(e.target.value || null)}
-              className="h-9 min-w-0 max-w-48 rounded-full border border-line bg-inner px-3 text-xs text-ink outline-none focus:border-accent"
+              className="h-9 min-w-0 max-w-64 rounded-full border border-line bg-inner px-3 text-xs text-ink outline-none focus:border-accent"
             >
               <option value="">All customers</option>
               {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
