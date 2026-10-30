@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.canvases import router as canvases_router
 from app.api.chat import router as chat_router
+from app.api.campaign_export import router as export_router
 from app.api.demo import router as demo_router
 from app.api.ingestion import router as ingestion_router
 from app.api.integrations import router as integrations_router
@@ -66,6 +67,7 @@ app.include_router(executive_router)
 app.include_router(shares_router)
 app.include_router(my_layout_router)
 app.include_router(notion_router)
+app.include_router(export_router)
 app.include_router(notifications_router)
 app.include_router(personas_router)
 app.include_router(pipeline_router)

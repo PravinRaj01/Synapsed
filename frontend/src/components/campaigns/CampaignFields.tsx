@@ -17,16 +17,19 @@ export function CampaignFields({ form }: { form: UseFormReturn<SetupValues> }) {
   const typedSegments = form.watch('campaign.segments')
 
   return (
-    <div className="space-y-5">
-      <Field label="Campaign name" error={errors.campaign?.name?.message}>
-        <input className={inputClass} placeholder="Q4 churn research" {...register('campaign.name')} />
-      </Field>
-      <Field label="What do you want to learn?" hint="Optional. It keeps the research focused." error={errors.campaign?.goal?.message}>
-        <input className={inputClass} placeholder="Why do enterprise customers leave?" {...register('campaign.goal')} />
-      </Field>
+    <div className="space-y-4">
+      <section aria-labelledby="about-campaign" className="space-y-4 rounded-card border border-line p-4">
+        <h2 id="about-campaign" className="text-sm font-semibold text-ink">About the campaign</h2>
+        <Field label="Campaign name" error={errors.campaign?.name?.message}>
+          <input className={inputClass} placeholder="Q4 churn research" {...register('campaign.name')} />
+        </Field>
+        <Field label="What do you want to learn?" hint="Optional. It keeps the research focused." error={errors.campaign?.goal?.message}>
+          <input className={inputClass} placeholder="Why do enterprise customers leave?" {...register('campaign.goal')} />
+        </Field>
+      </section>
 
-      <div>
-        <h2 className="text-sm font-medium text-ink">Customer segments</h2>
+      <section aria-labelledby="customer-segments" className="rounded-card border border-line p-4">
+        <h2 id="customer-segments" className="text-sm font-semibold text-ink">Customer segments</h2>
         <p className="mt-0.5 mb-3 px-0 text-xs text-muted">
           A weight says how much a customer group counts when problems are ranked. A problem raised by an Enterprise customer (weight 3) counts three times as much as the same problem from a Free user (weight 1).
         </p>
@@ -77,7 +80,7 @@ export function CampaignFields({ form }: { form: UseFormReturn<SetupValues> }) {
             Reset to defaults
           </Button>
         </div>
-      </div>
+      </section>
     </div>
   )
 }

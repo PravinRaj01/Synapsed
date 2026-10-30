@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { api, unwrap, unwrapEmpty } from './api'
+import { downloadText } from './download'
+import { fileSlug } from './report'
+import { useCampaign } from '@/stores/campaign'
+import type { Campaign } from './campaigns'
 import type { ProfileValues } from './onboarding'
 
 type WorkspacePatch = components['schemas']['WorkspacePatch']
@@ -69,5 +73,29 @@ export function useDeleteSegment() {
   return useMutation({
     mutationFn: (id: string) => unwrapEmpty(api.DELETE('/api/v1/segments/{segment_id}', { params: { path: { segment_id: id } } })),
     onSuccess: refresh,
+  })
+}
+
+/** Save a copy of the campaign's results as a JSON file (the server builds it: themes, pain points with their quotes, roadmap, PRDs). */
+export async function downloadCampaignExport(campaignId: string, name: string): Promise<void> {
+  const data = await unwrap(api.GET('/api/v1/campaigns/{campaign_id}/export', { params: { path: { campaign_id: campaignId } } }))
+  downloadText(`${fileSlug(name, 'campaign')}-export.json`, JSON.stringify(data, null, 2), 'application/json')
+}
+
+/**
+ * Delete the campaign with everything in it. The campaign leaves the list at once and the one in view moves to another,
+ * so no page asks for data that is already gone; then the lists are fetched again.
+ */
+export function useDeleteCampaign(campaignId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrapEmpty(api.DELETE('/api/v1/campaigns/{campaign_id}', { params: { path: { campaign_id: campaignId } } })),
+    onSuccess: async () => {
+      const left = (queryClient.getQueryData<Campaign[]>(['campaigns']) ?? []).filter((c) => c.id !== campaignId)
+      queryClient.setQueryData(['campaigns'], left)
+      useCampaign.getState().setCampaign(left[0]?.id ?? null)
+      for (const key of ['overview', 'segments', 'themes', 'theme', 'theme-breakdown', 'roadmap', 'matrix', 'presets', 'canvases', 'canvas', 'share-links', 'notifications']) queryClient.removeQueries({ queryKey: [key] })
+      await Promise.all(['campaigns', 'workspaces'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+    },
   })
 }
