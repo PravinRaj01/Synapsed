@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn'
 import { samplePath, SAMPLES } from '@/lib/guide'
 import { weightText } from '@/lib/onboarding'
 import { noteFile, uploadSource } from '@/lib/upload'
-import { useRefreshVault, useResearch, type Segment } from '@/lib/vault'
+import { useRefreshVault, useResearch, type Segment, type Where } from '@/lib/vault'
 import { ACCEPT, addedMessage, CHOSEN_TYPES, checkFile, formatBytes, ingestNote, isTable, sourceTypeFor, type ChosenType, type Ingested } from '@/lib/vaultLogic'
 
 type Tab = 'upload' | 'paste' | 'web'
@@ -249,8 +249,25 @@ function PasteTab({ campaignId, segments, onDirty, onDone }: TabProps) {
   )
 }
 
+/** What to ask for, and how to say it, for each place research can look. */
+const WHERE: Record<Where, { option: string; label: string; hint: string; placeholder: string; button: string; noun: string }> = {
+  web: {
+    option: 'The web', label: 'What should we look for?', placeholder: 'invoice software month-end reconciliation complaints', button: 'Search the web', noun: 'page',
+    hint: 'Public pages that mention your topic, for example reviews or forum threads. You approve what is kept.',
+  },
+  hackernews: {
+    option: 'Hacker News', label: 'What should we search Hacker News for?', placeholder: 'month-end close reconciliation', button: 'Search Hacker News', noun: 'thread',
+    hint: 'Discussions where people talk about your topic or a competitor. Threads with few replies are skipped, and no usernames are kept. You approve what is kept.',
+  },
+  github: {
+    option: 'GitHub issues', label: 'Which repository?', placeholder: 'owner/repository', button: 'Get the issues', noun: 'issue',
+    hint: 'A public GitHub repository, yours or a competitor’s, as owner/name. Its most discussed issues are added: bug reports and requests from real users. You approve what is kept.',
+  },
+}
+
 function WebTab({ campaignId, segments, onDirty, onDone }: TabProps) {
   const research = useResearch(campaignId)
+  const [where, setWhere] = useState<Where>('web')
   const [query, setQuery] = useState('')
   const [segmentId, setSegmentId] = useState('')
   const results = research.data
@@ -261,12 +278,12 @@ function WebTab({ campaignId, segments, onDirty, onDone }: TabProps) {
 
   function search() {
     research.mutate(
-      { query: query.trim(), segmentId: segmentId || null },
+      { query: query.trim(), segmentId: segmentId || null, where },
       {
         onSuccess: (found) => {
           const kept = found.flatMap((f) => (f.resource ? [f.resource] : []))
           // Something was added: close like a form. Nothing readable: stay, so the reasons can be read and the words changed.
-          if (kept.length > 0) onDone(`Found ${found.length} ${found.length === 1 ? 'page' : 'pages'}. ${addedMessage(kept)}`)
+          if (kept.length > 0) onDone(`Found ${found.length} ${WHERE[where].noun}${found.length === 1 ? '' : 's'}. ${addedMessage(kept)}`)
         },
       },
     )
@@ -274,14 +291,21 @@ function WebTab({ campaignId, segments, onDirty, onDone }: TabProps) {
 
   return (
     <div className="space-y-4">
-      <Field label="What should we look for?" hint="Public pages that mention your topic, for example reviews or forum threads. You approve what is kept.">
-        <input className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="invoice software month-end reconciliation complaints" />
+      <SegmentedControl<Where>
+        label="Where to look"
+        className="w-full [&>button]:flex-1"
+        value={where}
+        onChange={(next) => { setWhere(next); research.reset() }}
+        options={(Object.keys(WHERE) as Where[]).map((value) => ({ value, label: WHERE[value].option }))}
+      />
+      <Field label={WHERE[where].label} hint={WHERE[where].hint}>
+        <input className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={WHERE[where].placeholder} />
       </Field>
       <SegmentSelect segments={segments} value={segmentId} onChange={setSegmentId} />
       {research.isError && <p role="alert" className="text-sm text-negative">{research.error.message}</p>}
       {results && (
         <ul className="space-y-2" aria-label="Search results">
-          {results.length === 0 && <li className="text-sm text-muted">Nothing readable was found. Try different words.</li>}
+          {results.length === 0 && <li className="text-sm text-muted">{where === 'github' ? 'No issue with replies was found in that repository.' : 'Nothing readable was found. Try different words.'}</li>}
           {results.map((r) => (
             <li key={r.url} className="rounded-inner bg-inner p-3 text-sm">
               <span className="block truncate font-medium text-ink">{r.title}</span>
@@ -297,7 +321,7 @@ function WebTab({ campaignId, segments, onDirty, onDone }: TabProps) {
       )}
       <div className="flex justify-end">
         <Button type="button" loading={research.isPending} disabled={query.trim().length < 3} onClick={search}>
-          Search the web
+          {WHERE[where].button}
         </Button>
       </div>
     </div>

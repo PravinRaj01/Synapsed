@@ -19,7 +19,7 @@ from app.core.rate_limit import limited
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
 from app.core.database import user_tx
-from app.ingestion import parsers, web
+from app.ingestion import community, parsers, web
 from app.ingestion.chunking import chunk_text
 from app.ingestion.parsers import IngestError, ToolMissing
 from app.ingestion.quality import DUPLICATE_THRESHOLD, source_quality
@@ -411,4 +411,41 @@ def research(req: ResearchRequest, user: AuthUser = Depends(limited("research"))
                 prepared=prep, source_url=page.url, summary=web.summarize(prep.text), segment_id=req.segment_id,
             )
             results.append(ResearchResult(url=page.url, title=page.title, resource=resource))
+    return results
+
+
+class CommunityRequest(BaseModel):
+    campaign_id: UUID
+    kind: Literal["hackernews", "github"]
+    query: str = Field(min_length=3, max_length=200)  # words to search Hacker News for, or a GitHub repository as owner/name
+    max_results: int = Field(5, ge=1, le=10)
+    segment_id: UUID | None = None
+
+
+@router.post("/research/community", response_model=list[ResearchResult])
+def research_community(req: CommunityRequest, user: AuthUser = Depends(limited("research"))) -> list[ResearchResult]:
+    """Stage Hacker News threads or GitHub issues as sources, like web research. The PM approves what is worth keeping."""
+    _require_campaign(user.id, req.campaign_id)
+    check_segment(user.id, req.campaign_id, req.segment_id)
+    try:
+        if req.kind == "hackernews":
+            docs = community.hackernews(req.query, req.max_results)
+        else:
+            docs = community.github_issues(req.query, req.max_results, get_settings().github_token)
+    except community.CommunityError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+    results: list[ResearchResult] = []
+    with user_tx(user.id) as conn:
+        for doc in docs:
+            try:
+                prep = prepare(doc.text[:60_000])
+            except IngestError:
+                results.append(ResearchResult(url=doc.url, title=doc.title, skipped="no text"))
+                continue
+            resource = _insert_resource(
+                conn, campaign_id=req.campaign_id, title=doc.title, source_type="web_scrape",
+                prepared=prep, source_url=doc.url, summary=web.summarize(prep.text), segment_id=req.segment_id,
+            )
+            results.append(ResearchResult(url=doc.url, title=doc.title, resource=resource))
     return results

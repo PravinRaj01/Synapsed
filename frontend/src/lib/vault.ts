@@ -109,11 +109,16 @@ export function useBulkSegment(campaignId: string) {
   })
 }
 
+/** Where research looks: the open web, Hacker News threads, or a GitHub repository's issues. */
+export type Where = 'web' | 'hackernews' | 'github'
+
 export function useResearch(campaignId: string) {
   const refresh = useRefreshVault()
   return useMutation({
-    mutationFn: ({ query, segmentId }: { query: string; segmentId: string | null }) =>
-      unwrap(api.POST('/api/v1/research', { body: { campaign_id: campaignId, query, max_results: 5, segment_id: segmentId } })),
+    mutationFn: ({ query, segmentId, where = 'web' }: { query: string; segmentId: string | null; where?: Where }) =>
+      where === 'web'
+        ? unwrap(api.POST('/api/v1/research', { body: { campaign_id: campaignId, query, max_results: 5, segment_id: segmentId } }))
+        : unwrap(api.POST('/api/v1/research/community', { body: { campaign_id: campaignId, kind: where, query, max_results: 5, segment_id: segmentId } })),
     onSettled: () => refresh(),
   })
 }
