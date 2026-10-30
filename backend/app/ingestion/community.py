@@ -35,7 +35,7 @@ class Doc:
 def _plain(text: str | None) -> str:
     """HTML (Hacker News) or Markdown (GitHub) as plain text: tags dropped, entities decoded, blank runs collapsed."""
     text = html.unescape(TAGS.sub(" ", (text or "").replace("<p>", "\n\n")))
-    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", text)).strip()
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r" ?\n ?", "\n", re.sub(r"[ \t]+", " ", text))).strip()
 
 
 def _get(url: str, **kwargs) -> httpx.Response:
