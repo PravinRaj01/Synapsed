@@ -15,7 +15,7 @@ export function AuthLayout({ children, challengeBox }: { children: ReactNode; ch
   return (
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-accent-gradient p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <Logo className="[&_span]:text-white" />
+        <Logo inverse className="[&_span]:text-white" />
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
           <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-xs font-medium">
             <Sparkles className="size-3.5" aria-hidden /> Evidence-backed product discovery
