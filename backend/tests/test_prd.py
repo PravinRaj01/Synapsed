@@ -287,3 +287,46 @@ def test_the_prd_writer_is_told_about_the_product(world, llm):
     brief = llm.calls[0][1]["content"]
     assert brief.startswith("PRODUCT CONTEXT:") and "Smart compost bin and app" in brief and "Small restaurants" in brief
     assert "Will it launch well?" in brief and "Acme" in brief
+
+
+PERSONAS = [{"name": "The Overloaded Finance Admin", "segment": "Enterprise", "description": "Closes the books every month.",
+             "frustrations": ["Exports time out", "Manual CSV merging"]}]
+
+
+def test_personas_are_listed_before_the_evidence_when_there_are_some():
+    llm = scripted(prd_json())
+    prd_logic.generate(ITEM, THEME, EVIDENCE, llm, personas=PERSONAS)
+    system, user = llm.calls[0]
+    assert "use that persona's name" in system["content"]
+    assert "PERSONAS (customer groups" in user["content"] and "The Overloaded Finance Admin (segment: Enterprise)" in user["content"]
+    assert "Frustrations: Exports time out; Manual CSV merging." in user["content"]
+    assert user["content"].index("PERSONAS") < user["content"].index("EVIDENCE:")
+
+
+def test_without_personas_the_prompt_is_the_same_as_before():
+    plain, none, empty = scripted(prd_json()), scripted(prd_json()), scripted(prd_json())
+    prd_logic.generate(ITEM, THEME, EVIDENCE, plain)
+    prd_logic.generate(ITEM, THEME, EVIDENCE, none, personas=None)
+    prd_logic.generate(ITEM, THEME, EVIDENCE, empty, personas=[])
+    assert plain.calls[0][1]["content"] == none.calls[0][1]["content"] == empty.calls[0][1]["content"]
+    assert "PERSONAS (customer groups" not in plain.calls[0][1]["content"]
+
+
+@needs_db
+def test_the_prd_writer_gets_only_personas_of_segments_in_the_evidence(world, llm):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        other = conn.execute("insert into segments (campaign_id, name, tier, weight) values (%s, 'Free', 'free', 1) returning id", (w.campaign,)).fetchone()["id"]
+        enterprise = conn.execute("select id from segments where campaign_id = %s and name = 'Enterprise'", (w.campaign,)).fetchone()["id"]
+        for name, seg in (("The Overloaded Finance Admin", enterprise), ("The Hobbyist", other)):
+            conn.execute("insert into personas (campaign_id, segment_id, name, description, attributes) values (%s, %s, %s, 'About them.', %s)",
+                         (w.campaign, seg, name, json.dumps({"frustrations": ["Slow"]})))
+    assert world.post(f"/api/v1/roadmap/{w.item}/prd").status_code == 201
+    brief = llm.calls[0][1]["content"]
+    assert "The Overloaded Finance Admin" in brief and "The Hobbyist" not in brief
+
+
+@needs_db
+def test_a_campaign_without_personas_writes_the_prd_as_before(world, llm):
+    assert world.post(f"/api/v1/roadmap/{world.world.item}/prd").status_code == 201
+    assert "PERSONAS" not in llm.calls[0][1]["content"]
