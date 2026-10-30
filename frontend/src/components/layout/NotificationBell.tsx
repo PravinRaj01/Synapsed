@@ -24,7 +24,7 @@ export function NotificationBell() {
         )}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={8} collisionPadding={12} className="z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-card border border-line bg-card p-2 shadow-lift">
+        <Menu.Content align="end" sideOffset={8} collisionPadding={12} className="anim-menu z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-card border border-line bg-card p-2 shadow-lift">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <p className="text-sm font-semibold text-ink">Notifications</p>
             {unread > 0 && (

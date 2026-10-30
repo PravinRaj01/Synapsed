@@ -28,7 +28,7 @@ export function UserMenu() {
         <ChevronDown className="size-4 text-muted max-sm:hidden" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={8} className="z-50 min-w-56 rounded-card border border-line bg-card p-2 shadow-lift">
+        <Menu.Content align="end" sideOffset={8} className="anim-menu z-50 min-w-56 rounded-card border border-line bg-card p-2 shadow-lift">
           <div className="px-3 py-2">
             <p className="truncate text-sm font-medium text-ink">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
@@ -48,7 +48,7 @@ export function UserMenu() {
               Getting started
             </Menu.Item>
           )}
-          <Menu.Item onSelect={toggle} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner lg:hidden">
+          <Menu.Item onSelect={() => toggle()} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner lg:hidden">
             {theme === 'dark' ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </Menu.Item>

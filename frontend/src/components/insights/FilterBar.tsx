@@ -30,7 +30,7 @@ export function FilterMenu({ field, options, selected, onChange }: { field: Filt
         <ChevronDown className="size-3.5" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="start" sideOffset={6} collisionPadding={12} className="z-50 max-h-80 min-w-52 overflow-y-auto rounded-card border border-line bg-card p-2 shadow-lift">
+        <Menu.Content align="start" sideOffset={6} collisionPadding={12} className="anim-menu z-50 max-h-80 min-w-52 overflow-y-auto rounded-card border border-line bg-card p-2 shadow-lift">
           {options.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nothing to choose from yet.</p>}
           {options.map((option) => (
             <Menu.CheckboxItem key={option} checked={has(option)} onCheckedChange={() => toggle(option)} onSelect={(e) => e.preventDefault()} className="relative flex cursor-pointer items-center rounded-inner py-2 pr-3 pl-8 text-sm text-ink outline-none data-[highlighted]:bg-inner">

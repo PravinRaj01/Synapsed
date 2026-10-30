@@ -22,7 +22,7 @@ function WorkflowNodeView({ data, selected }: NodeProps<FlowNode>) {
   const errors = issues.filter((i) => i.level === 'error')
   return (
     <div
-      className={cn('rounded-card border bg-card shadow-card transition-shadow', isRich(state) ? 'w-80' : 'w-60', selected ? 'border-accent shadow-lift ring-2 ring-accent/40' : status === 'error' || (errors.length > 0 && status === 'idle') ? 'border-negative/60' : status === 'running' ? 'border-accent ring-2 ring-accent/30' : status === 'done' ? 'border-positive/50' : 'border-line')}
+      className={cn('rounded-card border bg-card shadow-card transition-shadow', isRich(state) ? 'w-80' : 'w-60', selected ? 'border-accent shadow-lift ring-2 ring-accent/40' : status === 'error' || (errors.length > 0 && status === 'idle') ? 'border-negative/60' : status === 'running' ? 'border-accent ring-2 ring-accent/30' : status === 'done' ? 'border-positive/50 node-pulse-done' : 'border-line', status === 'error' && 'node-pulse-error')}
       aria-label={`${kind.label} node`}
     >
       {kind.accepts.length > 0 && (

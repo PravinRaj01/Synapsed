@@ -52,7 +52,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
             <Icon className="size-5" aria-hidden />
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content side="right" align="start" sideOffset={10} className="z-50 min-w-48 rounded-card border border-line bg-card p-2 shadow-lift">
+            <Menu.Content side="right" align="start" sideOffset={10} className="anim-menu z-50 min-w-48 rounded-card border border-line bg-card p-2 shadow-lift">
               <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">{section.label}</Menu.Label>
               {section.children.map((child) => (
                 <Menu.Item key={child.slug} asChild>

@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, MarkerType, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeChange, type NodeChange } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeChange, type NodeChange } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Maximize2, RotateCcw } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
@@ -8,6 +8,7 @@ import { Chip } from '@/components/ui/Chip'
 import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
 import { issuesFor, whyNot } from '@/lib/workflow/compile'
 import { addNode, connect, moveNode, nextSpot, removeEdges, removeNodes, setConfig, setInput } from '@/lib/workflow/edit'
+import { edgeLook } from '@/lib/workflow/edgeLook'
 import { MAX_NODES, type Issue } from '@/lib/workflow/compile'
 import type { Doc, NodeType, WNode } from '@/lib/workflow/registry'
 import type { useRun } from '@/lib/workflow/useRun'
@@ -73,11 +74,11 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
   )
   const edges = useMemo<Edge[]>(
     () =>
-      doc.edges.map((e) => ({
-        id: e.id, source: e.source, target: e.target, type: 'smoothstep', selected: selectedEdges.has(e.id), deletable: canManage,
-        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--muted)' }, style: { strokeWidth: 2, stroke: 'var(--muted)' },
-      })),
-    [doc.edges, selectedEdges, canManage],
+      doc.edges.map((e) => {
+        // data is flowing into the node this connection points at right now
+        return { id: e.id, source: e.source, target: e.target, type: 'smoothstep', selected: selectedEdges.has(e.id), deletable: canManage, ...edgeLook(run.states[e.target]?.status === 'running') }
+      }),
+    [doc.edges, selectedEdges, canManage, run.states],
   )
 
   const onNodesChange = useCallback(

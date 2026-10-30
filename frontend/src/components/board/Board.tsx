@@ -55,7 +55,7 @@ function BoardCard({ item, draggable, onMove, onOpen }: Handlers & { item: Roadm
           {draggable ? <GripVertical className="size-4" aria-hidden /> : <ArrowRightLeft className="size-4" aria-hidden />}
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Content align="end" sideOffset={6} className="z-50 min-w-40 rounded-card border border-line bg-card p-2 shadow-lift">
+          <Menu.Content align="end" sideOffset={6} className="anim-menu z-50 min-w-40 rounded-card border border-line bg-card p-2 shadow-lift">
             <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">Move to</Menu.Label>
             {HORIZONS.filter((h) => h.key !== item.horizon).map((h) => (
               <Menu.Item key={h.key} onSelect={() => onMove(item.id, h.key)} className="cursor-pointer rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">

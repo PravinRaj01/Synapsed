@@ -64,8 +64,8 @@ export function QuickChat({ campaignId, disabled }: { campaignId: string | null 
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-line bg-card shadow-lift outline-none">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Content className="anim-drawer-right fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-line bg-card shadow-lift outline-none">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <div>
               <Dialog.Title className="text-base font-semibold text-ink">Ask your data</Dialog.Title>
