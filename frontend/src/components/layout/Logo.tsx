@@ -1,13 +1,13 @@
 import { cn } from '@/lib/cn'
+import mark from '@/assets/brand/logo-mark.svg'
+import markInverse from '@/assets/brand/logo-mark-inverse.svg'
 
-/** The Synapsed mark: a white S on an emerald rounded square, with the wordmark beside it. */
-export function Logo({ className, showName = true }: { className?: string; showName?: boolean }) {
+/** The Synapsed mark, with the wordmark beside it. `inverse` is the white-circle mark for green surfaces. */
+export function Logo({ className, showName = true, inverse = false }: { className?: string; showName?: boolean; inverse?: boolean }) {
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
-      <span className="grid size-9 place-items-center rounded-xl bg-accent-gradient text-white shadow-card">
-        <svg viewBox="0 0 64 64" className="size-5" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" aria-hidden>
-          <path d="M42 20c-2-3-6-5-11-5-7 0-11 3-11 8 0 12 22 6 22 18 0 5-4 8-11 8-6 0-10-2-12-6" />
-        </svg>
+      <span className="size-9 shrink-0">
+        <img src={inverse ? markInverse : mark} alt="" className="size-full" />
       </span>
       {showName && <span className="text-base font-semibold tracking-tight text-ink">Synapsed</span>}
     </span>
