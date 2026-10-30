@@ -137,3 +137,35 @@ def test_the_report_lists_personas_only_when_there_are_some(world, model):
     assert len(personas) == 1  # a persona without a segment has no figures to show
     assert (personas[0]["name"], personas[0]["segment"], personas[0]["pain_points"], personas[0]["share"]) == ("The Finance Admin", "Enterprise", 2, 50)
     assert personas[0]["frustrations"] == ["Slow exports", "CSV merging"]
+
+
+def refresh(world):
+    return world.post(f"/api/v1/campaigns/{world.world.campaign}/executive-report/refresh")
+
+
+@needs_db
+def test_refresh_writes_the_summary_again_even_when_the_data_is_unchanged(world, model):
+    assert report(world).json()["summary"] and model.calls == 1
+    model.say = "Customers mostly raised Slow export with 3 mentions. The health score is 55 and the plan has 1 item to do now."
+    body = refresh(world).json()
+    assert model.calls == 2 and body["summary"] == model.say  # same facts, written again
+    assert report(world).json()["summary"] == model.say and model.calls == 2  # and kept for the next visit
+    assert body["numbers"]["insights"] == 4  # the numbers are the same report
+
+
+@needs_db
+def test_refresh_keeps_the_stored_summary_when_the_new_one_is_rejected(world, model):
+    first = report(world).json()["summary"]
+    model.say = "Customers are 87% happier and the score is 55."
+    assert refresh(world).json()["summary"] == first and model.calls == 2
+    assert report(world).json()["summary"] == first and model.calls == 2
+
+
+@needs_db
+def test_only_an_owner_or_pm_can_refresh(world, model):
+    w = world.world
+    with psycopg.connect(settings.database_url_admin) as admin:
+        admin.execute("update workspace_members set role = 'viewer' where user_id = %s", (w.who.id,))
+    assert refresh(world).status_code == 403 and model.calls == 0
+    app.dependency_overrides[current_user] = lambda: AuthUser(id=uuid4())
+    assert refresh(world).status_code == 404 and model.calls == 0
