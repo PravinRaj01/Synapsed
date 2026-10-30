@@ -139,6 +139,46 @@ describe('the step rail and the weight example', () => {
   })
 })
 
+describe('starting from a template', () => {
+  it('offers the product types on the campaign step, but not the sample data, which has its own step', async () => {
+    setup([workspace])
+    const gallery = await screen.findByRole('list', { name: 'Campaign templates' })
+    expect(within(gallery).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Blank'), expect.stringContaining('B2B SaaS'), expect.stringContaining('Consumer app'), expect.stringContaining('E-commerce / retail'), expect.stringContaining('Marketplace / platform'),
+    ])
+    expect(screen.getByLabelText('Campaign name')).toHaveValue('') // nothing is chosen for you
+  })
+
+  it('fills in the name, goal and customer groups from the template, then creates it with what is in the form', async () => {
+    const user = setup([workspace])
+    await user.click(await screen.findByRole('button', { name: /^E-commerce \/ retail/ }))
+    expect(screen.getByLabelText('Campaign name')).toHaveValue('Shopper experience research')
+    expect(screen.getByLabelText('What do you want to learn?')).toHaveValue('Why do shoppers abandon their basket, or not come back?')
+    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Repeat buyers')
+    expect(screen.getByLabelText('Segment 3 name')).toHaveValue('First-time buyers')
+    await user.clear(screen.getByLabelText('Segment 3 name'))
+    await user.type(screen.getByLabelText('Segment 3 name'), 'New shoppers') // still editable
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(await screen.findByRole('button', { name: /Upload my own data/ }))
+    expect(await screen.findByText('Vault page')).toBeInTheDocument()
+    expect(calls('/api/v1/campaigns')[0][1].body).toEqual({
+      workspace_id: 'w1', name: 'Shopper experience research', goal: 'Why do shoppers abandon their basket, or not come back?',
+      segments: [{ name: 'Repeat buyers', tier: 'enterprise', weight: 3 }, { name: 'Wholesale buyers', tier: 'mid_market', weight: 2 }, { name: 'New shoppers', tier: 'free', weight: 1 }],
+    })
+  })
+
+  it('lets another template replace the first one\'s groups', async () => {
+    const user = setup([workspace])
+    await user.click(await screen.findByRole('button', { name: /^Marketplace/ }))
+    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Top sellers')
+    await user.click(screen.getByRole('button', { name: /^Consumer app/ }))
+    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Paying subscribers')
+    expect(screen.queryByLabelText('Segment 4 name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Blank/ }))
+    expect(screen.getByLabelText('Segment 1 name')).toHaveValue('Enterprise') // Blank goes back to the usual three groups
+  })
+})
+
 describe('a returning user adding a campaign', () => {
   it('skips the business step and does not create a second workspace', async () => {
     const user = setup([workspace])

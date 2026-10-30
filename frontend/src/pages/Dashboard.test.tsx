@@ -19,6 +19,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }))
 
 import { useCampaign } from '@/stores/campaign'
+import { useNewCampaign } from '@/stores/newCampaign'
 import Dashboard from './Dashboard'
 
 const workspace = { id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', role: 'owner', campaigns: 2 }
@@ -82,9 +83,17 @@ beforeEach(() => {
   http.POST.mockReset()
   Object.values(toast).forEach((f) => f.mockReset())
   useCampaign.setState({ campaignId: null })
+  useNewCampaign.setState({ open: false })
 })
 
 describe('dashboard', () => {
+  it('opens the New campaign popup from its button, so a returning user picks a template', async () => {
+    render_()
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'New campaign' }))
+    expect(useNewCampaign.getState().open).toBe(true)
+    expect(screen.queryByText('Onboarding page')).not.toBeInTheDocument() // they stay where they are
+  })
+
   it('sends a user with no workspace to set one up', async () => {
     render_({ workspaces: [], campaigns: [] })
     expect(await screen.findByText('Onboarding page')).toBeInTheDocument()

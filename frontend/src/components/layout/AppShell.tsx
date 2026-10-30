@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { NewCampaignDialog } from '@/components/campaigns/NewCampaignDialog'
 import { Tour } from '@/components/tour/Tour'
 import { cn } from '@/lib/cn'
 import { isFullBleed } from '@/lib/nav'
@@ -26,6 +27,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh bg-canvas [--header-h:4rem]">
       <Tour />
+      <NewCampaignDialog />
       <header className="sticky top-0 z-40 h-[var(--header-h)] border-b border-line/60 bg-canvas/85 backdrop-blur print:hidden">
         <div className="flex h-full items-center gap-2 px-4 sm:gap-3 sm:px-6">
           <MobileNav />

@@ -1,9 +1,9 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, Layers } from 'lucide-react'
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router'
 import { useCampaigns } from '@/lib/campaigns'
 import { useCampaign } from '@/stores/campaign'
+import { useNewCampaign } from '@/stores/newCampaign'
 
 const NONE: never[] = [] // a stable empty list: a fresh [] each render would re-run the effect below forever
 
@@ -12,7 +12,7 @@ export function CampaignScope() {
   const { data, isLoading, isError } = useCampaigns()
   const campaigns = data ?? NONE
   const { campaignId, setCampaign } = useCampaign()
-  const navigate = useNavigate()
+  const showNewCampaign = useNewCampaign((s) => s.show)
   const active = campaigns.find((c) => c.id === campaignId)
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export function CampaignScope() {
           ))}
           {!isLoading && campaigns.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nothing here yet. Create your first campaign to begin.</p>}
           <Menu.Separator className="my-1 h-px bg-line" />
-          <Menu.Item onSelect={() => navigate('/onboarding')} className="cursor-pointer rounded-inner px-3 py-2 text-sm font-medium text-accent outline-none data-[highlighted]:bg-inner">
+          <Menu.Item onSelect={showNewCampaign} className="cursor-pointer rounded-inner px-3 py-2 text-sm font-medium text-accent outline-none data-[highlighted]:bg-inner">
             New campaign
           </Menu.Item>
         </Menu.Content>
