@@ -12,8 +12,8 @@ export function HeroMark() {
   return (
     <div aria-hidden className="relative mx-auto grid size-28 place-items-center sm:size-36">
       <motion.span
-        className="absolute inset-[-30%] rounded-full blur-3xl"
-        style={{ background: 'color-mix(in srgb, var(--accent-from) 35%, transparent)' }}
+        className="absolute inset-[-45%] rounded-full"
+        style={{ background: 'radial-gradient(closest-side, color-mix(in srgb, var(--accent-from) 38%, transparent), transparent)' }}
         animate={reduced ? undefined : { opacity: [0.55, 1, 0.55], scale: [0.95, 1.05, 0.95] }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
       />

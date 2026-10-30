@@ -1,10 +1,13 @@
-import { motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
+import { HeroMark } from '@/components/public/HeroMark'
 import { ClusterDemo } from '@/components/ui/ClusterDemo'
 import { ArrowRight, FileText, Layers, Lock, MapIcon, Quote, ScanSearch, Send, ShieldCheck, Sparkles } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { buttonVariants } from '@/components/ui/buttonVariants'
 import { useSession } from '@/lib/session'
+import markInverse from '@/assets/brand/logo-mark-inverse.svg'
+import glyphWhite from '@/assets/brand/logo-glyph-white.svg'
 
 const STEPS = [
   { icon: FileText, title: 'Add what customers said', text: 'Upload interviews, support tickets, surveys, PDFs, audio or web pages. Names, emails and phone numbers are removed before anything is analysed.' },
@@ -42,6 +45,23 @@ function Reveal({ children, className }: { children: ReactNode; className?: stri
   )
 }
 
+/** The hero screenshot: starts tilted back and settles flat as it scrolls into view. Flat when motion is reduced. */
+function TiltShot() {
+  const reduced = useReducedMotion()
+  const ref = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'center center'] })
+  const rotateX = useTransform(scrollYProgress, [0, 1], [14, 0])
+  const scale = useTransform(scrollYProgress, [0, 1], [0.94, 1])
+  return (
+    <div ref={ref} className="relative mt-12 [perspective:1400px]">
+      <div aria-hidden className="absolute inset-x-[8%] -bottom-6 h-28 rounded-full" style={{ background: 'radial-gradient(closest-side, color-mix(in srgb, var(--accent-from) 30%, transparent), transparent)' }} />
+      <motion.div style={reduced ? undefined : { rotateX, scale, transformOrigin: '50% 100%' }} className="relative">
+        <img src="/landing/dashboard.jpg" alt="The Synapsed dashboard: insights found, top themes by business impact and the tone of what customers said" width={1440} height={900} className="mx-auto w-full max-w-5xl rounded-card border border-line shadow-lift" />
+      </motion.div>
+    </div>
+  )
+}
+
 /** The public home page: what Synapsed is, how it works, and what happens to your data. Also the home page Google sign-in points to. */
 export default function Landing() {
   const { data: user } = useSession()
@@ -52,12 +72,14 @@ export default function Landing() {
 
   return (
     <>
-      <section className="mx-auto max-w-6xl px-4 pt-14 pb-10 sm:px-6 sm:pt-20">
+      <section className="relative mx-auto max-w-6xl px-4 pt-14 pb-10 sm:px-6 sm:pt-20">
+        <div aria-hidden className="hero-backdrop pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34rem]" />
         <div className="mx-auto max-w-3xl text-center">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
+          <HeroMark />
+          <p className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
             <Sparkles className="size-3.5" aria-hidden /> Product discovery, backed by evidence
           </p>
-          <h1 className="mt-5 text-4xl font-semibold tracking-tight text-ink sm:text-6xl">From a pile of customer feedback to a roadmap you can defend.</h1>
+          <h1 className="mt-5 text-4xl font-semibold tracking-tight text-ink sm:text-6xl">From a pile of customer feedback to <span className="text-accent-gradient">a roadmap you can defend.</span></h1>
           <p className="mx-auto mt-5 max-w-2xl text-base text-muted sm:text-lg">
             Synapsed reads your interviews, tickets and surveys, finds what customers struggle with, and ranks it by impact, with the customer&apos;s own words behind every decision.
           </p>
@@ -69,14 +91,14 @@ export default function Landing() {
           </div>
           <p className="mt-3 text-xs text-muted">Sign in with email or Google. Try it with the built-in demo data.</p>
         </div>
-        <Reveal className="mt-12">
-          <img src="/landing/dashboard.jpg" alt="The Synapsed dashboard: insights found, top themes by business impact and the tone of what customers said" width={1440} height={900} className="mx-auto w-full max-w-5xl rounded-card border border-line shadow-lift" />
-        </Reveal>
+        <TiltShot />
       </section>
 
       <section id="how" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6">
         <h2 className="text-center text-2xl font-semibold tracking-tight text-ink sm:text-3xl">How it works</h2>
-        <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative">
+          <motion.span aria-hidden className="absolute top-[2.15rem] right-[12%] left-[12%] hidden h-px origin-left bg-accent/40 lg:block" initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 1.2, ease: 'easeOut' }} />
+        <ol className="relative mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((s, i) => (
             <li key={s.title}>
               <Reveal className="h-full rounded-card border border-line bg-card p-5 shadow-card">
@@ -90,6 +112,7 @@ export default function Landing() {
             </li>
           ))}
         </ol>
+        </div>
       </section>
 
       <section aria-labelledby="words" className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
@@ -157,10 +180,12 @@ export default function Landing() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pt-8 pb-20 sm:px-6">
-        <Reveal className="rounded-card bg-accent-gradient p-8 text-center text-white shadow-lift sm:p-12">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">See what your customers are really telling you.</h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-white/85">Start with the demo sandbox, or upload your own interviews and tickets.</p>
-          <Link to={user ? '/dashboard' : '/signup'} className={`${buttonVariants({ size: 'lg' })} mt-6 !bg-white !text-black hover:!bg-white/90`}>
+        <Reveal className="relative overflow-hidden rounded-card bg-accent-gradient p-8 text-center text-white shadow-lift sm:p-12">
+          <img src={glyphWhite} alt="" aria-hidden className="pointer-events-none absolute -right-10 -bottom-12 w-56 opacity-10 sm:-right-6 sm:w-80" />
+          <img src={markInverse} alt="" className="relative mx-auto mb-5 size-14 drop-shadow-lg" />
+          <h2 className="relative text-2xl font-semibold tracking-tight sm:text-3xl">See what your customers are really telling you.</h2>
+          <p className="relative mx-auto mt-2 max-w-xl text-sm text-white/85">Start with the demo sandbox, or upload your own interviews and tickets.</p>
+          <Link to={user ? '/dashboard' : '/signup'} className={`${buttonVariants({ size: 'lg' })} relative mt-6 !bg-white !text-black hover:!bg-white/90`}>
             {user ? 'Open your dashboard' : 'Get started free'}
           </Link>
         </Reveal>
