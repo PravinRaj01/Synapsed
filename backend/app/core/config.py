@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     atlassian_redirect_uri: str = ""  # https://<api>/api/v1/integrations/jira/callback
     integrations_secret_key: str = ""  # a Fernet key: encrypts stored tokens and signs the OAuth state
 
+    # Notion (optional): the same idea with one public Notion integration (OAuth). Blank means the Notion card says the
+    # server is not set up. The stored tokens use integrations_secret_key above.
+    notion_client_id: str = ""
+    notion_client_secret: str = ""
+    notion_redirect_uri: str = ""  # https://<api>/api/v1/integrations/notion/callback
+
     # The weekly email. SMTP login of the sending mailbox (a Gmail app password works); blank means no email is sent.
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465

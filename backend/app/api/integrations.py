@@ -19,6 +19,7 @@ from app.api.common import require_manager
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
 from app.core.database import user_tx
+from app.api.notion_integration import NotionConnectionOut, connection_out as notion_connection
 from app.integrations import jira, secrets as vault
 
 logger = logging.getLogger("synapsed.integrations")
@@ -42,6 +43,7 @@ class JiraConnectionOut(BaseModel):
 
 class WorkspaceIntegrationsOut(BaseModel):
     jira: JiraConnectionOut
+    notion: NotionConnectionOut
 
 
 class ConnectIn(BaseModel):
@@ -169,7 +171,7 @@ def _jira_call(user_id: UUID, workspace_id: UUID, call):
 def integrations(workspace_id: UUID, user: AuthUser = Depends(current_user)):
     with user_tx(user.id) as conn:
         role = _role(conn, workspace_id, user.id)
-        return {"jira": _out(_fetch(conn, workspace_id), role)}
+        return {"jira": _out(_fetch(conn, workspace_id), role), "notion": notion_connection(conn, workspace_id, role)}
 
 
 @router.post("/workspaces/{workspace_id}/integrations/jira/connect", response_model=ConnectOut)
