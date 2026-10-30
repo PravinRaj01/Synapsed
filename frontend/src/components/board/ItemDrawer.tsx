@@ -1,3 +1,4 @@
+import { WhoThisHelps } from '@/components/board/WhoThisHelps'
 import { WhyItRanks } from '@/components/report/WhyItRanks'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
@@ -98,6 +99,7 @@ export function ItemDrawer({ item, campaignId, onClose }: { item: RoadmapItem | 
                   <>
                     <hr className="border-line" />
                     <WhyItRanks themeId={item.theme_id} />
+                    <WhoThisHelps themeId={item.theme_id} campaignId={campaignId} />
                   </>
                 )}
                 <hr className="border-line" />

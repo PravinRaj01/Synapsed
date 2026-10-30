@@ -15,11 +15,12 @@ export function usePersonas(campaignId: string | null | undefined) {
   })
 }
 
-/** Write a persona for every segment with enough insights. Hand-written personas are left alone by the server. */
+/** Write a persona for every segment with enough insights, or only for the given segments. Hand-written personas are left alone by the server. */
 export function useGeneratePersonas(campaignId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => unwrap(api.POST('/api/v1/campaigns/{campaign_id}/personas/generate', { params: { path: { campaign_id: campaignId } }, body: {} })),
+    mutationFn: (segmentIds?: string[]) =>
+      unwrap(api.POST('/api/v1/campaigns/{campaign_id}/personas/generate', { params: { path: { campaign_id: campaignId } }, body: segmentIds ? { segment_ids: segmentIds } : {} })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key(campaignId) }),
   })
 }
@@ -48,6 +49,13 @@ export function useDeletePersona(campaignId: string) {
     mutationFn: (id: string) => unwrapEmpty(api.DELETE('/api/v1/personas/{persona_id}', { params: { path: { persona_id: id } } })),
     onSuccess: (_void, id) => queryClient.setQueryData<Persona[]>(key(campaignId), (list) => list?.filter((p) => p.id !== id)),
   })
+}
+
+/** How many pain points the segment has gained since a generated persona was written; 0 for one written by hand or up to date. */
+export function newSinceWritten(persona: Persona): number {
+  const a = persona.attributes
+  if (!a.generated || !persona.segment_id || a.insight_count == null || persona.current_insight_count == null) return 0
+  return Math.max(0, persona.current_insight_count - a.insight_count)
 }
 
 /** The fields of a persona that differ from an edit; null when nothing changed. */
