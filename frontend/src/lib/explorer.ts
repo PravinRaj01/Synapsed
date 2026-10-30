@@ -101,3 +101,10 @@ export function useInsights(campaignId: string | null | undefined, f: Filters) {
       ),
   })
 }
+
+/** The roadmap card to open for each theme: its highest-scoring card when it has more than one. */
+export function cardsByTheme(items: { id: string; theme_id: string | null; ice_score: number }[]): Record<string, string> {
+  const best: Record<string, { id: string; score: number }> = {}
+  for (const i of items) if (i.theme_id && (!best[i.theme_id] || i.ice_score > best[i.theme_id].score)) best[i.theme_id] = { id: i.id, score: i.ice_score }
+  return Object.fromEntries(Object.entries(best).map(([theme, b]) => [theme, b.id]))
+}

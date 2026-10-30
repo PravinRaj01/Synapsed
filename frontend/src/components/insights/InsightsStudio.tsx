@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, FileText, RotateCcw, Save } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { Button } from '@/components/ui/Button'
@@ -13,7 +14,9 @@ import { addChartTile, clickToFilter, moveInOrder, nudgeTile, removeTile, sameDo
 import { fileSlug } from '@/lib/report'
 import { saveDashboardPdf } from '@/lib/studioPdf'
 import { dashboardPayload, snapshotFrom } from '@/lib/studioShare'
+import { changeWorkflow } from '@/lib/studio'
 import { useStudioZoom } from '@/lib/studioZoom'
+import { addChartChain } from '@/lib/workflow/edit'
 import { useWide } from '@/lib/useWide'
 import { useDashboard } from '@/lib/useDashboard'
 import { chartKey } from '@/lib/useChartTiles'
@@ -38,6 +41,7 @@ function Studio({ campaignId }: { campaignId: string }) {
   const board = useDashboard(campaignId)
   const [fullscreen, setFullscreen] = useState<string | null>(null)
   const [makingPdf, setMakingPdf] = useState(false)
+  const navigate = useNavigate()
   const campaignName = useCampaigns().data?.find((c) => c.id === campaignId)?.name ?? 'Dashboard'
   const { doc, edit, cross, setCross, effective, results, matrix, facets, save, mine } = board
 
@@ -71,6 +75,23 @@ function Studio({ campaignId }: { campaignId: string }) {
     }
   }
 
+  // "Open in the builder": the chart as it is shown becomes a Source and a Chart in the campaign's workflow, and the builder opens on it.
+  const openInBuilder = async (tile: Tile) => {
+    const spec = effective[tile.id] ?? tile.spec
+    if (!spec) return
+    try {
+      const outcome = await changeWorkflow(queryClient, campaignId, (flow) => addChartChain(flow, spec, tile.title ?? spec.title ?? null))
+      if (!outcome.added) {
+        toast.error('The workflow already has the most nodes it can hold. Remove some in the builder first.')
+        return
+      }
+      toast.success('Added to the builder as a Source and a Chart.')
+      navigate('/laboratory/builder')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'It could not be sent to the builder.')
+    }
+  }
+
   const addChart = (chart: PromptChart, prompt: string) => {
     queryClient.setQueryData(chartKey(campaignId, chart.spec), chart.result) // it came with its data
     edit((d) => addChartTile(d, { spec: chart.spec, title: chart.title, prompt }))
@@ -89,7 +110,7 @@ function Studio({ campaignId }: { campaignId: string }) {
     }
     if (tile.kind === 'matrix') return <MatrixTile {...common} matrix={matrix} />
     if (tile.kind === 'forecast') return <ForecastTile tile={tile} campaignId={campaignId} wide={wide} onRemove={common.onRemove} onNudge={common.onNudge} onMove={common.onMove} />
-    return <ChartTile {...common} spec={effective[tile.id] ?? null} query={results[tile.id]} facets={facets.data} onChange={(change) => edit((d) => setTile(d, tile.id, change))} onFullScreen={() => setFullscreen(tile.id)} />
+    return <ChartTile {...common} spec={effective[tile.id] ?? null} query={results[tile.id]} facets={facets.data} onChange={(change) => edit((d) => setTile(d, tile.id, change))} onFullScreen={() => setFullscreen(tile.id)} onOpenInBuilder={board.canManage ? () => void openInBuilder(tile) : undefined} />
   }
 
   return (

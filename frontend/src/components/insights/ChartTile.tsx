@@ -82,10 +82,12 @@ type Props = {
   onNudge: (how: Nudge) => void
   onMove: (direction: -1 | 1) => void
   onFullScreen: () => void
+  /** Owners and PMs only: build this chart into the campaign's workflow and open the builder. */
+  onOpenInBuilder?: () => void
 }
 
 /** A chart on the dashboard: its title and what it counts, its own filters, a chart or table view, and a menu. */
-export function ChartTile({ tile, spec, query, cross, facets, wide, onCross, onChange, onRemove, onNudge, onMove, onFullScreen }: Props) {
+export function ChartTile({ tile, spec, query, cross, facets, wide, onCross, onChange, onRemove, onNudge, onMove, onFullScreen, onOpenInBuilder }: Props) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [editing, setEditing] = useState(false)
   const result = query?.data
@@ -116,6 +118,7 @@ export function ChartTile({ tile, spec, query, cross, facets, wide, onCross, onC
           <Menu.Item className={item} onSelect={onFullScreen}>Open full screen</Menu.Item>
           <Menu.Item className={item} onSelect={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'Show as a table' : 'Show as a chart'}</Menu.Item>
           <Menu.Item className={item} onSelect={() => setEditing((e) => !e)}>{editing ? 'Hide this chart’s filters' : 'Filter this chart'}</Menu.Item>
+          {onOpenInBuilder && <Menu.Item className={item} onSelect={onOpenInBuilder}>Open in the builder</Menu.Item>}
         </>
       }
     >

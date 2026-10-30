@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { stableKey } from '../canvases'
-import { canConnect, inputOf, runOrder, validate, whyNot } from './compile'
-import { addNode, connect, freeSpot, moveNode, removeEdges, removeNodes, setConfig, setInput } from './edit'
+import { canConnect, inputOf, MAX_NODES, runOrder, validate, whyNot } from './compile'
+import type { ChartSpec } from '../charts'
+import { addChartChain, addNode, connect, freeSpot, moveNode, removeEdges, removeNodes, setConfig, setInput } from './edit'
 import { groupingNumbers, groupingOf, KINDS, NODE_TYPES, toDoc, type Doc } from './registry'
 import { STARTER } from './starter'
 import { summarize } from './summary'
@@ -217,5 +218,47 @@ describe('theme grouping', () => {
     const doc = setConfig(line('source', 'analyse'), 'analyse-1', { ...groupingNumbers('stricter'), roadmap: false })
     expect(summarize(doc.nodes[1])).toBe('Stricter theme grouping, roadmap untouched')
     expect(summarize(line('source', 'analyse').nodes[1])).toBe('Balanced theme grouping')
+  })
+})
+
+describe('sending a Studio chart to the workflow', () => {
+  const spec: ChartSpec = { type: 'bar', x: 'segment', y: 'insights', split_by: null, filters: [{ field: 'sentiment', values: ['negative'] }], limit: 8, title: 'By segment', since: null, until: null, resources: [] }
+
+  it('adds a Source of all sources feeding a Chart that holds the spec as shown, below what is there', () => {
+    const { doc, added } = addChartChain(STARTER, spec, 'My chart')
+    expect(added).toBe(true)
+    const source = doc.nodes.at(-2)!
+    const chart = doc.nodes.at(-1)!
+    expect([source.type, chart.type]).toEqual(['source', 'chart'])
+    expect(source.config).toMatchObject({ mode: 'all' })
+    expect(chart.config).toEqual({ spec: { ...spec, title: 'My chart' } })
+    expect(doc.edges.at(-1)).toMatchObject({ source: source.id, target: chart.id })
+    expect(source.position.y).toBeGreaterThan(Math.max(...STARTER.nodes.map((n) => n.position.y)))
+    expect(doc.nodes.slice(0, STARTER.nodes.length)).toEqual(STARTER.nodes) // nothing already built moved
+    expect(validate(doc).filter((i) => i.blocksSave)).toEqual([]) // the server would accept it
+  })
+
+  it("keeps the spec's own title when the tile has none, and has none when neither does", () => {
+    expect(addChartChain(STARTER, spec, null).doc.nodes.at(-1)!.config).toMatchObject({ spec: { title: 'By segment' } })
+    expect(addChartChain(STARTER, { ...spec, title: null }, null).doc.nodes.at(-1)!.config).toMatchObject({ spec: { title: null } })
+  })
+
+  it('starts at the corner of an empty workflow', () => {
+    const { doc } = addChartChain({ v: 1, nodes: [], edges: [] }, spec, null)
+    expect(doc.nodes.map((n) => n.position)).toEqual([{ x: 0, y: 0 }, { x: 300, y: 0 }])
+  })
+
+  it('makes a separate chain each time', () => {
+    const twice = addChartChain(addChartChain(STARTER, spec, 'one').doc, spec, 'two').doc
+    expect(twice.nodes).toHaveLength(STARTER.nodes.length + 4)
+    expect(new Set(twice.nodes.map((n) => n.id)).size).toBe(twice.nodes.length)
+    expect(twice.edges).toHaveLength(STARTER.edges.length + 2)
+  })
+
+  it('leaves a full workflow alone', () => {
+    const full: Doc = { v: 1, nodes: Array.from({ length: MAX_NODES - 1 }, (_, i) => ({ id: 'source-' + (i + 1), type: 'source' as const, position: { x: i * 10, y: 0 }, config: { mode: 'all' as const } })), edges: [] }
+    const result = addChartChain(full, spec, null)
+    expect(result.added).toBe(false)
+    expect(result.doc).toBe(full)
   })
 })

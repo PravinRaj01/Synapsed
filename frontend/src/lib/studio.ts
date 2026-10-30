@@ -1,8 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { api, unwrap } from './api'
-import { CanvasConflict, saveCanvas, type DashboardDoc } from './canvases'
+import { CanvasConflict, saveCanvas, type DashboardDoc, type WorkflowDoc } from './canvases'
 import { defaultDashboard, MAX_TILES, toDoc, type Doc } from './dashboard'
+import { toDoc as toWorkflowDoc, type Doc as WorkflowDocState } from './workflow/registry'
+import { STARTER } from './workflow/starter'
 
 type CanvasOut = components['schemas']['CanvasOut']
 const MAIN = 'Main' // the campaign's dashboard, the one the Insights Studio opens
@@ -46,4 +48,38 @@ export async function changeDashboard(queryClient: QueryClient, campaignId: stri
     }
   }
   throw new Error('The dashboard was changed by someone else while this was being added. Try again.')
+}
+
+const MAIN_WORKFLOW = 'Main' // the campaign's workflow, the one the builder opens
+
+/**
+ * Change the campaign's saved workflow from outside the builder (a chart sent over from the Insights Studio), the way
+ * changeDashboard does for the dashboard: on what is saved now, starting from the builder's starter when nothing is saved,
+ * with one more try on someone else's version if they saved at the same moment. `change` says whether it could add anything.
+ */
+export async function changeWorkflow(queryClient: QueryClient, campaignId: string, change: (doc: WorkflowDocState) => { doc: WorkflowDocState; added: boolean }): Promise<AddResult> {
+  const path = { path: { campaign_id: campaignId } }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const list = await unwrap(api.GET('/api/v1/campaigns/{campaign_id}/canvases', { params: { ...path, query: { kind: 'workflow' } } }))
+    const chosen = list.find((c) => c.name === MAIN_WORKFLOW) ?? list[0]
+    let canvas: CanvasOut | null = null
+    let base: WorkflowDocState = STARTER
+    if (chosen) {
+      canvas = await unwrap(api.GET('/api/v1/canvases/{canvas_id}', { params: { path: { canvas_id: chosen.id } } }))
+      base = toWorkflowDoc(canvas.doc as unknown as WorkflowDoc)
+    }
+    const result = change(base)
+    if (!result.added) return { added: false, reason: 'full' }
+    try {
+      const saved = canvas
+        ? await saveCanvas(canvas.id, { doc: result.doc as WorkflowDoc, version: canvas.version })
+        : await unwrap(api.POST('/api/v1/campaigns/{campaign_id}/canvases', { params: path, body: { kind: 'workflow', name: MAIN_WORKFLOW, doc: result.doc as unknown as Record<string, unknown> } }))
+      queryClient.setQueryData(['canvas', saved.id], saved) // the builder holds a saved workflow until told otherwise (see useCanvas)
+      await queryClient.invalidateQueries({ queryKey: ['canvases', campaignId] })
+      return { added: true }
+    } catch (e) {
+      if (!(e instanceof CanvasConflict)) throw e // someone saved first: look again and apply the change to theirs
+    }
+  }
+  throw new Error('The workflow was changed by someone else while this was being added. Try again.')
 }

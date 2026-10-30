@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { activeFilters, filtersFromParams, NO_FILTERS, pageCount, paramsFromFilters, rangeText } from './explorer'
+import { activeFilters, cardsByTheme, filtersFromParams, NO_FILTERS, pageCount, paramsFromFilters, rangeText } from './explorer'
 
 const read = (s: string) => filtersFromParams(new URLSearchParams(s))
+
+describe('which roadmap card a theme opens', () => {
+  it('is the card with the highest score, and themes without a card have none', () => {
+    expect(cardsByTheme([
+      { id: 'a', theme_id: 't1', ice_score: 100 }, { id: 'b', theme_id: 't1', ice_score: 300 }, { id: 'c', theme_id: 't2', ice_score: 5 }, { id: 'd', theme_id: null, ice_score: 999 },
+    ])).toEqual({ t1: 'b', t2: 'c' })
+    expect(cardsByTheme([])).toEqual({})
+  })
+})
 
 describe('the explorer filters in the address', () => {
   it('reads an empty address as everything, strongest first, page one', () => {

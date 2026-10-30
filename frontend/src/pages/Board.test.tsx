@@ -48,7 +48,7 @@ const prdBody = (title = 'Reliable report exports') => ({
   },
 })
 
-type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; jira?: boolean; notion?: 'connected' | 'not_connected' | 'reconnect'; notionUrl?: string; fail?: boolean; role?: string }
+type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; card?: string; jira?: boolean; notion?: 'connected' | 'not_connected' | 'reconnect'; notionUrl?: string; fail?: boolean; role?: string }
 let state: World & { items: ReturnType<typeof initial> }
 
 function setup(over: World = {}) {
@@ -74,7 +74,7 @@ function setup(over: World = {}) {
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/roadmap/board']}>
+      <MemoryRouter initialEntries={[state.card ? `/roadmap/board?card=${state.card}` : '/roadmap/board']}>
         <Routes>
           <Route path="/roadmap/:view" element={<Roadmap />} />
         </Routes>
@@ -329,6 +329,18 @@ describe('PRD studio', () => {
     const dialog = await openCard(user)
     expect(await within(dialog).findByRole('link', { name: 'Connect Jira in Settings' })).toHaveAttribute('href', '/settings')
     expect(within(dialog).queryByRole('button', { name: 'Create Jira issue' })).not.toBeInTheDocument()
+  })
+
+  it('opens a card\'s panel straight from a link, such as the one in the pain-point explorer', async () => {
+    setup({ card: 'a' })
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Fix large report exports')).toBeInTheDocument()
+  })
+
+  it('ignores a link to a card that is not on the board', async () => {
+    setup({ card: 'gone' })
+    await screen.findByRole('region', { name: /^Now:/ })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('shows the Notion button when the workspace has connected Notion, and sends the PRD there', async () => {
