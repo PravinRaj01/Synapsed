@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { rippleFrames } from '@/lib/ripple'
 
 export type Theme = 'light' | 'dark'
 
@@ -8,14 +9,22 @@ export type Origin = { x: number; y: number }
 
 type ThemeState = { theme: Theme; toggle: (origin?: Origin) => void; set: (theme: Theme, origin?: Origin) => void }
 
-/** Switch with a circular reveal from `origin` where the browser can (View Transitions) and motion is welcome; otherwise switch at once. */
+const REVEAL_MS = 750
+
+/** Switch with a wavy, spreading reveal from `origin` where the browser can (View Transitions) and motion is welcome; otherwise switch at once. */
 function animated(change: () => void, origin?: Origin) {
   const root = document.documentElement
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   if (!origin || reduced || typeof document.startViewTransition !== 'function') return change()
-  root.style.setProperty('--vt-x', `${origin.x}px`)
-  root.style.setProperty('--vt-y', `${origin.y}px`)
-  document.startViewTransition(change)
+  const transition = document.startViewTransition(change)
+  // once the browser has both screenshots, grow the new one through a rippling outline
+  void transition?.ready?.then(
+    () => root.animate(
+      { clipPath: rippleFrames(origin, window.innerWidth, window.innerHeight) },
+      { duration: REVEAL_MS, easing: 'linear', pseudoElement: '::view-transition-new(root)' },
+    ),
+    () => undefined,
+  )
 }
 
 /** The theme the page already has: index.html sets data-theme before first paint. */

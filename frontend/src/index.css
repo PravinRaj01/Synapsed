@@ -249,17 +249,13 @@
 .anim-menu[data-state='open'] { animation: menu-in 140ms ease-out; }
 .anim-menu[data-state='closed'] { animation: menu-out 100ms ease-in; }
 
-/* Switching theme: the new colours spread from the button that was pressed (browsers without View Transitions just switch). */
-@keyframes theme-reveal {
-  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%)); }
-  to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
-}
+/* Switching theme: the new colours spread from the button that was pressed as a wavy outline, which stores/theme.ts animates with
+   lib/ripple.ts (browsers without View Transitions just switch). Here, only keep the two screens stacked and unblended. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
-::view-transition-new(root) { animation: theme-reveal 480ms ease-out; }
 ::view-transition-old(root) { z-index: 0; }
 ::view-transition-new(root) { z-index: 1; }
 

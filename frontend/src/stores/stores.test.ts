@@ -29,12 +29,26 @@ describe('theme', () => {
     Object.assign(document, { startViewTransition: start })
     useTheme.getState().toggle({ x: 10, y: 20 })
     expect(start).toHaveBeenCalledTimes(1)
-    expect(document.documentElement.style.getPropertyValue('--vt-x')).toBe('10px')
-    expect(document.documentElement.style.getPropertyValue('--vt-y')).toBe('20px')
     expect(useTheme.getState().theme).toBe('dark') // the change itself runs inside the transition
     useTheme.getState().toggle() // without a button (a menu item), no animation is started
     expect(start).toHaveBeenCalledTimes(1)
     expect(useTheme.getState().theme).toBe('light')
+    Reflect.deleteProperty(document, 'startViewTransition')
+  })
+
+  it('grows the new screen through a rippling outline once the transition is ready', async () => {
+    const animate = vi.fn()
+    Object.assign(document.documentElement, { animate })
+    Object.assign(document, { startViewTransition: (change: () => void) => { change(); return { ready: Promise.resolve() } } })
+    useTheme.getState().toggle({ x: 10, y: 20 })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(animate).toHaveBeenCalledTimes(1)
+    const [keyframes, options] = animate.mock.calls[0]
+    expect(keyframes.clipPath.length).toBeGreaterThan(10)
+    expect(keyframes.clipPath[0]).toMatch(/^polygon\(/)
+    expect(options).toMatchObject({ pseudoElement: '::view-transition-new(root)', easing: 'linear' })
+    Reflect.deleteProperty(document.documentElement, 'animate')
     Reflect.deleteProperty(document, 'startViewTransition')
   })
 
