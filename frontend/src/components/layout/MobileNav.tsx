@@ -19,8 +19,8 @@ export function MobileNav() {
         <Menu className="size-5" aria-hidden />
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 lg:hidden" />
-        <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-canvas p-4 shadow-lift outline-none lg:hidden">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-50 bg-black/40 lg:hidden" />
+        <Dialog.Content aria-describedby={undefined} className="anim-drawer-left fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-canvas p-4 shadow-lift outline-none lg:hidden">
           <div className="mb-4 flex items-center justify-between">
             <Logo />
             <Dialog.Close aria-label="Close menu" className="grid size-9 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink">

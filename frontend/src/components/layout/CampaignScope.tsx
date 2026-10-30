@@ -33,7 +33,7 @@ export function CampaignScope({ block = false }: { block?: boolean }) {
         <ChevronDown className={cn('size-4 shrink-0 text-muted', block && 'ml-auto')} aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="start" sideOffset={8} className={cn('z-50 min-w-60 rounded-card border border-line bg-card p-2 shadow-lift', block && 'w-[var(--radix-dropdown-menu-trigger-width)]')}>
+        <Menu.Content align="start" sideOffset={8} className={cn('anim-menu z-50 min-w-60 rounded-card border border-line bg-card p-2 shadow-lift', block && 'w-[var(--radix-dropdown-menu-trigger-width)]')}>
           <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">Campaign</Menu.Label>
           {campaigns.map((c) => (
             <Menu.Item key={c.id} onSelect={() => setCampaign(c.id)} className="flex cursor-pointer items-center justify-between gap-3 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">

@@ -18,8 +18,8 @@ export function FullScreenChart({ title, spec, result, picked, onPick, onClose }
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content aria-describedby={undefined} className="fixed inset-3 z-50 flex flex-col rounded-card border border-line bg-card p-5 shadow-lift outline-none sm:inset-6">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Content aria-describedby={undefined} className="anim-dialog fixed inset-3 z-50 flex flex-col rounded-card border border-line bg-card p-5 shadow-lift outline-none sm:inset-6">
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Dialog.Title className="min-w-0 flex-1 truncate text-lg font-semibold text-ink">{title}</Dialog.Title>
             <SegmentedControl<'chart' | 'table'> label={`${title}: chart or table`} value={view} onChange={setView} options={[{ value: 'chart', label: 'Chart' }, { value: 'table', label: 'Table' }]} className="[&_button]:px-3 [&_button]:py-1 [&_button]:text-xs" />

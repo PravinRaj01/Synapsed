@@ -47,7 +47,7 @@ export function TileFrame({ title, subtitle, badge, draggable, actions, arrange,
             <MoreHorizontal className="size-4" aria-hidden />
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content align="end" sideOffset={6} className="z-50 min-w-52 rounded-card border border-line bg-card p-2 shadow-lift">
+            <Menu.Content align="end" sideOffset={6} className="anim-menu z-50 min-w-52 rounded-card border border-line bg-card p-2 shadow-lift">
               {actions}
               {actions && <Menu.Separator className="my-1 h-px bg-line" />}
               <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">Arrange</Menu.Label>

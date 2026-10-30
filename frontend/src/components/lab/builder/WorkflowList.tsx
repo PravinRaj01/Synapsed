@@ -45,7 +45,7 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
                 <Button size="sm" disabled={doc.nodes.length >= MAX_NODES}><Plus className="size-4" aria-hidden /> Add a node</Button>
               </Menu.Trigger>
               <Menu.Portal>
-                <Menu.Content align="end" sideOffset={6} collisionPadding={12} className="z-50 min-w-52 rounded-card border border-line bg-card p-2 shadow-lift">
+                <Menu.Content align="end" sideOffset={6} collisionPadding={12} className="anim-menu z-50 min-w-52 rounded-card border border-line bg-card p-2 shadow-lift">
                   {PALETTE_ORDER.map((type) => {
                     const Icon = KINDS[type].icon
                     return (
@@ -94,8 +94,8 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
 
       <Dialog.Root open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <Dialog.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-card border border-line bg-card p-4 shadow-lift outline-none">
+          <Dialog.Overlay className="anim-overlay fixed inset-0 z-50 bg-black/40" />
+          <Dialog.Content aria-describedby={undefined} className="anim-sheet fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-card border border-line bg-card p-4 shadow-lift outline-none">
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="text-base font-semibold text-ink">{open ? KINDS[open.type].label : ''}</Dialog.Title>
               <Dialog.Close aria-label="Close settings" className="grid size-9 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink"><X className="size-5" aria-hidden /></Dialog.Close>

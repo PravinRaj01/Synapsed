@@ -85,8 +85,8 @@ export function DeleteCampaign({ campaign }: { campaign: Campaign }) {
           <Button variant="secondary" size="sm">Delete campaign…</Button>
         </Dialog.Trigger>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-6 shadow-lift outline-none">
+          <Dialog.Overlay className="anim-overlay fixed inset-0 z-50 bg-black/40" />
+          <Dialog.Content aria-describedby={undefined} className="anim-dialog fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-6 shadow-lift outline-none">
             <div className="mb-5 space-y-4">
               <StepProgress step={at + 1} total={steps.length} label="Deletion progress" />
               <div className="flex items-start justify-between gap-4">

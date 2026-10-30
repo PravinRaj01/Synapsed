@@ -73,8 +73,8 @@ export function ItemDrawer({ item, campaignId, onClose }: { item: RoadmapItem | 
   return (
     <Dialog.Root open={!!item} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
-        <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col border-l border-line bg-card shadow-lift outline-none">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Content aria-describedby={undefined} className="anim-drawer-right fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col border-l border-line bg-card shadow-lift outline-none">
           {item && (
             <>
               <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">

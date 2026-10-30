@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { AlertTriangle, CheckCircle2, FileText, Loader2, Plus, Upload, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -146,14 +147,15 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
 
       {items.length > 0 && (
         <ul className="space-y-2" aria-label="Files to add">
+          <AnimatePresence initial={false}>
           {items.map((i) => (
-            <li key={i.id} className="rounded-inner bg-inner p-3">
+            <motion.li key={i.id} className="rounded-inner bg-inner p-3" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
               <div className="flex items-center gap-3">
                 <FileText className="size-4 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">{i.file.name}</span>
                 <span className="shrink-0 text-xs text-muted">{formatBytes(i.file.size)}</span>
                 {i.state === 'sending' && <Loader2 className="size-4 animate-spin text-accent" aria-label="Uploading" />}
-                {i.state === 'done' && <CheckCircle2 className="size-4 text-positive" aria-label="Added" />}
+                {i.state === 'done' && <motion.span className="inline-flex" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.22, ease: 'easeOut' }}><CheckCircle2 className="size-4 text-positive" aria-label="Added" /></motion.span>}
                 {(i.state === 'error' || i.refused) && <AlertTriangle className="size-4 text-negative" aria-label="Problem" />}
                 {i.state === 'ready' && (
                   <button type="button" aria-label={`Remove ${i.file.name}`} onClick={() => setItems((l) => l.filter((x) => x.id !== i.id))} className="text-muted hover:text-ink">
@@ -163,7 +165,7 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
               </div>
               {i.state === 'sending' && (
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(i.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${i.file.name}`}>
-                  <div className="h-full rounded-full bg-accent-gradient transition-[width]" style={{ width: `${Math.round(i.progress * 100)}%` }} />
+                  <div className="h-full rounded-full bg-accent-gradient transition-[width] duration-300 ease-out" style={{ width: `${Math.round(i.progress * 100)}%` }} />
                 </div>
               )}
               {(i.refused || i.error) && (
@@ -172,8 +174,9 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
                 </p>
               )}
               {i.results && <ul className="mt-2 space-y-1.5">{i.results.map((r) => <ResultNote key={r.id} r={r} />)}</ul>}
-            </li>
+            </motion.li>
           ))}
+          </AnimatePresence>
         </ul>
       )}
 
@@ -361,8 +364,8 @@ export function AddSources({ campaignId, segments }: { campaignId: string; segme
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
-        <Dialog.Content aria-labelledby={titleId} onInteractOutside={keepOpen} onEscapeKeyDown={keepOpen} className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-6 shadow-lift outline-none">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Content aria-labelledby={titleId} onInteractOutside={keepOpen} onEscapeKeyDown={keepOpen} className="anim-dialog fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-6 shadow-lift outline-none">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <Dialog.Title id={titleId} className="text-lg font-semibold text-ink">Add sources</Dialog.Title>
