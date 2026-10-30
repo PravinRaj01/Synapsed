@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { api, unwrap } from './api'
 
@@ -10,6 +10,15 @@ export function useExecutiveReport(campaignId: string | null | undefined) {
     queryKey: ['executive-report', campaignId],
     enabled: !!campaignId,
     queryFn: () => unwrap(api.GET('/api/v1/campaigns/{campaign_id}/executive-report', { params: { path: { campaign_id: campaignId! } } })),
+  })
+}
+
+/** Rebuild the whole report now and write its summary again (owners and PMs). The new report replaces what is on screen. */
+export function useRefreshExecutiveReport(campaignId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/campaigns/{campaign_id}/executive-report/refresh', { params: { path: { campaign_id: campaignId } } })),
+    onSuccess: (report) => queryClient.setQueryData(['executive-report', campaignId], report),
   })
 }
 

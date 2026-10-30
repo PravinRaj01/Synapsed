@@ -1,11 +1,11 @@
-import { Download, FileText, Printer } from 'lucide-react'
+import { Download, FileText, Printer, RefreshCw } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card, CardTitle, InnerCard } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
-import { ORDER, QUADRANT_HINT, healthTone, savePdf, useExecutiveReport, type ExecutiveReport as Report } from '@/lib/executive'
+import { ORDER, QUADRANT_HINT, healthTone, savePdf, useExecutiveReport, useRefreshExecutiveReport, type ExecutiveReport as Report } from '@/lib/executive'
 import { fileSlug } from '@/lib/report'
 import { useCanManage } from '@/lib/workspaces'
 import { SendToNotion } from '@/components/share/SendToNotion'
@@ -240,6 +240,21 @@ export function ExecutiveReportView({ report, share }: { report: Report; share?:
   )
 }
 
+/** Reload the whole report and write the summary again. The numbers already rebuild on every visit; the summary only changes when the facts do. */
+function RefreshReport({ campaignId }: { campaignId: string }) {
+  const refresh = useRefreshExecutiveReport(campaignId)
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={refresh.isPending}
+      onClick={() => refresh.mutate(undefined, { onSuccess: () => toast.success('The report is up to date.'), onError: (e) => toast.error(e.message) })}
+    >
+      <RefreshCw className={refresh.isPending ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden /> {refresh.isPending ? 'Refreshing…' : 'Refresh'}
+    </Button>
+  )
+}
+
 export default function ExecutiveReportTab({ campaignId }: { campaignId: string }) {
   const report = useExecutiveReport(campaignId)
   const canManage = useCanManage()
@@ -255,7 +270,7 @@ export default function ExecutiveReportTab({ campaignId }: { campaignId: string 
   return (
     <ExecutiveReportView
       report={report.data}
-      share={<><SendToNotion campaignId={campaignId} />{canManage && <ShareDialog campaignId={campaignId} kind="report" />}</>}
+      share={<>{canManage && <RefreshReport campaignId={campaignId} />}<SendToNotion campaignId={campaignId} />{canManage && <ShareDialog campaignId={campaignId} kind="report" />}</>}
     />
   )
 }

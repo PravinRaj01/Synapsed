@@ -627,6 +627,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/executive-report/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Executive Report
+         * @description The report rebuilt now, with the written summary written again. Owners and PMs only: it can spend a model call.
+         */
+        post: operations["refresh_executive_report_api_v1_campaigns__campaign_id__executive_report_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/share-links": {
         parameters: {
             query?: never;
@@ -5654,6 +5674,37 @@ export interface operations {
         };
     };
     executive_report_api_v1_campaigns__campaign_id__executive_report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutiveReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_executive_report_api_v1_campaigns__campaign_id__executive_report_refresh_post: {
         parameters: {
             query?: never;
             header?: never;
