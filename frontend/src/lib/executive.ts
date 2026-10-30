@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { api, unwrap } from './api'
 
@@ -79,4 +79,11 @@ export async function savePdf(root: HTMLElement, filename: string): Promise<void
     pdf.addImage(shots[i].toDataURL('image/jpeg', JPEG_QUALITY), 'JPEG', MARGIN + (width - w) / 2, p.y, w, heights[i] * p.scale)
   })
   pdf.save(filename)
+}
+
+/** Create a Notion page from the report as it is now. Each send is a new page; the answer carries its address. */
+export function useSendReportToNotion(campaignId: string) {
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/campaigns/{campaign_id}/executive-report/notion', { params: { path: { campaign_id: campaignId } } })),
+  })
 }

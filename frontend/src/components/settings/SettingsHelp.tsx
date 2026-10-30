@@ -31,8 +31,9 @@ const HELP: Record<SettingsView, { title: string; points: string[] }> = {
   integrations: {
     title: 'About integrations',
     points: [
-      'Connect once, then send a roadmap card’s PRD to Jira as an issue.',
-      'You sign in on Atlassian’s own page. Synapsed never sees your password.',
+      'Connect once, then send a roadmap card’s PRD to Jira as an issue, or to Notion as a page.',
+      'The executive report can be sent to Notion too.',
+      'You sign in on Atlassian’s or Notion’s own page. Synapsed never sees your password.',
       'Only an owner or PM can connect or disconnect.',
     ],
   },

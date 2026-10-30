@@ -18,6 +18,7 @@ export const PRIVACY: LegalSection[] = [
           <><strong>Your workspace:</strong> the company, industry, product and campaign details you enter, and the members of the workspace with their roles.</>,
           <><strong>Your research:</strong> the files and text you upload, transcripts of audio you upload, and what the analysis produces from them (insights, themes, roadmap items, PRDs, chat history).</>,
           <><strong>Jira connection (optional):</strong> if an owner or PM connects Jira, Synapsed stores the Jira site name and address, the chosen project and issue type, and the access and refresh tokens Atlassian issues. The tokens are encrypted and are never shown in the app. Synapsed does not store your Atlassian password, does not copy Jira users or account IDs, and keeps no copy of your Jira issues beyond the issue key of each PRD it sent.</>,
+          <><strong>Notion connection (optional):</strong> if an owner or PM connects Notion, Synapsed stores the name of your Notion workspace, the page you chose to send to, and the access token Notion issues. The token is encrypted and is never shown in the app. Synapsed does not store your Notion password, does not read your other Notion pages, and keeps no copy of what it sent beyond the address of the page it made for each PRD.</>,
         ]}
       />
     ),
@@ -61,6 +62,7 @@ export const PRIVACY: LegalSection[] = [
                 ['Groq, Google (Gemini), AI Singapore (SEA-LION)', 'AI models that transcribe audio, analyse research, answer chat questions and write PRDs', 'The scrubbed text or audio being processed, one request at a time'],
                 ['Google', 'Sign in with Google, and the sender of sign-in emails', 'Your email address and basic profile'],
                 ['Atlassian', 'Jira, only if you connect it', 'The PRD you choose to send, as an issue'],
+                ['Notion', 'Notion, only if you connect it', 'The PRD or executive report you choose to send, as a page'],
               ].map(([service, job, data]) => (
                 <tr key={service} className="border-t border-line">
                   <th scope="row" className="py-2 pr-3 font-medium text-ink">{service}</th>

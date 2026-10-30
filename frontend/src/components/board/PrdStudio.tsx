@@ -10,7 +10,7 @@ import { downloadText } from '@/lib/download'
 import { printSection } from '@/lib/print'
 import { useIntegrations } from '@/lib/integrations'
 import { useActiveWorkspaceId } from '@/lib/workspaces'
-import { useDeletePrd, useGeneratePrd, usePrd, usePrdVersions, useSendToJira } from '@/lib/roadmap'
+import { useDeletePrd, useGeneratePrd, usePrd, usePrdVersions, useSendToJira, useSendToNotion } from '@/lib/roadmap'
 import { PrdDocument } from './PrdDocument'
 
 /** Counts seconds while `running`, from zero each time it starts. */
@@ -34,8 +34,10 @@ export function PrdStudio({ item }: { item: RoadmapItem }) {
   const generate = useGeneratePrd(item.id)
   const remove = useDeletePrd(item.id)
   const jira = useSendToJira(item.id)
+  const notion = useSendToNotion(item.id)
   const integrations = useIntegrations(useActiveWorkspaceId())
   const jiraStatus = integrations.data?.jira
+  const notionStatus = integrations.data?.notion
   const [picked, setPicked] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [issueUrl, setIssueUrl] = useState<string | null>(null)
@@ -63,6 +65,15 @@ export function PrdStudio({ item }: { item: RoadmapItem }) {
       toast.success(`Created ${issue.jira_issue_key} in Jira.`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Jira did not accept it.')
+    }
+  }
+
+  async function sendToNotion(id: string) {
+    try {
+      await notion.mutateAsync(id)
+      toast.success('Sent to Notion.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Notion did not accept it.')
     }
   }
 
@@ -140,6 +151,24 @@ export function PrdStudio({ item }: { item: RoadmapItem }) {
                         Open <ExternalLink className="size-3" aria-hidden />
                       </a>
                     )}
+                  </span>
+                )}
+                {notionStatus?.status === 'connected' && !prd.data.notion_url && (
+                  <Button variant="secondary" size="sm" loading={notion.isPending} onClick={() => sendToNotion(prd.data.id)}>
+                    <Send className="size-3.5" aria-hidden /> Send to Notion
+                  </Button>
+                )}
+                {notionStatus?.available && notionStatus.status !== 'connected' && !prd.data.notion_url && (
+                  <Link to="/settings/integrations" className="text-xs font-medium text-accent hover:underline">
+                    {notionStatus.status === 'reconnect' ? 'Reconnect Notion in Settings' : notionStatus.status === 'not_connected' ? 'Connect Notion in Settings' : 'Finish setting up Notion in Settings'}
+                  </Link>
+                )}
+                {prd.data.notion_url && (
+                  <span className="flex items-center gap-1.5 text-xs text-muted">
+                    In Notion
+                    <a href={prd.data.notion_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                      Open <ExternalLink className="size-3" aria-hidden />
+                    </a>
                   </span>
                 )}
                 {confirmDelete ? (

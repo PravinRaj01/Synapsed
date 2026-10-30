@@ -26,13 +26,19 @@ import Settings from './Settings'
 const base = { available: true, status: 'not_connected', can_manage: true, site_name: null, site_url: null, project_key: null, project_name: null, issue_type: null }
 const connected = { ...base, status: 'connected', site_name: 'Acme', site_url: 'https://acme.atlassian.net', project_key: 'SYN', project_name: 'Synapsed', issue_type: 'Task' }
 let jira: Record<string, unknown>
+const notionBase = { available: true, status: 'not_connected', can_manage: true, workspace_name: null, page_title: null }
+const notionConnected = { ...notionBase, status: 'connected', workspace_name: 'Acme Notion', page_title: 'Product docs' }
+let notion: Record<string, unknown>
+let notionPages: typeof NOTION_PAGES
+const NOTION_PAGES = [{ id: 'pg-1', title: 'Product docs', url: 'https://notion.so/pg-1' }, { id: 'pg-2', title: 'Research notes', url: 'https://notion.so/pg-2' }]
 
 function setup(state: Record<string, unknown> | null, url = '/settings/integrations') {
   jira = state as never
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [{ id: 'c1', workspace_id: 'w1', name: 'Research' }] }
     if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', domain: null, target_audience: null, owner_role: null, role: 'owner', campaigns: 1 }] }
-    if (path === '/api/v1/workspaces/{workspace_id}/integrations') return jira ? { data: { jira } } : { error: { detail: 'The server is waking up' } }
+    if (path === '/api/v1/workspaces/{workspace_id}/integrations') return jira ? { data: { jira, notion } } : { error: { detail: 'The server is waking up' } }
+    if (path === '/api/v1/workspaces/{workspace_id}/integrations/notion/pages') return { data: notionPages }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/sites') return { data: [{ id: 's1', name: 'Acme', url: 'https://acme.atlassian.net' }, { id: 's2', name: 'Beta', url: 'https://beta.atlassian.net' }] }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/projects') return { data: [{ key: 'SYN', name: 'Synapsed' }, { key: 'OPS', name: 'Ops' }] }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/projects/{project_key}/issue-types') return { data: [{ id: '1', name: 'Bug' }, { id: '2', name: 'Task' }] }
@@ -54,6 +60,8 @@ beforeEach(() => {
   for (const m of Object.values(http)) m.mockReset()
   Object.values(toast).forEach((f) => f.mockReset())
   useCampaign.setState({ campaignId: 'c1' })
+  notion = notionBase
+  notionPages = NOTION_PAGES
 })
 
 describe('Settings: Jira', () => {
@@ -153,7 +161,118 @@ describe('Settings: Jira', () => {
 
   it('says what went wrong when the status cannot be loaded', async () => {
     setup(null)
-    expect(await screen.findByText(/waking up/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect((await screen.findAllByText(/waking up/)).length).toBeGreaterThan(0) // each card says so
+    expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Settings: Notion', () => {
+  it('says so when the server has no Notion integration', async () => {
+    notion = { ...notionBase, available: false }
+    setup(connected)
+    expect(await screen.findByText(/Notion is not set up on this server/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect Notion' })).not.toBeInTheDocument()
+  })
+
+  it('lets an owner or PM start the Notion sign-in', async () => {
+    http.POST.mockResolvedValue({ data: { url: 'https://api.notion.com/v1/oauth/authorize?x=1' } })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, origin: 'https://synapsed.example', assign })
+    const user = setup(connected)
+    await user.click(await screen.findByRole('button', { name: 'Connect Notion' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://api.notion.com/v1/oauth/authorize?x=1'))
+    expect(http.POST.mock.calls[0][0]).toBe('/api/v1/workspaces/{workspace_id}/integrations/notion/connect')
+    expect(http.POST.mock.calls[0][1].body).toEqual({ origin: 'https://synapsed.example' })
+    vi.unstubAllGlobals()
+  })
+
+  it('tells other members to ask an owner or PM', async () => {
+    notion = { ...notionBase, can_manage: false }
+    setup(connected)
+    expect(await screen.findByText(/Ask an owner or PM of this workspace to connect Notion/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect Notion' })).not.toBeInTheDocument()
+  })
+
+  it('lists the shared pages and saves the one chosen', async () => {
+    notion = { ...notionBase, status: 'needs_page', workspace_name: 'Acme Notion' }
+    http.PUT.mockResolvedValue({ data: notionConnected })
+    const user = setup(connected)
+    await screen.findByText(/Choose the page new pages go under/)
+    await user.click(await screen.findByRole('radio', { name: 'Research notes' }))
+    await user.click(screen.getByRole('button', { name: 'Use this page' }))
+    await waitFor(() => expect(http.PUT).toHaveBeenCalled())
+    expect(http.PUT.mock.calls[0][0]).toBe('/api/v1/workspaces/{workspace_id}/integrations/notion/target')
+    expect(http.PUT.mock.calls[0][1].body).toEqual({ page_id: 'pg-2' })
+    expect(await screen.findByText(/PRDs and the report are sent to/)).toBeInTheDocument() // the next state shows at once
+  })
+
+  it('searches the pages by title', async () => {
+    notion = { ...notionBase, status: 'needs_page', workspace_name: 'Acme Notion' }
+    const user = setup(connected)
+    await user.type(await screen.findByLabelText('Find a page'), 'research')
+    await waitFor(() => expect(http.GET.mock.calls.some((c) => String(c[0]).endsWith('/notion/pages') && c[1].params.query.q === 'research')).toBe(true))
+  })
+
+  it('explains what to do when Notion shares no pages', async () => {
+    notion = { ...notionBase, status: 'needs_page', workspace_name: 'Acme Notion' }
+    notionPages = []
+    setup(connected)
+    expect(await screen.findByText(/Synapsed cannot see any page yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect again to pick pages' })).toBeInTheDocument()
+  })
+
+  it('offers to reconnect when Notion refuses the page list because the grant was lost', async () => {
+    notion = { ...notionBase, status: 'needs_page', workspace_name: 'Acme Notion' }
+    const standard = http.GET.getMockImplementation()
+    const user = setup(connected)
+    await screen.findByText(/Choose the page new pages go under/)
+    // the server marked the connection when Notion said no; the page list then fails and the card looks again
+    http.GET.mockImplementation(async (path: string, ...rest: unknown[]) => {
+      if (path.endsWith('/notion/pages')) return { error: { detail: 'Reconnect Notion in Settings' } }
+      if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira, notion: { ...notionBase, status: 'reconnect' } } }
+      return standard ? standard(path, ...rest) : { data: [] }
+    })
+    await user.type(screen.getByLabelText('Find a page'), 'x')
+    expect(await screen.findByRole('button', { name: 'Reconnect Notion' })).toBeInTheDocument()
+  })
+
+  it('shows where pages go and disconnects only after asking', async () => {
+    notion = notionConnected
+    http.DELETE.mockResolvedValue({ response: { ok: true } })
+    const user = setup(connected)
+    expect(await screen.findByText(/PRDs and the report are sent to/)).toBeInTheDocument()
+    expect(screen.getAllByText('Connected')).toHaveLength(2) // Jira and Notion
+    await user.click(screen.getAllByRole('button', { name: 'Disconnect' })[1])
+    expect(http.DELETE).not.toHaveBeenCalled()
+    notion = notionBase
+    await user.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
+    await waitFor(() => expect(http.DELETE.mock.calls[0][0]).toBe('/api/v1/workspaces/{workspace_id}/integrations/notion'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Notion disconnected.'))
+    expect(await screen.findByRole('button', { name: 'Connect Notion' })).toBeInTheDocument()
+  })
+
+  it('does not offer changes to members who cannot manage it', async () => {
+    notion = { ...notionConnected, can_manage: false }
+    setup({ ...connected, can_manage: false })
+    await screen.findByText(/PRDs and the report are sent to/)
+    expect(screen.queryByRole('button', { name: 'Change page' })).not.toBeInTheDocument()
+  })
+
+  it('asks for a reconnect when Notion dropped the grant', async () => {
+    notion = { ...notionBase, status: 'reconnect' }
+    setup(connected)
+    expect(await screen.findByRole('button', { name: 'Reconnect Notion' })).toBeInTheDocument()
+  })
+
+  it('reports how the Notion sign-in went, once', async () => {
+    notion = notionConnected
+    setup(connected, '/settings/integrations?notion=connected&workspace=w1')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Notion is connected.'))
+    expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('explains a cancelled Notion sign-in', async () => {
+    setup(connected, '/settings/integrations?notion=cancelled')
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Notion sign-in was cancelled')))
   })
 })

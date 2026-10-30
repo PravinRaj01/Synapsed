@@ -73,6 +73,7 @@ class PrdOut(BaseModel):
     content: StoredPrdOut
     markdown: str
     jira_issue_key: str | None
+    notion_url: str | None
     created_at: datetime
 
 
@@ -81,6 +82,7 @@ class PrdVersionOut(BaseModel):
     roadmap_item_id: UUID
     title: str | None
     jira_issue_key: str | None
+    notion_url: str | None
     created_at: datetime
 
 
@@ -133,7 +135,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
     with user_tx(user.id) as conn:
         row = conn.execute(
             "insert into prds (roadmap_item_id, content, markdown) values (%s, %s, %s) "
-            "returning id, roadmap_item_id, content, markdown, jira_issue_key, created_at",
+            "returning id, roadmap_item_id, content, markdown, jira_issue_key, notion_url, created_at",
             (item_id, Jsonb(prd_logic.to_stored(content, evidence)), markdown),
         ).fetchone()
     return row
@@ -145,16 +147,17 @@ def list_prds(item_id: UUID, user: AuthUser = Depends(current_user)):
         if conn.execute("select 1 from roadmap_items where id = %s", (item_id,)).fetchone() is None:
             raise HTTPException(404, "Roadmap item not found")
         return conn.execute(
-            "select id, roadmap_item_id, content->'prd'->>'title' as title, jira_issue_key, created_at "
+            "select id, roadmap_item_id, content->'prd'->>'title' as title, jira_issue_key, notion_url, created_at "
             "from prds where roadmap_item_id = %s order by created_at desc",
             (item_id,),
         ).fetchall()
 
 
-def _get(user_id: UUID, prd_id: UUID) -> dict:
+def get_prd_row(user_id: UUID, prd_id: UUID) -> dict:
+    """One PRD as the user sees it (404 if it is not theirs)."""
     with user_tx(user_id) as conn:
         row = conn.execute(
-            "select id, roadmap_item_id, content, markdown, jira_issue_key, created_at from prds where id = %s", (prd_id,)
+            "select id, roadmap_item_id, content, markdown, jira_issue_key, notion_url, created_at from prds where id = %s", (prd_id,)
         ).fetchone()
     if row is None:
         raise HTTPException(404, "PRD not found")
@@ -163,13 +166,13 @@ def _get(user_id: UUID, prd_id: UUID) -> dict:
 
 @router.get("/prds/{prd_id}", response_model=PrdOut)
 def get_prd(prd_id: UUID, user: AuthUser = Depends(current_user)):
-    return _get(user.id, prd_id)
+    return get_prd_row(user.id, prd_id)
 
 
 @router.get("/prds/{prd_id}/markdown")
 def export_markdown(prd_id: UUID, user: AuthUser = Depends(current_user)):
     """The PRD as a downloadable Markdown file."""
-    row = _get(user.id, prd_id)
+    row = get_prd_row(user.id, prd_id)
     return PlainTextResponse(
         row["markdown"], media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{_filename(row["content"]["prd"]["title"])}"'},
@@ -187,7 +190,7 @@ def delete_prd(prd_id: UUID, user: AuthUser = Depends(current_user)) -> None:
 @router.post("/prds/{prd_id}/jira", response_model=JiraIssueOut)
 def send_to_jira(prd_id: UUID, user: AuthUser = Depends(current_user)):
     """Create a Jira issue from the PRD in the workspace's own Jira. A PRD is sent once; its issue key is kept."""
-    row = _get(user.id, prd_id)
+    row = get_prd_row(user.id, prd_id)
     if row["jira_issue_key"]:
         raise HTTPException(409, f"This PRD was already sent to Jira as {row['jira_issue_key']}")
     with user_tx(user.id) as conn:

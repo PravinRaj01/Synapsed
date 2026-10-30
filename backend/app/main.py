@@ -15,6 +15,7 @@ from app.api.insights import router as insights_router
 from app.api.digest import router as digest_router
 from app.api.executive import router as executive_router
 from app.api.my_layout import router as my_layout_router
+from app.api.notion_integration import router as notion_router
 from app.api.notifications import router as notifications_router
 from app.api.personas import router as personas_router
 from app.api.pipeline import router as pipeline_router
@@ -64,6 +65,7 @@ app.include_router(digest_router)
 app.include_router(executive_router)
 app.include_router(shares_router)
 app.include_router(my_layout_router)
+app.include_router(notion_router)
 app.include_router(notifications_router)
 app.include_router(personas_router)
 app.include_router(pipeline_router)

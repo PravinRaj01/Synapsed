@@ -52,6 +52,7 @@ describe('where a bare section address and an old ?tab= link land', () => {
   it('sends the return from Atlassian to Integrations and keeps what the callback carries', () => {
     expect(land('settings', 'jira=connected&workspace=w1')).toBe('/settings/integrations?jira=connected&workspace=w1')
     expect(land('settings', 'jira=cancelled')).toBe('/settings/integrations?jira=cancelled')
+    expect(land('settings', 'notion=connected&workspace=w1')).toBe('/settings/integrations?notion=connected&workspace=w1')
     expect(land('settings', 'tab=campaign&jira=error')).toBe('/settings/integrations?jira=error') // the callback wins, and the tab is dropped
   })
 })

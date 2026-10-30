@@ -577,3 +577,28 @@ begin
                         (select nullif(u.name, '') from neon_auth."user" u where u.id = link.created_by);
 end $$;
 grant execute on function open_share_link(text) to synapsed_app;
+
+-- 26. Per-workspace Notion connection (a public Notion integration, OAuth). Same shape as jira_connections: the token is
+-- encrypted by the API (Fernet) and never returned. Notion tokens do not expire, so there is no refresh token; a revoked
+-- one shows up as 'reconnect'. `parent_page_id` is the Notion page new pages are created under. A PRD sent to Notion keeps its link.
+create table if not exists notion_connections (
+    workspace_id uuid primary key references workspaces(id) on delete cascade,
+    notion_workspace_id text,
+    workspace_name text,
+    bot_id text,
+    parent_page_id text,
+    parent_page_title text,
+    access_token text not null,                 -- encrypted
+    status text not null default 'needs_page' check (status in ('needs_page', 'connected', 'reconnect')),
+    connected_by uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+alter table notion_connections enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'notion_connections' and policyname = 'notion_member') then
+        create policy notion_member on notion_connections for all using (is_member(workspace_id)) with check (is_member(workspace_id));
+    end if;
+end $$;
+grant select, insert, update, delete on notion_connections to synapsed_app;
+alter table prds add column if not exists notion_url text;

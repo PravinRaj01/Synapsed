@@ -39,11 +39,11 @@ const LEGACY_TABS: Record<string, Record<string, string>> = {
 
 /**
  * Where a section's bare address (or an old `?tab=` link) should land: its first sub-page, or the one the tab named.
- * Coming back from Atlassian (`?jira=`) always lands on Integrations. Other query parameters are kept.
+ * Coming back from Atlassian or Notion (`?jira=`, `?notion=`) always lands on Integrations. Other query parameters are kept.
  */
 export function landingFor(section: NavSection, params: URLSearchParams): string {
   const tab = params.get('tab')
-  const slug = section.id === 'settings' && params.has('jira') ? 'integrations' : ((tab && LEGACY_TABS[section.id]?.[tab]) || defaultSlug(section))
+  const slug = section.id === 'settings' && (params.has('jira') || params.has('notion')) ? 'integrations' : ((tab && LEGACY_TABS[section.id]?.[tab]) || defaultSlug(section))
   const rest = new URLSearchParams(params)
   rest.delete('tab')
   const query = rest.toString()

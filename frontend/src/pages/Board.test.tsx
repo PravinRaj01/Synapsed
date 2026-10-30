@@ -38,7 +38,7 @@ const item = (id: string, title: string, horizon: string, ice: number, patch: Re
 const initial = () => [item('a', 'Fix large report exports', 'now', 480), item('b', 'Make bank matching reliable', 'now', 288), item('c', 'Show approval status', 'next', 280), item('d', 'Ship payroll integrations', 'later', 168)]
 
 const prdBody = (title = 'Reliable report exports') => ({
-  id: 'p1', roadmap_item_id: 'a', markdown: '# Reliable report exports\n', jira_issue_key: null, created_at: '2026-10-25T00:00:00Z',
+  id: 'p1', roadmap_item_id: 'a', markdown: '# Reliable report exports\n', jira_issue_key: null, notion_url: null, created_at: '2026-10-25T00:00:00Z',
   content: {
     prd: {
       title, context: 'Finance teams export large ledgers every month.', problem: 'Large exports time out, so people split and stitch files by hand.', goals: ['Exports of any size finish'], user_stories: [{ as_a: 'finance lead', i_want: 'to export the whole ledger', so_that: 'I do not stitch files', evidence: [1, 9] }],
@@ -48,7 +48,7 @@ const prdBody = (title = 'Reliable report exports') => ({
   },
 })
 
-type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; jira?: boolean; fail?: boolean; role?: string }
+type World = { items?: ReturnType<typeof initial>; versions?: { id: string; title: string; jira_issue_key: string | null; created_at: string }[]; jira?: boolean; notion?: 'connected' | 'not_connected' | 'reconnect'; notionUrl?: string; fail?: boolean; role?: string }
 let state: World & { items: ReturnType<typeof initial> }
 
 function setup(over: World = {}) {
@@ -61,8 +61,8 @@ function setup(over: World = {}) {
     if (path === '/api/v1/campaigns/{campaign_id}/roadmap') return state.fail ? { error: { detail: 'The server is waking up' } } : { data: state.items }
     if (path === '/api/v1/roadmap/{item_id}/prds') return { data: state.versions }
     if (path === '/api/v1/themes/{theme_id}/breakdown') return { data: breakdownFixture() }
-    if (path === '/api/v1/prds/{prd_id}') return { data: { ...prdBody(), id: 'p1' } }
-    if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira: { available: true, status: state.jira ? 'connected' : 'not_connected', can_manage: true, site_name: null, site_url: null, project_key: null, project_name: null, issue_type: null } } }
+    if (path === '/api/v1/prds/{prd_id}') return { data: { ...prdBody(), id: 'p1', notion_url: state.notionUrl ?? null } }
+    if (path === '/api/v1/workspaces/{workspace_id}/integrations') return { data: { jira: { available: true, status: state.jira ? 'connected' : 'not_connected', can_manage: true, site_name: null, site_url: null, project_key: null, project_name: null, issue_type: null }, notion: { available: true, status: state.notion ?? 'not_connected', can_manage: true, workspace_name: null, page_title: null } } }
     return { data: [] }
   })
   http.PATCH.mockImplementation(async (_p: string, o: { params: { path: { item_id: string } }; body: Record<string, unknown> }) => {
@@ -329,6 +329,35 @@ describe('PRD studio', () => {
     const dialog = await openCard(user)
     expect(await within(dialog).findByRole('link', { name: 'Connect Jira in Settings' })).toHaveAttribute('href', '/settings')
     expect(within(dialog).queryByRole('button', { name: 'Create Jira issue' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Notion button when the workspace has connected Notion, and sends the PRD there', async () => {
+    http.POST.mockResolvedValue({ data: { url: 'https://www.notion.so/new-1' } })
+    const user = setup({ versions: [version('p1')], notion: 'connected' })
+    const dialog = await openCard(user)
+    await user.click(await within(dialog).findByRole('button', { name: 'Send to Notion' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Sent to Notion.'))
+    expect(http.POST.mock.calls[0][0]).toBe('/api/v1/prds/{prd_id}/notion')
+  })
+
+  it('links to Settings instead of a Notion button when Notion is not connected', async () => {
+    const user = setup({ versions: [version('p1')], notion: 'not_connected' })
+    const dialog = await openCard(user)
+    expect(await within(dialog).findByRole('link', { name: 'Connect Notion in Settings' })).toHaveAttribute('href', '/settings/integrations')
+    expect(within(dialog).queryByRole('button', { name: 'Send to Notion' })).not.toBeInTheDocument()
+  })
+
+  it('asks to reconnect Notion when the grant was lost', async () => {
+    const user = setup({ versions: [version('p1')], notion: 'reconnect' })
+    const dialog = await openCard(user)
+    expect(await within(dialog).findByRole('link', { name: 'Reconnect Notion in Settings' })).toBeInTheDocument()
+  })
+
+  it('links to the Notion page of a PRD that was already sent, with no second send button', async () => {
+    const user = setup({ versions: [version('p1')], notion: 'connected', notionUrl: 'https://www.notion.so/new-1' })
+    const dialog = await openCard(user)
+    expect(await within(dialog).findByRole('link', { name: /Open/ })).toHaveAttribute('href', 'https://www.notion.so/new-1')
+    expect(within(dialog).queryByRole('button', { name: 'Send to Notion' })).not.toBeInTheDocument()
   })
 
   it('offers to reword cards still named after their theme, as work on the product', async () => {

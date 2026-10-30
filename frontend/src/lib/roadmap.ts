@@ -105,6 +105,17 @@ export function useDeletePrd(itemId: string) {
   })
 }
 
+export function useSendToNotion(itemId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (prdId: string) => unwrap(api.POST('/api/v1/prds/{prd_id}/notion', { params: { path: { prd_id: prdId } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['prds', itemId] })
+      void queryClient.invalidateQueries({ queryKey: ['prd'] })
+    },
+  })
+}
+
 export function useSendToJira(itemId: string) {
   const queryClient = useQueryClient()
   return useMutation({

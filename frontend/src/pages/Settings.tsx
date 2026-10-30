@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { CampaignForm } from '@/components/settings/CampaignForm'
 import { SettingsHelp } from '@/components/settings/SettingsHelp'
 import { JiraCard } from '@/components/settings/JiraCard'
+import { NotionCard } from '@/components/settings/NotionCard'
 import { NotificationsCard } from '@/components/settings/NotificationsCard'
 import { WorkspaceForm } from '@/components/settings/WorkspaceForm'
 import { Card } from '@/components/ui/Card'
@@ -25,6 +26,13 @@ const RETURN_MESSAGES: Record<string, ['success' | 'error' | 'info', string]> = 
   error: ['error', 'Atlassian could not sign you in. Try again.'],
 }
 
+const NOTION_MESSAGES: Record<string, ['success' | 'error' | 'info', string]> = {
+  connected: ['success', 'Notion is connected.'],
+  cancelled: ['info', 'Nothing was connected: the Notion sign-in was cancelled.'],
+  forbidden: ['error', 'Only an owner or PM can connect Notion.'],
+  error: ['error', 'Notion could not sign you in. Try again.'],
+}
+
 export default function Settings() {
   const workspaceId = useActiveWorkspaceId()
   const workspaces = useWorkspaces()
@@ -33,17 +41,18 @@ export default function Settings() {
   const canManage = useCanManage()
   const [params, setParams] = useSearchParams()
   const result = params.get('jira')
+  const notionResult = params.get('notion')
   const view = useParams().view
   // The sub-page is in the address so a reload keeps it; coming back from Atlassian lands on Integrations.
   const tab: View = view === 'campaign' || view === 'integrations' || view === 'notifications' ? view : 'workspace'
 
-  // Coming back from Atlassian: say how it went once, then tidy the address.
+  // Coming back from Atlassian or Notion: say how it went once, then tidy the address.
   useEffect(() => {
-    if (!result) return
-    const [kind, text] = RETURN_MESSAGES[result] ?? RETURN_MESSAGES.error
+    if (!result && !notionResult) return
+    const [kind, text] = result ? (RETURN_MESSAGES[result] ?? RETURN_MESSAGES.error) : (NOTION_MESSAGES[notionResult!] ?? NOTION_MESSAGES.error)
     toast[kind](text)
     setParams({}, { replace: true })
-  }, [result, setParams])
+  }, [result, notionResult, setParams])
 
   const workspace = workspaces.data?.find((w) => w.id === workspaceId)
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.find((c) => c.workspace_id === workspaceId)
@@ -55,7 +64,7 @@ export default function Settings() {
   else if (tab === 'workspace') body = <WorkspaceForm workspace={workspace} canManage={canManage} />
   else if (tab === 'campaign') body = campaign ? <CampaignForm campaign={campaign} canManage={canManage} /> : <Card><p className="text-sm text-muted">There is no campaign yet. Start one from the dashboard.</p></Card>
   else if (tab === 'notifications') body = <NotificationsCard />
-  else body = <JiraCard workspaceId={workspaceId} />
+  else body = <div className="space-y-6"><JiraCard workspaceId={workspaceId} /><NotionCard workspaceId={workspaceId} /></div>
 
   return (
     <>
