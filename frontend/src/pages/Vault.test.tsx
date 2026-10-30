@@ -443,6 +443,72 @@ describe('the add sources dialog and accidental closing', () => {
   })
 })
 
+describe('researching Hacker News and GitHub', () => {
+  async function open() {
+    const user = setup([source('a')])
+    await user.click(await screen.findByRole('button', { name: 'Add sources' }))
+    await screen.findByRole('dialog')
+    return user
+  }
+  const staged =(title: string) => ({ id: 'w1', title, status: 'staged', duplicate: false, chars: 500, language: 'en', redactions: {} })
+
+  it('searches Hacker News from the same tab, and says what was added in threads', async () => {
+    http.POST.mockResolvedValueOnce({ data: [{ url: 'https://news.ycombinator.com/item?id=1', title: 'Hacker News: Close is painful', resource: staged('Hacker News: Close is painful') }] })
+    const user = await open()
+    await user.click(screen.getByRole('tab', { name: 'Web research' }))
+    await user.click(screen.getByRole('tab', { name: 'Hacker News' }))
+    await user.type(screen.getByLabelText('What should we search Hacker News for?'), 'month-end close')
+    await user.click(screen.getByRole('button', { name: 'Search Hacker News' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/research/community', { body: { campaign_id: 'c1', kind: 'hackernews', query: 'month-end close', max_results: 5, segment_id: null } })
+    expect(toast.success).toHaveBeenCalledWith('Found 1 thread. Added 1 source for review.')
+  })
+
+  it('asks for a repository and gets its issues', async () => {
+    http.POST.mockResolvedValueOnce({ data: [{ url: 'https://github.com/acme/app/issues/1', title: 'GitHub issue: Exports fail', resource: staged('GitHub issue: Exports fail') }, { url: 'https://github.com/acme/app/issues/2', title: 'GitHub issue: Slow', resource: staged('GitHub issue: Slow') }] })
+    const user = await open()
+    await user.click(screen.getByRole('tab', { name: 'Web research' }))
+    await user.click(screen.getByRole('tab', { name: 'GitHub issues' }))
+    expect(screen.getByRole('button', { name: 'Get the issues' })).toBeDisabled() // nothing typed yet
+    await user.type(screen.getByLabelText('Which repository?'), 'acme/app')
+    await user.click(screen.getByRole('button', { name: 'Get the issues' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Found 2 issues. Added 2 sources for review.'))
+    expect(http.POST.mock.calls.at(-1)![0]).toBe('/api/v1/research/community')
+    expect(http.POST.mock.calls.at(-1)![1].body).toMatchObject({ kind: 'github', query: 'acme/app' })
+  })
+
+  it('still searches the open web by default', async () => {
+    http.POST.mockResolvedValueOnce({ data: [{ url: 'https://x.test/a', title: 'A page', resource: staged('A page') }] })
+    const user = await open()
+    await user.click(screen.getByRole('tab', { name: 'Web research' }))
+    await user.type(screen.getByLabelText('What should we look for?'), 'invoice software complaints')
+    await user.click(screen.getByRole('button', { name: 'Search the web' }))
+    await waitFor(() => expect(http.POST.mock.calls.at(-1)![0]).toBe('/api/v1/research'))
+  })
+
+  it('shows the reason when the service refuses, and clears it when the place changes', async () => {
+    http.POST.mockResolvedValueOnce({ error: { detail: 'GitHub has no public repository called acme/nope' } })
+    const user = await open()
+    await user.click(screen.getByRole('tab', { name: 'Web research' }))
+    await user.click(screen.getByRole('tab', { name: 'GitHub issues' }))
+    await user.type(screen.getByLabelText('Which repository?'), 'acme/nope')
+    await user.click(screen.getByRole('button', { name: 'Get the issues' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no public repository called acme/nope')
+    await user.click(screen.getByRole('tab', { name: 'Hacker News' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says so when a repository has no issue with replies', async () => {
+    http.POST.mockResolvedValueOnce({ data: [] })
+    const user = await open()
+    await user.click(screen.getByRole('tab', { name: 'Web research' }))
+    await user.click(screen.getByRole('tab', { name: 'GitHub issues' }))
+    await user.type(screen.getByLabelText('Which repository?'), 'acme/quiet')
+    await user.click(screen.getByRole('button', { name: 'Get the issues' }))
+    expect(await screen.findByText(/No issue with replies was found/)).toBeInTheDocument()
+  })
+})
+
 describe('on a phone', () => {
   it('shows each source as a card with its actions, not a table that scrolls sideways', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))

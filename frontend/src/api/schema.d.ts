@@ -268,6 +268,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/community": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Research Community
+         * @description Stage Hacker News threads or GitHub issues as sources, like web research. The PM approves what is worth keeping.
+         */
+        post: operations["research_community_api_v1_research_community_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/integrations": {
         parameters: {
             query?: never;
@@ -2040,6 +2060,28 @@ export interface components {
             snippet: string;
             /** Verified */
             verified: boolean;
+        };
+        /** CommunityRequest */
+        CommunityRequest: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hackernews" | "github";
+            /** Query */
+            query: string;
+            /**
+             * Max Results
+             * @default 5
+             */
+            max_results: number;
+            /** Segment Id */
+            segment_id?: string | null;
         };
         /** ConfidenceOut */
         ConfidenceOut: {
@@ -4924,6 +4966,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    research_community_api_v1_research_community_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityRequest"];
             };
         };
         responses: {
