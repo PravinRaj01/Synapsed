@@ -54,6 +54,11 @@ function setup(list = sources) {
   return userEvent.setup()
 }
 
+async function* oneRun() {
+  yield { event: 'run', data: { run_id: 'r1' } }
+  yield { event: 'summary', data: { selected: 1, analysed: 1, insights: 2, themed: 2, new_themes: 0, roadmap_created: 0, roadmap_updated: 0, failed: 0, errors: [], remaining: 0 } }
+}
+
 const posts = (path: string) => http.POST.mock.calls.filter(([p]) => p === path)
 
 beforeEach(() => {
@@ -61,6 +66,7 @@ beforeEach(() => {
   http.POST.mockReset()
   http.PATCH.mockReset()
   stream.postStream.mockReset()
+  window.scrollTo = vi.fn()
   Object.values(toast).forEach((f) => f.mockReset())
   useCampaign.setState({ campaignId: 'c1' })
 })
@@ -131,10 +137,25 @@ describe('the source list', () => {
     expect(within(quality).getByText('Quality 70 / 100')).toBeInTheDocument()
     expect(within(quality).getByText('4 passages indexed')).toBeInTheDocument()
     expect(within(quality).getByText(/97% alike/)).toBeInTheDocument()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     http.POST.mockResolvedValue({ data: { id: 'a', removed_insights: 2 } })
+    stream.postStream.mockImplementation(oneRun)
     await user.click(screen.getByRole('button', { name: /Analyse again/ }))
-    expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(1)
+    await user.click(await screen.findByRole('button', { name: 'Remove and analyse again' }))
+    await waitFor(() => expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(1))
+    await waitFor(() => expect(stream.postStream.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/analyze', { campaign_id: 'c1', resource_ids: ['a'] }]))
+  })
+
+  it('does nothing to a source when the confirmation is cancelled', async () => {
+    const user = setup([source('a', { status: 'approved', title: 'Export call', analyzed_at: '2026-01-01T00:00:00Z' })])
+    http.GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/resources/{resource_id}') return { data: { id: 'a', title: 'Export call', source_type: 'transcript', language: 'en', status: 'approved', content: 'text', summary: null, pii_redacted: false, pii_note: null, segment_id: null, segment: null, analyzed_at: '2026-01-01T00:00:00Z', highlights: [] } }
+      return { data: sources }
+    })
+    await user.click((await screen.findAllByRole('button', { name: 'Open Export call' }))[0])
+    await user.click(await screen.findByRole('button', { name: /Analyse again/ }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(0)
+    expect(stream.postStream).not.toHaveBeenCalled()
   })
 
   it('tells a first-time visitor what can be added', async () => {
@@ -215,6 +236,78 @@ describe('approving and rejecting', () => {
     await user.selectOptions(screen.getByLabelText('Set segment for selected'), 's1')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Segment set on 2 sources. Impact scores were recalculated.'))
     expect(http.POST.mock.calls[0][1].body).toEqual({ resource_ids: ['a', 'b'], segment_id: 's1' })
+  })
+})
+
+describe('analysing the ticked sources', () => {
+  async function* events() {
+    yield { event: 'run', data: { run_id: 'r1' } }
+    yield { event: 'summary', data: { selected: 2, analysed: 2, insights: 5, themed: 5, new_themes: 1, roadmap_created: 0, roadmap_updated: 0, failed: 0, errors: [], remaining: 0 } }
+  }
+  const DONE = '2026-10-24T00:00:00Z'
+  const list = () => [
+    source('a', { status: 'approved', title: 'Waiting one' }),
+    source('b', { status: 'approved', title: 'Waiting two' }),
+    source('c', { status: 'approved', title: 'Done one', analyzed_at: DONE }),
+    source('d', { status: 'approved', title: 'Done two', analyzed_at: DONE }),
+    source('e', { status: 'staged', title: 'Staged one' }),
+  ]
+
+  it('offers Analyse for the waiting ones and Analyse again for the done ones, counting each', async () => {
+    const user = setup(list())
+    await screen.findByText('Waiting one')
+    await user.click(screen.getByLabelText('Select all sources'))
+    expect(screen.getByRole('button', { name: /Analyse 2$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Analyse 2 again/ })).toBeInTheDocument()
+  })
+
+  it('offers neither for sources that are only staged', async () => {
+    const user = setup([source('e', { title: 'Staged one' }), source('f', { title: 'Staged two' })])
+    await screen.findByText('Staged one')
+    await user.click(screen.getByLabelText('Select all sources'))
+    expect(screen.queryByRole('button', { name: /Analyse/ })).not.toBeInTheDocument()
+  })
+
+  it('reads only the ticked waiting sources, not every source that is waiting', async () => {
+    stream.postStream.mockImplementation(events)
+    const user = setup(list())
+    await user.click(await screen.findByLabelText('Select Waiting one'))
+    await user.click(screen.getByRole('button', { name: /Analyse 1$/ }))
+    expect(await screen.findByText('2 sources analysed')).toBeInTheDocument()
+    expect(stream.postStream.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/analyze', { campaign_id: 'c1', resource_ids: ['a'] }])
+  })
+
+  it('confirms, clears each ticked analysed source, then reads exactly those', async () => {
+    http.POST.mockResolvedValue({ data: { removed_insights: 1 } })
+    stream.postStream.mockImplementation(events)
+    const user = setup(list())
+    await user.click(await screen.findByLabelText('Select Done one'))
+    await user.click(screen.getByLabelText('Select Done two'))
+    await user.click(screen.getByRole('button', { name: /Analyse 2 again/ }))
+    expect(await screen.findByRole('dialog', { name: 'Analyse 2 sources again?' })).toBeInTheDocument()
+    expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(0) // nothing yet
+    await user.click(screen.getByRole('button', { name: 'Remove and analyse again' }))
+    await waitFor(() => expect(stream.postStream).toHaveBeenCalled())
+    expect(posts('/api/v1/resources/{resource_id}/reanalyse').map(([, o]) => o.params.path.resource_id)).toEqual(['c', 'd'])
+    expect(stream.postStream.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/analyze', { campaign_id: 'c1', resource_ids: ['c', 'd'] }])
+  })
+
+  it('does nothing when the confirmation is cancelled', async () => {
+    const user = setup(list())
+    await user.click(await screen.findByLabelText('Select Done one'))
+    await user.click(screen.getByRole('button', { name: /Analyse 1 again/ }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(posts('/api/v1/resources/{resource_id}/reanalyse')).toHaveLength(0)
+    expect(stream.postStream).not.toHaveBeenCalled()
+    expect(screen.getByText('1 selected')).toBeInTheDocument() // the selection is kept
+  })
+
+  it('is disabled while an analysis is running', async () => {
+    stream.postStream.mockImplementation(() => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => undefined) }) }))
+    const user = setup(list())
+    await user.click(await screen.findByRole('button', { name: 'Run analysis' }))
+    await user.click(screen.getByLabelText('Select Done one'))
+    expect(screen.getByRole('button', { name: /Analyse 1 again/ })).toBeDisabled()
   })
 })
 

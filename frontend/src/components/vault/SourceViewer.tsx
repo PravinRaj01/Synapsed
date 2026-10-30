@@ -1,8 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { Check, RotateCcw, X } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { inputClass } from '@/components/ui/Field'
 import { useApprove, useReanalyse, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
 import type { Focus } from '@/lib/chat'
@@ -11,12 +13,13 @@ import { HighlightedText } from './HighlightedText'
 import { DocumentSkeleton, Loading } from '@/components/ui/Skeleton'
 
 /** A source's text with every quote that backs a pain point highlighted in its theme's colour, plus the actions for it. */
-export function SourceViewer({ id, listed, segments, focus = null, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; onClose: () => void }) {
+export function SourceViewer({ id, listed, segments, focus = null, busyRunning = false, onAnalyse, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; /** An analysis is already running, so reading again has to wait. */ busyRunning?: boolean; /** Read this one source now (after it was cleared). */ onAnalyse?: (id: string) => void; onClose: () => void }) {
   const { data: source, isLoading, isError, error } = useSourceDetail(id)
   const approve = useApprove()
   const reject = useReject()
   const update = useUpdateSource()
   const reanalyse = useReanalyse()
+  const [confirming, setConfirming] = useState(false)
 
   async function act(run: () => Promise<unknown>, done: string) {
     try {
@@ -108,11 +111,7 @@ export function SourceViewer({ id, listed, segments, focus = null, onClose }: { 
           {source?.status === 'approved' && source.analyzed_at && (
             <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
               <p className="text-xs text-muted">Reading it again removes the pain points found in this source; the next analysis finds them afresh.</p>
-              <Button variant="secondary" loading={reanalyse.isPending} onClick={() => {
-                if (window.confirm('Remove the pain points found in this source and analyse it again?')) {
-                  void act(() => reanalyse.mutateAsync(source.id), 'Cleared. Run the analysis to read it again.')
-                }
-              }}>
+              <Button variant="secondary" loading={reanalyse.isPending} disabled={busyRunning} title={busyRunning ? 'An analysis is already running' : undefined} onClick={() => setConfirming(true)}>
                 <RotateCcw className="size-4" aria-hidden /> Analyse again
               </Button>
             </div>
@@ -127,6 +126,28 @@ export function SourceViewer({ id, listed, segments, focus = null, onClose }: { 
               </Button>
             </div>
           )}
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title="Analyse this source again?"
+            confirmLabel="Remove and analyse again"
+            pending={reanalyse.isPending}
+            onConfirm={async () => {
+              if (!source) return
+              try {
+                await reanalyse.mutateAsync(source.id)
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : 'Something went wrong.')
+                return
+              } finally {
+                setConfirming(false)
+              }
+              onClose()
+              onAnalyse?.(source.id)
+            }}
+          >
+            This removes the pain points found in this source and reads it again. It uses AI model time.
+          </ConfirmDialog>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
