@@ -5,7 +5,7 @@ import { initials, useSession, useSignOut } from '@/lib/session'
 import { useGuide } from '@/stores/guide'
 import { useTheme } from '@/stores/theme'
 
-/** The signed-in user chip in the top bar, with theme and sign-out. */
+/** The signed-in user chip in the top bar, with theme and sign-out. On a phone it is just the avatar, the same size as the bell. */
 export function UserMenu() {
   const { data: user } = useSession()
   const signOut = useSignOut()
@@ -15,13 +15,13 @@ export function UserMenu() {
   if (!user) return null
   return (
     <Menu.Root>
-      <Menu.Trigger data-tour="account" className="flex h-10 items-center gap-3 rounded-full border border-line bg-card py-1 pr-3 pl-1 shadow-card" aria-label="Account menu">
+      <Menu.Trigger data-tour="account" className="flex h-10 items-center gap-3 rounded-full border border-line bg-card py-1 pr-3 pl-1 shadow-card max-sm:size-10 max-sm:justify-center max-sm:gap-0 max-sm:p-0" aria-label="Account menu">
         <span className="grid size-8 place-items-center rounded-full bg-accent-gradient text-xs font-semibold text-white">{initials(user)}</span>
         <span className="hidden text-left leading-tight lg:block">
           <span className="block max-w-36 truncate text-sm font-medium text-ink">{user.name}</span>
           <span className="block max-w-36 truncate text-xs text-muted">{user.email}</span>
         </span>
-        <ChevronDown className="size-4 text-muted" aria-hidden />
+        <ChevronDown className="size-4 text-muted max-sm:hidden" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={8} className="z-50 min-w-56 rounded-card border border-line bg-card p-2 shadow-lift">

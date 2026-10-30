@@ -2,13 +2,17 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, Layers } from 'lucide-react'
 import { useEffect } from 'react'
 import { useCampaigns } from '@/lib/campaigns'
+import { cn } from '@/lib/cn'
 import { useCampaign } from '@/stores/campaign'
 import { useNewCampaign } from '@/stores/newCampaign'
 
 const NONE: never[] = [] // a stable empty list: a fresh [] each render would re-run the effect below forever
 
-/** The Global Campaign Scope: one choice here filters every page. Falls back to the first campaign if the saved one is gone. */
-export function CampaignScope() {
+/**
+ * The Global Campaign Scope: one choice here filters every page. Falls back to the first campaign if the saved one is gone.
+ * `block` is the phone layout: a full-width row of its own under the top bar, with the word Campaign beside the name.
+ */
+export function CampaignScope({ block = false }: { block?: boolean }) {
   const { data, isLoading, isError } = useCampaigns()
   const campaigns = data ?? NONE
   const { campaignId, setCampaign } = useCampaign()
@@ -22,13 +26,14 @@ export function CampaignScope() {
 
   return (
     <Menu.Root>
-      <Menu.Trigger data-tour="campaign" className="flex h-10 min-w-0 max-w-[8.5rem] items-center gap-2 sm:max-w-[14rem] rounded-full border border-line bg-card px-4 text-sm font-medium text-ink shadow-card" aria-label="Campaign scope">
+      <Menu.Trigger data-tour="campaign" className={cn('flex h-10 min-w-0 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink shadow-card', block ? 'w-full' : 'max-w-[14rem]')} aria-label="Campaign scope">
         <Layers className="size-4 shrink-0 text-accent" aria-hidden />
+        {block && <span className="shrink-0 text-xs font-normal text-muted">Campaign</span>}
         <span className="truncate">{isLoading ? 'Loading…' : (active?.name ?? 'No campaign')}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />
+        <ChevronDown className={cn('size-4 shrink-0 text-muted', block && 'ml-auto')} aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="start" sideOffset={8} className="z-50 min-w-60 rounded-card border border-line bg-card p-2 shadow-lift">
+        <Menu.Content align="start" sideOffset={8} className={cn('z-50 min-w-60 rounded-card border border-line bg-card p-2 shadow-lift', block && 'w-[var(--radix-dropdown-menu-trigger-width)]')}>
           <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">Campaign</Menu.Label>
           {campaigns.map((c) => (
             <Menu.Item key={c.id} onSelect={() => setCampaign(c.id)} className="flex cursor-pointer items-center justify-between gap-3 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">
