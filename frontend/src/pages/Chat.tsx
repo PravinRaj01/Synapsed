@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
+import { usePersonas } from '@/lib/personas'
 import { useDeepChat, type Focus } from '@/lib/chat'
 import { useExtraWide } from '@/lib/useWide'
 import { useSources } from '@/lib/vault'
@@ -31,7 +32,19 @@ export default function Chat() {
 
   const ticked = approved.filter((s) => !excluded.has(s.id))
   const sourceIds = excluded.size === 0 ? null : ticked.map((s) => s.id) // null: every approved source, including ones approved later
-  const chat = useDeepChat(campaign?.id, sourceIds)
+  const personas = usePersonas(campaign?.id)
+  const groups = useMemo(
+    () => (Array.isArray(personas.data) ? personas.data : []).filter((p) => p.segment_id).map((p) => ({ id: p.id, label: `${p.name} (${p.segment})`, segment: p.segment ?? '' })),
+    [personas.data],
+  )
+  const [groupId, setGroupId] = useState<string | null>(null)
+  const group = groups.find((g) => g.id === groupId) ?? null // a persona deleted meanwhile just means everyone again
+  const chat = useDeepChat(campaign?.id, sourceIds, group?.id ?? null)
+  const chooseGroup = (id: string | null) => {
+    if (id === (group?.id ?? null)) return
+    setGroupId(id)
+    chat.clear() // the two contexts must not mix in one conversation
+  }
   const blocked = approved.length > 0 && ticked.length === 0 ? 'Tick at least one source to ask a question.' : null
 
   const open = (id: string, focus: Focus | null = null) => {
@@ -93,11 +106,12 @@ export default function Chat() {
     )
   }
 
-  const scope = excluded.size === 0 ? `All ${approved.length} approved ${approved.length === 1 ? 'source' : 'sources'}` : `${ticked.length} of ${approved.length} sources`
+  const sourceScope = excluded.size === 0 ? `All ${approved.length} approved ${approved.length === 1 ? 'source' : 'sources'}` : `${ticked.length} of ${approved.length} sources`
+  const scope = group ? `${group.segment} customers' sources only · ${sourceScope}` : sourceScope
   const sourcesPane = (
     <SourcesChecklist sources={approved} excluded={excluded} openId={doc?.id ?? null} onToggle={toggle} onAll={() => setExcluded(new Set())} onNone={() => setExcluded(new Set(approved.map((s) => s.id)))} onOpen={(id) => open(id)} />
   )
-  const chatPane = <ChatPane messages={chat.messages} pending={chat.pending} blocked={blocked} scope={scope} onAsk={chat.ask} onClear={chat.clear} onOpen={open} />
+  const chatPane = <ChatPane groups={groups} groupId={group?.id ?? null} onGroup={chooseGroup} messages={chat.messages} pending={chat.pending} blocked={blocked} scope={scope} onAsk={chat.ask} onClear={chat.clear} onOpen={open} />
   const docPane = <DocumentPane doc={doc} />
 
   return (
