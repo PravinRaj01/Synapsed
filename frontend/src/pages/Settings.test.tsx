@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,13 +30,14 @@ const notionBase = { available: true, status: 'not_connected', can_manage: true,
 const notionConnected = { ...notionBase, status: 'connected', workspace_name: 'Acme Notion', page_title: 'Product docs' }
 let notion: Record<string, unknown>
 let notionPages: typeof NOTION_PAGES
+let workspaceRole = 'owner'
 const NOTION_PAGES = [{ id: 'pg-1', title: 'Product docs', url: 'https://notion.so/pg-1' }, { id: 'pg-2', title: 'Research notes', url: 'https://notion.so/pg-2' }]
 
 function setup(state: Record<string, unknown> | null, url = '/settings/integrations') {
   jira = state as never
   http.GET.mockImplementation(async (path: string) => {
-    if (path === '/api/v1/campaigns') return { data: [{ id: 'c1', workspace_id: 'w1', name: 'Research' }] }
-    if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', domain: null, target_audience: null, owner_role: null, role: 'owner', campaigns: 1 }] }
+    if (path === '/api/v1/campaigns') return { data: [{ id: 'c1', workspace_id: 'w1', name: 'Research', goal: null, created_at: '2026-10-01T00:00:00Z', resources: 2, staged: 0, insights: 3, themes: 1 }] }
+    if (path === '/api/v1/workspaces') return { data: [{ id: 'w1', name: 'Acme', company: 'Acme', industry: 'SaaS', domain: null, target_audience: null, owner_role: null, role: workspaceRole, campaigns: 1 }] }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations') return jira ? { data: { jira, notion } } : { error: { detail: 'The server is waking up' } }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/notion/pages') return { data: notionPages }
     if (path === '/api/v1/workspaces/{workspace_id}/integrations/jira/sites') return { data: [{ id: 's1', name: 'Acme', url: 'https://acme.atlassian.net' }, { id: 's2', name: 'Beta', url: 'https://beta.atlassian.net' }] }
@@ -62,6 +63,7 @@ beforeEach(() => {
   useCampaign.setState({ campaignId: 'c1' })
   notion = notionBase
   notionPages = NOTION_PAGES
+  workspaceRole = 'owner'
 })
 
 describe('Settings: Jira', () => {
@@ -274,5 +276,35 @@ describe('Settings: Notion', () => {
   it('explains a cancelled Notion sign-in', async () => {
     setup(connected, '/settings/integrations?notion=cancelled')
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Notion sign-in was cancelled')))
+  })
+})
+
+describe('Settings: deleting the campaign', () => {
+  it('shows an owner the delete card under the campaign settings', async () => {
+    setup(connected, '/settings/campaign')
+    expect(await screen.findByRole('heading', { name: 'Delete this campaign' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete campaign…' })).toBeInTheDocument()
+  })
+
+  it('shows a product manager the same', async () => {
+    workspaceRole = 'pm'
+    setup(connected, '/settings/campaign')
+    expect(await screen.findByRole('heading', { name: 'Delete this campaign' })).toBeInTheDocument()
+  })
+
+  it('does not show it to a researcher or a viewer, who cannot delete a campaign', async () => {
+    for (const role of ['researcher', 'viewer']) {
+      workspaceRole = role
+      setup(connected, '/settings/campaign')
+      await screen.findByRole('heading', { name: 'Campaign' })
+      expect(screen.queryByRole('heading', { name: 'Delete this campaign' })).not.toBeInTheDocument()
+      cleanup()
+    }
+  })
+
+  it('does not show it on the other settings pages', async () => {
+    setup(connected, '/settings/workspace')
+    await screen.findByRole('heading', { name: 'Workspace' })
+    expect(screen.queryByRole('heading', { name: 'Delete this campaign' })).not.toBeInTheDocument()
   })
 })

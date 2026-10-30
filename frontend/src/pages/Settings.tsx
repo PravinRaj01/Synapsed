@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { CampaignForm } from '@/components/settings/CampaignForm'
+import { DeleteCampaign } from '@/components/settings/DeleteCampaign'
 import { SettingsHelp } from '@/components/settings/SettingsHelp'
 import { JiraCard } from '@/components/settings/JiraCard'
 import { NotionCard } from '@/components/settings/NotionCard'
@@ -62,7 +63,7 @@ export default function Settings() {
   if (loading) body = <Skeleton className="h-64 w-full" />
   else if (!workspace || !workspaceId) body = <Card><p className="text-sm text-muted">Create a workspace first, then change its setup here.</p></Card>
   else if (tab === 'workspace') body = <WorkspaceForm workspace={workspace} canManage={canManage} />
-  else if (tab === 'campaign') body = campaign ? <CampaignForm campaign={campaign} canManage={canManage} /> : <Card><p className="text-sm text-muted">There is no campaign yet. Start one from the dashboard.</p></Card>
+  else if (tab === 'campaign') body = campaign ? <div className="space-y-4"><CampaignForm campaign={campaign} canManage={canManage} />{canManage && <DeleteCampaign campaign={campaign} />}</div> : <Card><p className="text-sm text-muted">There is no campaign yet. Start one from the dashboard.</p></Card>
   else if (tab === 'notifications') body = <NotificationsCard />
   else body = <div className="space-y-6"><JiraCard workspaceId={workspaceId} /><NotionCard workspaceId={workspaceId} /></div>
 

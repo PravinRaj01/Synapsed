@@ -10,6 +10,7 @@ export const buttonVariants = cva(
         secondary: 'bg-inner text-ink hover:bg-line',
         ghost: 'text-muted hover:bg-inner hover:text-ink',
         accent: 'bg-accent-gradient text-white hover:opacity-90',
+        danger: 'bg-negative text-white hover:opacity-90',
       },
       size: { sm: 'h-8 px-3 text-xs', md: 'h-10 px-5 text-sm', lg: 'h-12 px-6 text-sm' },
     },
