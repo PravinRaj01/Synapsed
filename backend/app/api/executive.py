@@ -27,6 +27,7 @@ logger = logging.getLogger("synapsed.executive")
 router = APIRouter(prefix="/api/v1", tags=["executive report"])
 
 TOP_THEMES = 5
+TOP_PERSONAS = 5
 Quadrant = Literal["quick_win", "big_bet", "fill_in", "money_pit"]
 
 
@@ -87,6 +88,16 @@ class PlanItemOut(BaseModel):
     outcome: str
 
 
+class ReportPersonaOut(BaseModel):
+    """A customer group the team has written up, with how much of the feedback comes from it."""
+    name: str
+    segment: str
+    weight: float
+    pain_points: int
+    share: int  # percent of all pain points and requests
+    frustrations: list[str] = []
+
+
 class ExecutiveReportOut(BaseModel):
     campaign: str
     generated_at: datetime
@@ -97,6 +108,7 @@ class ExecutiveReportOut(BaseModel):
     matrix: list[MatrixItemOut]
     quadrants: list[QuadrantOut]
     plan: dict[Literal["now", "next", "later"], list[PlanItemOut]]
+    personas: list[ReportPersonaOut] = []  # empty when the campaign has none (and in share links frozen before personas were added)
 
 
 HEALTH_FORMULA = ("100 minus the severity-weighted share of negative pain points. Every pain point counts once; a negative one "
@@ -156,6 +168,11 @@ def build_report(user_id, campaign_id: UUID) -> dict:
                where t.campaign_id = %s order by t.business_impact desc, t.frequency desc, t.label limit %s""",
             (campaign_id, TOP_THEMES)).fetchall()
         cards = conn.execute(ROADMAP_SELECT + " where r.campaign_id = %s order by r.ice_score desc, r.title", (campaign_id,)).fetchall()
+        persona_rows = conn.execute(
+            """select p.name, s.name as segment, s.weight, p.attributes,
+                      (select count(*) from insights i where i.segment_id = s.id) as pain_points
+               from personas p join segments s on s.id = p.segment_id
+               where p.campaign_id = %s order by pain_points desc, s.name, p.name limit %s""", (campaign_id, TOP_PERSONAS)).fetchall()
         theme_sizes = {r["id"]: r for r in conn.execute(
             """select t.id, t.frequency, (select count(distinct c.resource_id) from citations c join insights i on i.id = c.insight_id where i.theme_id = t.id) as sources
                from themes t where t.campaign_id = %s""", (campaign_id,)).fetchall()}
@@ -188,6 +205,9 @@ def build_report(user_id, campaign_id: UUID) -> dict:
         "health": {**health, "formula": HEALTH_FORMULA}, "summary": summary,
         "top_themes": [{**t, "business_impact": float(t["business_impact"])} for t in themes],
         "matrix": matrix, "quadrants": [{"key": k, "label": v} for k, v in executive.QUADRANT_LABEL.items()], "plan": plan,
+        "personas": [{"name": p["name"], "segment": p["segment"], "weight": float(p["weight"]), "pain_points": p["pain_points"],
+                      "share": round(100 * p["pain_points"] / total) if total else 0,
+                      "frustrations": ((p["attributes"] or {}).get("frustrations") or [])[:2]} for p in persona_rows],
     }
 
 

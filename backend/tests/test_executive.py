@@ -123,3 +123,17 @@ def test_an_empty_campaign_has_no_score_and_no_summary(world, model):
 def test_someone_elses_campaign_is_not_found(world, model):
     app.dependency_overrides[current_user] = lambda: AuthUser(id=uuid4())
     assert report(world).status_code == 404 and model.calls == 0
+
+
+@needs_db
+def test_the_report_lists_personas_only_when_there_are_some(world, model):
+    w = world.world
+    assert report(world).json()["personas"] == []
+    with database.user_tx(w.who.id) as conn:
+        conn.execute("insert into personas (campaign_id, segment_id, name, description, attributes) values (%s, %s, 'The Finance Admin', 'Closes the books.', %s)",
+                     (w.campaign, w.seg["Enterprise"], json.dumps({"frustrations": ["Slow exports", "CSV merging", "Third one"]})))
+        conn.execute("insert into personas (campaign_id, segment_id, name, description, attributes) values (%s, null, 'Unattached', 'No segment.', '{}')", (w.campaign,))
+    personas = report(world).json()["personas"]
+    assert len(personas) == 1  # a persona without a segment has no figures to show
+    assert (personas[0]["name"], personas[0]["segment"], personas[0]["pain_points"], personas[0]["share"]) == ("The Finance Admin", "Enterprise", 2, 50)
+    assert personas[0]["frustrations"] == ["Slow exports", "CSV merging"]

@@ -82,6 +82,12 @@ def markdown(report: dict) -> str:
                 lines.append(f"- Recommendation: {t['recommendation']}" + (f". {t['detail']}" if t.get("detail") else ""))
             confidence = f", confidence {t['confidence_score']} of 10" if t.get("confidence_score") is not None else ""
             lines.append(f"- Evidence: {t['quotes']} {'quote' if t['quotes'] == 1 else 'quotes'} from {t['sources']} {'source' if t['sources'] == 1 else 'sources'}{confidence}")
+    if report.get("personas"):
+        lines += ["", "## Who is affected", "Customer groups written up from this research, with their share of all pain points and requests."]
+        for p in report["personas"]:
+            noun = "pain point" if p["pain_points"] == 1 else "pain points"
+            lines.append(f"- {p['name']} ({p['segment']}): {p['pain_points']} {noun}, {p['share']}%"
+                         + (f". Frustrations: {'; '.join(p['frustrations'])}" if p.get("frustrations") else ""))
     if report["matrix"]:
         lines += ["", "## Priority matrix", "Each roadmap card by impact (I) and ease (E), both out of 10."]
         for key, label in QUADRANT_LABEL.items():
