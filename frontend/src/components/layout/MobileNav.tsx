@@ -1,8 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { LogOut, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
-import { useSignOut } from '@/lib/session'
 import { Logo } from './Logo'
 import { SidebarNav } from './SidebarNav'
 import { ThemeToggle } from './ThemeToggle'
@@ -11,7 +10,6 @@ import { ThemeToggle } from './ThemeToggle'
 export function MobileNav() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const signOut = useSignOut()
   useEffect(() => setOpen(false), [pathname])
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -31,9 +29,6 @@ export function MobileNav() {
           <SidebarNav collapsed={false} drawer onNavigate={() => setOpen(false)} />
           <div className="mt-3 flex items-center gap-1 border-t border-line/60 pt-3">
             <ThemeToggle />
-            <button type="button" onClick={() => signOut.mutate()} aria-label="Sign out" className="grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-inner hover:text-ink">
-              <LogOut className="size-5" aria-hidden />
-            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

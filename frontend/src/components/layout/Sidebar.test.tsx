@@ -138,10 +138,11 @@ describe('Sidebar', () => {
     expect(within(nav()).queryByText('Dashboard')).not.toBeInTheDocument()
   })
 
-  it('has the theme switch and sign out at the bottom', () => {
+  it('has the theme switch and the collapse button at the bottom, and no sign out next to them', () => {
     show(<Sidebar />)
     expect(screen.getByRole('button', { name: /Switch to (dark|light) theme/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Sign out/ })).not.toBeInTheDocument()
   })
 })
 
@@ -157,6 +158,13 @@ describe('MobileNav', () => {
     await user.click(within(drawer).getByRole('link', { name: 'Scenario' }))
     expect(screen.getByTestId('where')).toHaveTextContent('/laboratory/scenario')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('has no sign out in the drawer: that is only in the account menu, which asks first', async () => {
+    const user = show(<MobileNav />)
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await screen.findByRole('dialog', { name: 'Menu' })
+    expect(screen.queryByRole('button', { name: /Sign out/ })).not.toBeInTheDocument()
   })
 
   it('closes with its close button', async () => {
