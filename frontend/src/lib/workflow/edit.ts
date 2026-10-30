@@ -1,3 +1,4 @@
+import type { ChartSpec } from '../charts'
 import { MAX_EDGES, MAX_NODES, whyNot, type Link } from './compile'
 import { KINDS, type Doc, type NodeType, type WNode } from './registry'
 
@@ -80,4 +81,19 @@ export function nextSpot(doc: Doc): { x: number; y: number } {
   const right = Math.max(...doc.nodes.map((n) => n.position.x))
   const last = doc.nodes.find((n) => n.position.x === right)!
   return { x: right + 280, y: last.position.y }
+}
+
+/**
+ * A new chain for a chart from the Insights Studio: a Source of all sources, feeding a Chart that holds the spec as the
+ * Studio shows it (its own filters, the page filters and any click filter already folded in). It goes below the nodes that
+ * are there, so nothing already built is moved. The same document comes back, with `added: false`, when there is no room.
+ */
+export function addChartChain(doc: Doc, spec: ChartSpec, title: string | null): { doc: Doc; added: boolean } {
+  if (doc.nodes.length + 2 > MAX_NODES || doc.edges.length + 1 > MAX_EDGES) return { doc, added: false }
+  const below = doc.nodes.length ? Math.max(...doc.nodes.map((n) => n.position.y)) + BOX.h : 0
+  const first = addNode(doc, 'source', { x: 0, y: below })
+  const second = addNode(first.doc, 'chart', { x: 300, y: below })
+  if (!first.id || !second.id) return { doc, added: false }
+  const withSpec = setConfig<Extract<WNode, { type: 'chart' }>>(second.doc, second.id, { spec: { ...spec, title: title ?? spec.title ?? null } })
+  return { doc: connect(withSpec, { source: first.id, target: second.id }), added: true }
 }

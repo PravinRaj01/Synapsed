@@ -27,12 +27,12 @@ const segments = [{ id: 's1', label: 'Enterprise' }, { id: 's2', label: 'Free' }
 
 const lastQuery = () => http.GET.mock.calls.at(-1)![1].params.query
 
-function setup(url = '/roadmap/pain-points') {
+function setup(url = '/roadmap/pain-points', cards: Record<string, string> = {}) {
   const onOpenSource = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
-        <PainPointExplorer campaignId="c1" themes={themes} segments={segments} onOpenSource={onOpenSource} />
+        <PainPointExplorer campaignId="c1" themes={themes} segments={segments} cards={cards} onOpenSource={onOpenSource} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -59,10 +59,31 @@ describe('the pain-point explorer', () => {
     expect(screen.getByText('Showing 1 to 2 of 2')).toBeInTheDocument()
   })
 
-  it('opens the source from a row', async () => {
+  it('opens the source from a row, at the quote when its position is known', async () => {
     const { user, onOpenSource } = setup()
     await user.click(await screen.findByRole('button', { name: 'Open source Interview 1' }))
-    expect(onOpenSource).toHaveBeenCalledWith('r1')
+    expect(onOpenSource).toHaveBeenCalledWith('r1', { start: 0, end: 10 })
+  })
+
+  it('opens the source without a quote position when the row has none', async () => {
+    http.GET.mockResolvedValue(page([row(1, { start_offset: null, end_offset: null })]))
+    const { user, onOpenSource } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Open source Interview 1' }))
+    expect(onOpenSource).toHaveBeenCalledWith('r1', undefined)
+  })
+
+  it('links a pain point to its theme\'s roadmap card, and only when the theme has one', async () => {
+    setup('/roadmap/pain-points', { t1: 'card-9' })
+    const table = await screen.findByRole('table', { name: 'Pain points' })
+    const link = within(within(table).getByText('Summary 1').closest('tr')!).getByRole('link', { name: 'Open the roadmap card for Report exports time out' })
+    expect(link).toHaveAttribute('href', '/roadmap/board?card=card-9')
+    expect(within(within(table).getByText('Summary 2').closest('tr')!).queryByRole('link')).not.toBeInTheDocument() // no theme, no card
+  })
+
+  it('shows no card link for a theme without a card', async () => {
+    setup()
+    await screen.findByRole('table', { name: 'Pain points' })
+    expect(screen.queryByRole('link', { name: /roadmap card/ })).not.toBeInTheDocument()
   })
 
   it('asks the server again, from page one, when a filter changes', async () => {

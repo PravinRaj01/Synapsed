@@ -2,7 +2,7 @@ import { buttonVariants } from '@/components/ui/buttonVariants'
 import { NextSteps } from '@/components/ui/NextSteps'
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Lightbulb } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState, type ComponentProps } from 'react'
 import { Link, useParams } from 'react-router'
 import { PainPointExplorer } from '@/components/explorer/PainPointExplorer'
 import { ExportBar } from '@/components/report/ExportBar'
@@ -14,6 +14,9 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
+import type { Focus } from '@/lib/chat'
+import { cardsByTheme } from '@/lib/explorer'
+import { useRoadmap } from '@/lib/roadmap'
 import { SORT_LABEL, sortThemes, type SortKey } from '@/lib/report'
 import { useSegments, useThemes } from '@/lib/vault'
 import { useCampaign } from '@/stores/campaign'
@@ -24,6 +27,13 @@ const InsightsStudio = lazy(() => import('@/components/insights/InsightsStudio')
 const BoardTab = lazy(() => import('@/components/board/BoardTab')) // and the drag library with it
 const PersonasTab = lazy(() => import('@/components/personas/PersonasTab'))
 const ExecutiveReportTab = lazy(() => import('@/components/executive/ExecutiveReport')) // and the PDF libraries load only when Download PDF is clicked
+
+/** The pain-point explorer, with a link from each theme to its roadmap card. The roadmap is only asked for on this tab. */
+function PainPoints(props: Omit<ComponentProps<typeof PainPointExplorer>, 'cards'>) {
+  const roadmap = useRoadmap(props.campaignId)
+  const cards = useMemo(() => cardsByTheme(roadmap.data ?? []), [roadmap.data])
+  return <PainPointExplorer {...props} cards={cards} />
+}
 
 /** What the studio looks like before it has arrived: a wide chart and a grid of smaller ones. */
 function StudioSkeleton() {
@@ -56,7 +66,8 @@ export default function Roadmap() {
   const themes = useThemes(campaign?.id)
   const segments = useSegments(campaign?.id)
   const [sort, setSort] = useState<SortKey>('impact')
-  const [openSource, setOpenSource] = useState<string | null>(null)
+  const [openSource, setOpenSource] = useState<{ id: string; focus: Focus | null } | null>(null)
+  const showSource = (id: string, focus?: Focus | null) => setOpenSource({ id, focus: focus ?? null })
   const [today] = useState(() => new Date()) // for the printed heading
   const sorted = useMemo(() => sortThemes(themes.data ?? [], sort), [themes.data, sort])
 
@@ -116,7 +127,7 @@ export default function Roadmap() {
             options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({ value: k, label: SORT_LABEL[k] }))}
           />
         </div>
-        <ThemesTable themes={sorted} onOpenSource={setOpenSource} />
+        <ThemesTable themes={sorted} onOpenSource={showSource} />
         <SegmentHeatmap themes={sorted} />
       </div>
     </>
@@ -134,11 +145,11 @@ export default function Roadmap() {
           <BoardTab campaignId={campaign.id} />
         </Suspense>
       ) : tab === 'pain-points' ? (
-        <PainPointExplorer
+        <PainPoints
           campaignId={campaign.id}
           themes={sorted.map((t) => ({ id: t.id, label: t.label }))}
           segments={(segments.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
-          onOpenSource={setOpenSource}
+          onOpenSource={showSource}
         />
       ) : tab === 'executive-report' ? (
         <Suspense fallback={<Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}>
@@ -146,12 +157,12 @@ export default function Roadmap() {
         </Suspense>
       ) : tab === 'personas' ? (
         <Suspense fallback={<Loading label="Loading personas"><ListCardSkeleton rows={4} /></Loading>}>
-          <PersonasTab campaignId={campaign.id} segments={segments.data ?? []} onOpenSource={setOpenSource} />
+          <PersonasTab campaignId={campaign.id} segments={segments.data ?? []} onOpenSource={showSource} />
         </Suspense>
       ) : (
         report
       )}
-      <SourceViewer id={openSource} segments={segments.data ?? []} onClose={() => setOpenSource(null)} />
+      <SourceViewer id={openSource?.id ?? null} focus={openSource?.focus} segments={segments.data ?? []} onClose={() => setOpenSource(null)} />
     </>
   )
 }

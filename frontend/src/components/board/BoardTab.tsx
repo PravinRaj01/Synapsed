@@ -1,6 +1,6 @@
 import { Map as MapIcon } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -26,6 +26,14 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
   const wide = useWide()
   const [openId, setOpenId] = useState<string | null>(null)
   const items = roadmap.data ?? []
+  // A link such as /roadmap/board?card=<id> (from the pain-point explorer) opens that card's panel once the board has loaded.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('card')
+  useEffect(() => {
+    if (!wanted || !roadmap.data) return
+    if (roadmap.data.some((i) => i.id === wanted)) setOpenId(wanted)
+    setParams((p) => { const next = new URLSearchParams(p); next.delete('card'); return next }, { replace: true })
+  }, [wanted, roadmap.data, setParams])
   const open = items.find((i) => i.id === openId) ?? null // the live card, so a saved edit shows in its own panel
 
   async function onMove(id: string, horizon: Horizon) {

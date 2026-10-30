@@ -17,6 +17,10 @@ vi.mock('@/lib/api', () => ({
 
 const pdf = vi.hoisted(() => ({ saveDashboardPdf: vi.fn() }))
 vi.mock('@/lib/studioPdf', () => pdf)
+const studio = vi.hoisted(() => ({ changeWorkflow: vi.fn() }))
+vi.mock('@/lib/studio', async (original) => ({ ...(await original<typeof import('@/lib/studio')>()), changeWorkflow: studio.changeWorkflow }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 
 import { useCampaign } from '@/stores/campaign'
 import Roadmap from './Roadmap'
@@ -56,6 +60,7 @@ function setup(over: Options = {}) {
     if (path === '/api/v1/campaigns/{campaign_id}/themes') return { data: [theme('t1', 'Report exports time out'), theme('t2', 'Approvals are opaque')] }
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [] }
     if (path === '/api/v1/campaigns/{campaign_id}/opportunity-matrix') return { data: matrix }
+    if (path === '/api/v1/campaigns/{campaign_id}/roadmap') return { data: [] }
     if (path === '/api/v1/campaigns/{campaign_id}/charts/facets') return { data: facets }
     if (path === '/api/v1/campaigns/{campaign_id}/charts/presets') return over.presetsFail ? { error: { detail: 'The charts could not be built' } } : { data: presets }
     const there = over.saved ?? created
@@ -104,6 +109,9 @@ beforeEach(() => {
   http.GET.mockReset()
   http.POST.mockReset()
   http.PUT.mockReset()
+  pdf.saveDashboardPdf.mockReset()
+  studio.changeWorkflow.mockReset()
+  Object.values(toast).forEach((f) => f.mockReset())
   useCampaign.setState({ campaignId: 'c1' })
 })
 
@@ -409,6 +417,46 @@ describe('arranging and saving', () => {
     expect(snapshot.tiles.map((t: { title: string | null }) => t.title)).toContain('Themes by weighted pain points')
     const themes = snapshot.tiles.find((t: { title: string | null }) => t.title === 'Themes by weighted pain points')
     expect(themes.result.x).toEqual(['Report exports time out', 'Approvals are opaque']) // it carries the numbers that are on screen
+  })
+
+  it('sends a chart to the builder as a Source and a Chart with the spec as it is shown', async () => {
+    studio.changeWorkflow.mockResolvedValue({ added: true })
+    const user = setup()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Open in the builder')
+    await waitFor(() => expect(studio.changeWorkflow).toHaveBeenCalledTimes(1))
+    const [, campaignId, change] = studio.changeWorkflow.mock.calls[0]
+    expect(campaignId).toBe('c1')
+    const { doc, added } = change({ v: 1, nodes: [], edges: [] }) // what the builder's workflow would become
+    expect(added).toBe(true)
+    expect(doc.nodes.map((n: { type: string }) => n.type)).toEqual(['source', 'chart'])
+    expect(doc.nodes[1].config.spec).toMatchObject({ type: 'bar', x: 'theme', title: 'Themes by weighted pain points' })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Added to the builder as a Source and a Chart.'))
+  })
+
+  it('says so when the workflow has no room for the chart', async () => {
+    studio.changeWorkflow.mockResolvedValue({ added: false, reason: 'full' })
+    const user = setup()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Open in the builder')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('most nodes')))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('says what went wrong when the workflow could not be saved', async () => {
+    studio.changeWorkflow.mockRejectedValue(new Error('The workflow was changed by someone else while this was being added. Try again.'))
+    const user = setup()
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await openMenu(user, 'Themes by weighted pain points', 'Open in the builder')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('changed by someone else')))
+  })
+
+  it('does not offer the builder to a viewer, who cannot change the shared workflow', async () => {
+    const user = setup({ role: 'viewer' })
+    await screen.findByRole('region', { name: 'Themes by weighted pain points' })
+    await user.click(screen.getByRole('button', { name: 'Options for Themes by weighted pain points' }))
+    await screen.findByRole('menuitem', { name: 'Open full screen' })
+    expect(screen.queryByRole('menuitem', { name: 'Open in the builder' })).not.toBeInTheDocument()
   })
 
   it('lets a viewer save their own arrangement by hand', async () => {

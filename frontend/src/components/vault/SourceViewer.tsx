@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
 import { useApprove, useReanalyse, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
+import type { Focus } from '@/lib/chat'
 import { SOURCE_TYPE_LABEL, type Source } from '@/lib/vaultLogic'
 import { HighlightedText } from './HighlightedText'
 import { DocumentSkeleton, Loading } from '@/components/ui/Skeleton'
 
 /** A source's text with every quote that backs a pain point highlighted in its theme's colour, plus the actions for it. */
-export function SourceViewer({ id, listed, segments, onClose }: { id: string | null; listed?: Source; segments: Segment[]; onClose: () => void }) {
+export function SourceViewer({ id, listed, segments, focus = null, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; onClose: () => void }) {
   const { data: source, isLoading, isError, error } = useSourceDetail(id)
   const approve = useApprove()
   const reject = useReject()
@@ -99,7 +100,7 @@ export function SourceViewer({ id, listed, segments, onClose }: { id: string | n
                 </div>
 
                 {source.highlights.length > 0 && <p className="mb-2 text-xs text-muted">Highlighted passages are the quotes behind pain points found in this source.</p>}
-                <HighlightedText content={source.content} highlights={source.highlights} />
+                <HighlightedText content={source.content} highlights={source.highlights} focus={focus} />
               </>
             )}
           </div>

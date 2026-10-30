@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { cn } from '@/lib/cn'
@@ -35,11 +35,15 @@ function Meta({ row }: { row: InsightRow }) {
   )
 }
 
-function Theme({ row }: { row: InsightRow }) {
+/** The theme, and a link to its roadmap card when it has one. */
+function Theme({ row, card }: { row: InsightRow; card?: string }) {
   if (!row.theme) return <span className="text-xs text-muted">No theme</span>
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm text-ink">
-      <span className="size-2 shrink-0 rounded-full" style={{ background: row.color ?? undefined }} aria-hidden />{row.theme}
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <span className="inline-flex items-center gap-1.5 text-sm text-ink">
+        <span className="size-2 shrink-0 rounded-full" style={{ background: row.color ?? undefined }} aria-hidden />{row.theme}
+      </span>
+      {card && <Link to={`/roadmap/board?card=${card}`} className="text-xs font-medium text-accent hover:underline" aria-label={`Open the roadmap card for ${row.theme}`}>Roadmap card</Link>}
     </span>
   )
 }
@@ -48,17 +52,18 @@ function Quote({ row }: { row: InsightRow }) {
   return row.quote ? <blockquote className="mt-1 border-l-2 border-line pl-3 text-xs text-muted italic">“{row.quote}”</blockquote> : null
 }
 
-function Source({ row, onOpen }: { row: InsightRow; onOpen: (id: string) => void }) {
+/** The source this was said in; opening it scrolls to the quote when its position is known. */
+function Source({ row, onOpen }: { row: InsightRow; onOpen: (id: string, focus?: { start: number; end: number }) => void }) {
   if (!row.resource_id) return <span className="text-xs text-muted">No source</span>
   return (
-    <button type="button" onClick={() => onOpen(row.resource_id!)} className="text-left text-sm font-medium text-accent hover:underline" aria-label={`Open source ${row.resource_title}`}>
+    <button type="button" onClick={() => onOpen(row.resource_id!, row.start_offset != null && row.end_offset != null ? { start: row.start_offset, end: row.end_offset } : undefined)} className="text-left text-sm font-medium text-accent hover:underline" aria-label={`Open source ${row.resource_title}`}>
       {row.resource_title}
     </button>
   )
 }
 
 /** Every individual pain point in the campaign, with the customer's own words, filterable and searchable. */
-export function PainPointExplorer({ campaignId, themes, segments, onOpenSource }: { campaignId: string; themes: Option[]; segments: Option[]; onOpenSource: (resourceId: string) => void }) {
+export function PainPointExplorer({ campaignId, themes, segments, cards = {}, onOpenSource }: { campaignId: string; themes: Option[]; segments: Option[]; /** Theme id to the roadmap card to open for it. */ cards?: Record<string, string>; onOpenSource: (resourceId: string, focus?: { start: number; end: number }) => void }) {
   const wide = useWide()
   const [params, setParams] = useSearchParams()
   const filters = filtersFromParams(params)
@@ -150,7 +155,7 @@ export function PainPointExplorer({ campaignId, themes, segments, onOpenSource }
               {data!.items.map((row) => (
                 <tr key={row.id} className="border-b border-line align-top last:border-0">
                   <td className="max-w-md px-4 py-3"><p className="font-medium text-ink">{row.summary_text}</p><Quote row={row} /></td>
-                  <td className="px-4 py-3"><Theme row={row} /></td>
+                  <td className="px-4 py-3"><Theme row={row} card={row.theme_id ? cards[row.theme_id] : undefined} /></td>
                   <td className="px-4 py-3 text-ink">{row.segment ?? <span className="text-muted">None</span>}</td>
                   <td className="px-4 py-3"><Severity value={row.severity} /></td>
                   <td className="px-4 py-3"><Meta row={row} /></td>
@@ -167,7 +172,7 @@ export function PainPointExplorer({ campaignId, themes, segments, onOpenSource }
               <Card className="space-y-2 p-4">
                 <div className="flex items-start justify-between gap-3"><p className="font-medium text-ink">{row.summary_text}</p><Severity value={row.severity} /></div>
                 <Quote row={row} />
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Theme row={row} /><Meta row={row} /></div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Theme row={row} card={row.theme_id ? cards[row.theme_id] : undefined} /><Meta row={row} /></div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted"><span>{row.segment ?? 'No segment'}</span><Source row={row} onOpen={onOpenSource} /></div>
               </Card>
             </li>
