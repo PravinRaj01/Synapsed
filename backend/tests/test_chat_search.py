@@ -368,3 +368,99 @@ def test_search_endpoint_says_how_each_passage_matched(world, fakes):
     assert world.get("/api/v1/search", params={"campaign_id": w.campaign, "q": "x"}).status_code == 422
     narrowed = world.get("/api/v1/search", params={"campaign_id": w.campaign, "q": "SSO", "source_ids": [w.ids.export]}).json()
     assert {r["resource_title"] for r in narrowed} == {"Export interview"}
+
+
+# ---------------------------------------------------------------- asking a customer group (persona)
+
+def test_persona_rules_are_added_to_the_system_prompt_only_when_asking_a_group():
+    plain = cl.build_messages("Why?", HITS)
+    group = cl.build_messages("Why?", HITS, persona={"name": "The Finance Admin", "segment": "Enterprise"})
+    assert "first person plural" not in plain[0]["content"]
+    assert "first person plural" in group[0]["content"] and "the Enterprise customers (persona: The Finance Admin)" in group[0]["content"]
+    assert group[1:] == plain[1:]  # the sources and the question are the same
+    assert cl.persona_refusal("Enterprise") == "None of the Enterprise customers' feedback in your approved sources mentions this."
+
+
+@pytest.fixture
+def group(world):
+    """Enterprise raised the login and export sources; a persona for it, one for a segment with no sources, one without a segment."""
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        def segment(name):
+            return conn.execute("insert into segments (campaign_id, name, tier, weight) values (%s, %s, 'other', 1) returning id", (w.campaign, name)).fetchone()["id"]
+
+        enterprise, free = segment("Enterprise"), segment("Free")
+        conn.execute("update resources set segment_id = %s where id in (%s, %s)", (enterprise, w.ids.login, w.ids.export))
+        conn.execute("update resources set segment_id = %s where id = %s", (enterprise, w.ids.staged))  # staged: never used
+
+        def persona(name, seg):
+            return str(conn.execute("insert into personas (campaign_id, segment_id, name, description) values (%s, %s, %s, 'About them.') returning id",
+                                    (w.campaign, seg, name)).fetchone()["id"])
+
+        w.personas = SimpleNamespace(enterprise=persona("The Finance Admin", enterprise), free=persona("The Newcomer", free), loose=persona("Unattached", None))
+    return world
+
+
+@needs_db
+def test_asking_a_group_sends_the_model_only_that_segments_approved_sources(group, fakes):
+    w = group.world
+    fakes.reply = json.dumps({"answer": "We could not sign in [1].", "sources": []})
+    r = ask(group, "What problems do you have?", persona_id=w.personas.enterprise).json()
+    assert r["asked"] == {"persona": "The Finance Admin", "segment": "Enterprise"} and not r["refused"]
+    messages = w.llm_calls[0][0]
+    seen = messages[-1]["content"]
+    assert "Login ticket" in seen and "Export interview" in seen
+    assert "Onboarding survey" not in seen and "Staged note" not in seen and "Other campaign" not in seen
+    assert "the Enterprise customers (persona: The Finance Admin)" in messages[0]["content"]
+
+
+@needs_db
+def test_the_checklist_narrows_a_group_further_never_widens_it(group, fakes):
+    w = group.world
+    fakes.reply = json.dumps({"answer": "Exports are slow [1].", "sources": []})
+    ask(group, "Tell me about problems", persona_id=w.personas.enterprise, source_ids=[w.ids.export, w.ids.onboard])
+    seen = w.llm_calls[0][0][-1]["content"]
+    assert "Export interview" in seen and "Login ticket" not in seen and "Onboarding survey" not in seen  # onboarding is outside the segment
+
+
+@needs_db
+def test_a_group_with_no_sources_says_so_without_calling_the_model(group, fakes):
+    w = group.world
+    r = ask(group, "What do you think?", persona_id=w.personas.free).json()
+    assert r["refused"] and r["reason"] == "no_sources" and w.llm_calls == []
+    assert r["message"] == "None of the Free customers' feedback in your approved sources mentions this."
+    assert r["asked"]["segment"] == "Free"
+
+
+@needs_db
+def test_a_group_that_never_raised_the_topic_gets_the_group_refusal(group, fakes):
+    w = group.world
+    fakes.reply = json.dumps({"answer": None, "sources": []})
+    r = ask(group, "What about pricing?", persona_id=w.personas.enterprise).json()
+    assert r["refused"] and r["reason"] == "not_in_sources"
+    assert r["message"] == "None of the Enterprise customers' feedback in your approved sources mentions this."
+
+
+@needs_db
+def test_a_persona_must_exist_in_the_campaign_and_have_a_segment(group, fakes):
+    w = group.world
+    assert ask(group, "Anything?", persona_id=str(uuid4())).status_code == 404
+    assert ask(group, "Anything?", persona_id=w.personas.loose).status_code == 422
+    assert w.llm_calls == []
+
+
+@needs_db
+def test_chat_without_a_persona_is_unchanged(group, fakes):
+    w = group.world
+    fakes.reply = json.dumps({"answer": "Exports are slow [1].", "sources": []})
+    r = ask(group, "Tell me about problems").json()
+    assert r["asked"] is None
+    assert "first person plural" not in w.llm_calls[0][0][0]["content"]
+    assert "Onboarding survey" in w.llm_calls[0][0][-1]["content"] or "Login ticket" in w.llm_calls[0][0][-1]["content"]
+
+
+@needs_db
+def test_someone_elses_persona_is_not_found(group, fakes):
+    w = group.world
+    app.dependency_overrides[current_user] = lambda: AuthUser(id=uuid4())
+    assert ask(group, "Anything?", persona_id=w.personas.enterprise).status_code == 404

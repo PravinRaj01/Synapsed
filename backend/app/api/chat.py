@@ -43,6 +43,7 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     source_ids: list[UUID] | None = Field(None, max_length=50)  # the context checklist; default: every approved source
     history: list[Turn] = Field(default_factory=list, max_length=12)
+    persona_id: UUID | None = None  # ask one customer group: only the sources from that persona's segment are used
 
 
 def embed_query(text: str) -> list[float]:
@@ -63,6 +64,23 @@ def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: in
         raise HTTPException(502, "Search is unavailable right now. Try again shortly.") from exc
     with user_tx(user_id) as conn:
         return hybrid_search(conn, campaign_id, text, vector, limit=limit, resource_ids=source_ids)
+
+
+def _persona_sources(user_id: UUID, campaign_id: UUID, persona_id: UUID, checklist: list[UUID] | None) -> tuple[dict, list[UUID]]:
+    """The persona and the approved sources of its segment (narrowed by the checklist when one was sent). May be empty."""
+    with user_tx(user_id) as conn:
+        row = conn.execute(
+            """select p.name, p.segment_id, s.name as segment from personas p left join segments s on s.id = p.segment_id
+               where p.id = %s and p.campaign_id = %s""", (persona_id, campaign_id)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Persona not found")
+        if row["segment_id"] is None:
+            raise HTTPException(422, "This persona is not linked to a customer segment, so there is nothing to answer from")
+        ids = [r["id"] for r in conn.execute(
+            "select id from resources where campaign_id = %s and segment_id = %s and status = 'approved'", (campaign_id, row["segment_id"])).fetchall()]
+    if checklist:
+        ids = [i for i in ids if i in set(checklist)]
+    return {"name": row["name"], "segment": row["segment"]}, ids
 
 
 def _describe(n: int, hit: Hit) -> dict:
@@ -92,7 +110,13 @@ class CitationOut(BaseModel):
     verified: bool  # the offsets point at the quoted words, not just the retrieved passage
 
 
+class AskedGroupOut(BaseModel):
+    persona: str
+    segment: str
+
+
 class ChatOut(BaseModel):
+    asked: AskedGroupOut | None = None  # set when a persona was chosen: the answer comes only from that segment's sources
     answer: str | None
     refused: bool
     reason: str | None  # no_sources | not_in_sources | ungrounded | unreadable_reply
@@ -130,12 +154,17 @@ def _record(user_id, campaign_id, completion: Completion) -> None:
 def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
     """Answer from the approved sources with [n] citations, or refuse when they do not support an answer."""
     require_campaign(user.id, req.campaign_id)
-    hits = _retrieve(user.id, req.campaign_id, req.question, req.source_ids, CONTEXT_CHUNKS)
-    base = {"retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0, "latency_ms": 0, "fallbacks": [], "retried": False}
+    persona, source_ids = None, req.source_ids
+    if req.persona_id:
+        persona, source_ids = _persona_sources(user.id, req.campaign_id, req.persona_id, req.source_ids)
+    refusal = chat_logic.persona_refusal(persona["segment"]) if persona else chat_logic.REFUSAL
+    asked = {"persona": persona["name"], "segment": persona["segment"]} if persona else None
+    hits = _retrieve(user.id, req.campaign_id, req.question, source_ids, CONTEXT_CHUNKS) if not (persona and not source_ids) else []
+    base = {"asked": asked, "retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0, "latency_ms": 0, "fallbacks": [], "retried": False}
     if not hits:
-        return {**base, "answer": None, "refused": True, "reason": "no_sources", "message": chat_logic.REFUSAL, "citations": []}
+        return {**base, "answer": None, "refused": True, "reason": "no_sources", "message": refusal, "citations": []}
 
-    messages = chat_logic.build_messages(req.question, hits, [t.model_dump() for t in req.history])
+    messages = chat_logic.build_messages(req.question, hits, [t.model_dump() for t in req.history], persona)
     try:
         completion = call_llm(messages, question_language(req.question))
     except AllProvidersFailed as exc:
@@ -162,7 +191,7 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
         **base, "model": f"{completion.provider}:{completion.model}", "tokens": completion.total_tokens,
         "latency_ms": latency, "fallbacks": fallbacks, "retried": retried,
         "answer": result.answer, "refused": result.refused, "reason": result.reason,
-        "message": chat_logic.REFUSAL if result.refused else None,
+        "message": refusal if result.refused else None,
         "citations": [asdict(c) for c in result.citations],
     }
 
