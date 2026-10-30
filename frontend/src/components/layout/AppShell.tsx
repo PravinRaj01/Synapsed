@@ -5,6 +5,7 @@ import { NewCampaignDialog } from '@/components/campaigns/NewCampaignDialog'
 import { Tour } from '@/components/tour/Tour'
 import { cn } from '@/lib/cn'
 import { isFullBleed } from '@/lib/nav'
+import { useWide } from '@/lib/useWide'
 import { preloadAppPages } from '@/lib/pages'
 import { CampaignScope } from './CampaignScope'
 import { Logo } from './Logo'
@@ -18,6 +19,7 @@ import { UserMenu } from './UserMenu'
 export function AppShell() {
   const location = useLocation()
   const bleed = isFullBleed(location.pathname) // a canvas: edge to edge from the tablet width up (a phone gets a list in the usual column)
+  const wide = useWide() // from 640px up the campaign picker sits in the top bar; on a phone it gets a row of its own below
   const section = location.pathname.split('/')[1] // moving between a section's sub-pages keeps the page in place
   useEffect(() => {
     // Fetch the other pages' code once the app is up, so a first visit is rarely a wait.
@@ -33,12 +35,17 @@ export function AppShell() {
           <MobileNav />
           <Logo className="shrink-0 [&>span:last-child]:hidden sm:[&>span:last-child]:inline" /> {/* the mark alone on a phone */}
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
-            <CampaignScope />
+            {wide && <CampaignScope />}
             <NotificationBell />
             <UserMenu />
           </div>
         </div>
       </header>
+      {!wide && (
+        <div className="px-4 pt-3 print:hidden">
+          <CampaignScope block />
+        </div>
+      )}
 
       <div className="flex">
         <Sidebar />

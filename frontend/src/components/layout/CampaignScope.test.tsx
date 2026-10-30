@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,5 +85,22 @@ describe('campaign store', () => {
     useCampaign.getState().setCampaign('c2')
     expect(listener).toHaveBeenCalledTimes(1)
     stop()
+  })
+})
+
+describe('campaign scope on a phone', () => {
+  it('is a full-width row that says Campaign beside the name, and stays compact in the top bar otherwise', () => {
+    campaigns.result = { data: two, isLoading: false, isError: false }
+    useCampaign.setState({ campaignId: 'c2' })
+    const { unmount } = render(<MemoryRouter><CampaignScope block /></MemoryRouter>)
+    const row = screen.getByRole('button', { name: 'Campaign scope' })
+    expect(row).toHaveClass('w-full')
+    expect(within(row).getByText('Campaign')).toBeInTheDocument()
+    expect(within(row).getByText('Onboarding')).toBeInTheDocument()
+    unmount()
+    render(<MemoryRouter><CampaignScope /></MemoryRouter>)
+    const compact = screen.getByRole('button', { name: 'Campaign scope' })
+    expect(compact).not.toHaveClass('w-full')
+    expect(within(compact).queryByText('Campaign')).not.toBeInTheDocument()
   })
 })
