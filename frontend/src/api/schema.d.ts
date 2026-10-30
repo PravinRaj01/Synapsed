@@ -687,6 +687,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/integrations/notion/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description The Notion page to send the browser to. It comes back through /integrations/notion/callback.
+         */
+        post: operations["connect_api_v1_workspaces__workspace_id__integrations_notion_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/notion/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pages
+         * @description The pages the person shared with Synapsed on Notion, to choose the parent page from.
+         */
+        get: operations["pages_api_v1_workspaces__workspace_id__integrations_notion_pages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/notion/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Target
+         * @description Choose the page new pages go under. Notion is asked about it first, so a page it cannot see is refused.
+         */
+        put: operations["set_target_api_v1_workspaces__workspace_id__integrations_notion_target_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/integrations/notion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Forget the connection and its token. The access itself is removed under My connections in Notion's settings.
+         */
+        delete: operations["disconnect_api_v1_workspaces__workspace_id__integrations_notion_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prds/{prd_id}/notion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prd To Notion
+         * @description Create a Notion page from the PRD in the workspace's own Notion. A PRD is sent once; the page link is kept.
+         */
+        post: operations["prd_to_notion_api_v1_prds__prd_id__notion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/executive-report/notion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report To Notion
+         * @description Create a Notion page from the executive report as it is now. It can be sent again; each send is a new page.
+         */
+        post: operations["report_to_notion_api_v1_campaigns__campaign_id__executive_report_notion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/notifications": {
         parameters: {
             query?: never;
@@ -2625,6 +2745,51 @@ export interface components {
             /** Items */
             items: components["schemas"]["NotificationOut"][];
         };
+        /** NotionConnectIn */
+        NotionConnectIn: {
+            /** Origin */
+            origin: string;
+        };
+        /** NotionConnectOut */
+        NotionConnectOut: {
+            /** Url */
+            url: string;
+        };
+        /** NotionConnectionOut */
+        NotionConnectionOut: {
+            /** Available */
+            available: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_connected" | "needs_page" | "connected" | "reconnect";
+            /** Can Manage */
+            can_manage: boolean;
+            /** Workspace Name */
+            workspace_name: string | null;
+            /** Page Title */
+            page_title: string | null;
+        };
+        /** NotionPageCreatedOut */
+        NotionPageCreatedOut: {
+            /** Url */
+            url: string;
+        };
+        /** NotionPageOut */
+        NotionPageOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** NotionTargetIn */
+        NotionTargetIn: {
+            /** Page Id */
+            page_id: string;
+        };
         /** NumbersOut */
         NumbersOut: {
             /** Sources */
@@ -2905,6 +3070,8 @@ export interface components {
             markdown: string;
             /** Jira Issue Key */
             jira_issue_key: string | null;
+            /** Notion Url */
+            notion_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2927,6 +3094,8 @@ export interface components {
             title: string | null;
             /** Jira Issue Key */
             jira_issue_key: string | null;
+            /** Notion Url */
+            notion_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4135,6 +4304,7 @@ export interface components {
         /** WorkspaceIntegrationsOut */
         WorkspaceIntegrationsOut: {
             jira: components["schemas"]["JiraConnectionOut"];
+            notion: components["schemas"]["NotionConnectionOut"];
         };
         /** WorkspaceOut */
         WorkspaceOut: {
@@ -5593,6 +5763,200 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_api_v1_workspaces__workspace_id__integrations_notion_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotionConnectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotionConnectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pages_api_v1_workspaces__workspace_id__integrations_notion_pages_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotionPageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_target_api_v1_workspaces__workspace_id__integrations_notion_target_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotionTargetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotionConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_api_v1_workspaces__workspace_id__integrations_notion_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prd_to_notion_api_v1_prds__prd_id__notion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                prd_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotionPageCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_to_notion_api_v1_campaigns__campaign_id__executive_report_notion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotionPageCreatedOut"];
+                };
             };
             /** @description Validation Error */
             422: {

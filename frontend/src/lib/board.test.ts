@@ -66,7 +66,7 @@ describe('scores and edits', () => {
 
 describe('PRD helpers', () => {
   const ev = (n: number): Evidence => ({ n, insight_id: `i${n}`, summary: `s${n}`, severity: 3, sentiment: 'negative', segment: null, quote: `quote ${n}`, resource_id: 'r', resource_title: 'Interview', start_offset: 0, end_offset: 5 })
-  const prd = { id: 'p', roadmap_item_id: 'a', markdown: '# x', jira_issue_key: null, created_at: '2026-10-24T00:00:00Z', content: { prd: { title: 'T', context: '', problem: '', goals: [], user_stories: [], acceptance_criteria: [], out_of_scope: [], success_metrics: [] }, evidence: [ev(1), ev(2), ev(3)] } } as Prd
+  const prd = { id: 'p', roadmap_item_id: 'a', markdown: '# x', jira_issue_key: null, notion_url: null, created_at: '2026-10-24T00:00:00Z', content: { prd: { title: 'T', context: '', problem: '', goals: [], user_stories: [], acceptance_criteria: [], out_of_scope: [], success_metrics: [] }, evidence: [ev(1), ev(2), ev(3)] } } as Prd
   const story = (evidence: number[]): UserStory => ({ as_a: 'a', i_want: 'b', so_that: 'c', evidence })
 
   it('finds the evidence for a story by number and skips a number it does not have', () => {
@@ -81,7 +81,7 @@ describe('PRD helpers', () => {
     expect(prdFilename('???')).toBe('prd-prd.md')
   })
   it('numbers versions from the oldest, newest first in the list', () => {
-    const v = (key: string | null): PrdVersion => ({ id: 'x', roadmap_item_id: 'a', title: 'T', jira_issue_key: key, created_at: '2026-10-24T00:00:00Z' })
+    const v = (key: string | null): PrdVersion => ({ id: 'x', roadmap_item_id: 'a', title: 'T', jira_issue_key: key, notion_url: null, created_at: '2026-10-24T00:00:00Z' })
     expect(versionLabel(v(null), 0, 3)).toBe('Version 3')
     expect(versionLabel(v('PROJ-12'), 2, 3)).toBe('Version 1 · PROJ-12')
   })

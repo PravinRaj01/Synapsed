@@ -10,7 +10,7 @@ const STEPS = [
   { icon: FileText, title: 'Add what customers said', text: 'Upload interviews, support tickets, surveys, PDFs, audio or web pages. Names, emails and phone numbers are removed before anything is analysed.' },
   { icon: ScanSearch, title: 'Find the real problems', text: 'Synapsed pulls out each pain point with the customer’s own words, checks every quote against the source, and groups them into themes weighted by who said it.' },
   { icon: MapIcon, title: 'Decide what comes first', text: 'Themes become roadmap cards scored by impact, confidence and ease, sorted into Now, Next and Later, and written as work on your own product.' },
-  { icon: Send, title: 'Hand it to your team', text: 'Write a PRD from the evidence in one click, download it, or send it to your own Jira as an issue.' },
+  { icon: Send, title: 'Hand it to your team', text: 'Write a PRD from the evidence in one click, download it, or send it to your own Jira or Notion.' },
 ] as const
 
 const WORDS = [
@@ -145,7 +145,7 @@ export default function Landing() {
                 'Names, emails and phone numbers are replaced with placeholders before text is stored or sent to an AI model.',
                 'Each workspace is walled off: the database only returns rows from workspaces you belong to.',
                 'Sign in with Google shares only your name, email and picture. Synapsed never reads your Gmail or Drive.',
-                'Connect your own Jira with Atlassian sign-in; tokens are encrypted and you can disconnect at any time.',
+                'Connect your own Jira or Notion with their own sign-in; tokens are encrypted and you can disconnect at any time.',
                 'Delete a campaign or a whole workspace and its files go with it.',
               ].map((t) => (
                 <li key={t} className="flex gap-2"><Lock className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />{t}</li>
