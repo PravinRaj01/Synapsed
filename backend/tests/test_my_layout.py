@@ -78,3 +78,59 @@ def test_someone_outside_the_workspace_gets_nothing(world):
     assert world.get(url(world)).status_code == 404
     assert world.put(url(world), json={"doc": BOARD}).status_code == 404
     assert world.delete(url(world)).status_code == 404
+
+
+# One arrangement per dashboard
+
+def mine(canvas_id):
+    return f"/api/v1/canvases/{canvas_id}/my-layout"
+
+
+def test_each_dashboard_has_its_own_arrangement(world):
+    from tests.test_canvases_api import make
+
+    first = make(world, kind="dashboard", name="Main").json()
+    second = make(world, kind="dashboard", name="Second").json()
+    wide = copy.deepcopy(BOARD)
+    wide["tiles"][0]["layout"]["w"] = 4
+    assert world.put(mine(first["id"]), json={"doc": wide}).status_code == 200
+    assert world.get(mine(first["id"])).json()["doc"]["tiles"][0]["layout"]["w"] == 4
+    assert world.get(mine(second["id"])).json() == {"doc": None, "updated_at": None}
+    assert world.delete(mine(first["id"])).status_code == 204
+    assert world.get(mine(first["id"])).json()["doc"] is None
+
+
+def test_the_older_per_campaign_route_follows_the_main_dashboard(world):
+    from tests.test_canvases_api import make
+
+    main = make(world, kind="dashboard", name="Main").json()
+    other = make(world, kind="dashboard", name="Second").json()
+    world.put(url(world), json={"doc": BOARD})
+    assert world.get(mine(main["id"])).json()["doc"] is not None
+    assert world.get(mine(other["id"])).json()["doc"] is None
+    world.delete(url(world))
+    assert world.get(mine(main["id"])).json()["doc"] is None
+
+
+def test_a_workflow_has_no_arrangement_and_a_stranger_cannot_reach_a_dashboard(world):
+    from tests.test_canvases_api import make
+
+    flow = make(world, name="Main").json()
+    board = make(world, kind="dashboard", name="Main").json()
+    assert world.get(mine(flow["id"])).status_code == 404
+    act_as(uuid4())
+    assert world.get(mine(board["id"])).status_code == 404
+    assert world.put(mine(board["id"]), json={"doc": BOARD}).status_code == 404
+
+
+def test_deleting_a_dashboard_takes_the_arrangements_with_it(world):
+    import psycopg
+
+    from app.core.config import get_settings
+    from tests.test_canvases_api import make
+
+    board = make(world, kind="dashboard", name="Main").json()
+    world.put(mine(board["id"]), json={"doc": BOARD})
+    assert world.delete(f"/api/v1/canvases/{board['id']}").status_code == 204
+    with psycopg.connect(get_settings().database_url_admin) as admin:
+        assert admin.execute("select count(*) from dashboard_prefs where canvas_id = %s", (board["id"],)).fetchone()[0] == 0

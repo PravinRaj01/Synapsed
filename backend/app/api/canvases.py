@@ -93,6 +93,27 @@ def _document(kind: str, raw: dict) -> dict:
         raise HTTPException(422, str(exc)) from exc
 
 
+def ensure_room(conn, campaign_id: UUID, kind: str) -> None:
+    """409 when the campaign already keeps the most canvases of this kind it may."""
+    if conn.execute("select count(*) as n from canvases where campaign_id = %s and kind = %s", (campaign_id, kind)).fetchone()["n"] >= MAX_PER_KIND:
+        raise HTTPException(409, f"A campaign can keep at most {MAX_PER_KIND} {KIND_NAME[kind]}. Delete one first.")
+
+
+def free_name(conn, campaign_id: UUID, kind: str, wanted: str) -> str:
+    """`wanted`, or `wanted (2)`, `wanted (3)`... when the campaign already has a canvas of this kind with that name. At most 80 characters."""
+    taken = {r["name"] for r in conn.execute("select name from canvases where campaign_id = %s and kind = %s", (campaign_id, kind)).fetchall()}
+    wanted = _tidy(wanted)[:80]
+    if wanted not in taken:
+        return wanted
+    n = 2
+    while True:
+        suffix = f" ({n})"
+        candidate = wanted[: 80 - len(suffix)].rstrip() + suffix
+        if candidate not in taken:
+            return candidate
+        n += 1
+
+
 @router.get("/campaigns/{campaign_id}/canvases", response_model=list[CanvasSummary])
 def list_canvases(campaign_id: UUID, kind: Kind | None = None, user: AuthUser = Depends(current_user)):
     """The campaign's saved canvases without their documents, newest change first."""
@@ -109,8 +130,7 @@ def create_canvas(campaign_id: UUID, body: CanvasIn, user: AuthUser = Depends(cu
     doc = _document(body.kind, body.doc)
     with user_tx(user.id) as conn:
         require_campaign_manager(conn, campaign_id, user.id, f"save {KIND_NAME[body.kind]}")
-        if conn.execute("select count(*) as n from canvases where campaign_id = %s and kind = %s", (campaign_id, body.kind)).fetchone()["n"] >= MAX_PER_KIND:
-            raise HTTPException(409, f"A campaign can keep at most {MAX_PER_KIND} {KIND_NAME[body.kind]}. Delete one first.")
+        ensure_room(conn, campaign_id, body.kind)
         try:
             return conn.execute(
                 f"insert into canvases (campaign_id, kind, name, doc, updated_by) values (%s, %s, %s, %s, %s) returning {COLUMNS}",
