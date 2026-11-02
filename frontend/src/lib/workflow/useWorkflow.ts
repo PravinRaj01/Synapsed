@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { saveCanvas, stableKey, useAutosave, useCanvas, useCanvases, useCreateCanvas, type SaveStatus, type WorkflowDoc } from '../canvases'
+import { pickCanvas } from '../activeCanvas'
+import { keepVersion } from '../canvasVersions'
+import { saveCanvas, stableKey, useAutosave, useCanvas, useCanvases, useCreateCanvas, type Canvas, type SaveStatus, type WorkflowDoc } from '../canvases'
 import { useCanManage } from '../workspaces'
 import { validate } from './compile'
 import { toDoc, type Doc } from './registry'
@@ -13,11 +15,11 @@ const FIRST_SAVE_AFTER = 1500
  * A campaign's workflow: the saved one (or the starter until a manager changes it), edits to it, and saving. Owners and
  * PMs save as they go; everyone else can look and open a node's settings, but nothing can be changed.
  */
-export function useWorkflow(campaignId: string) {
+export function useWorkflow(campaignId: string, canvasId: string | null = null) {
   const queryClient = useQueryClient()
   const canManage = useCanManage()
   const list = useCanvases(campaignId, 'workflow')
-  const chosen = useMemo(() => list.data?.find((c) => c.name === MAIN) ?? list.data?.[0], [list.data]) // newest change first
+  const chosen = useMemo(() => pickCanvas(list.data, canvasId), [list.data, canvasId]) // the one asked for, else Main, else the newest
   const canvas = useCanvas(chosen?.id)
   const create = useCreateCanvas(campaignId)
 
@@ -73,6 +75,23 @@ export function useWorkflow(campaignId: string) {
     if (canManage) setDoc((d) => (d ? change(d) : d))
   }, [canManage])
   const resetToStarter = useCallback(() => edit(() => STARTER), [edit])
+  /** "Start again": keep a version of the saved workflow first (quietly; starting again happens either way), then put the starter on screen. */
+  const flush = autosave.flush
+  const savedId = canvas.data?.id
+  const startAgain = useCallback(async () => {
+    if (savedId && canManage) {
+      try {
+        await flush()
+        await keepVersion(savedId, 'Before starting again')
+      } catch { /* not worth stopping for */ }
+    }
+    edit(() => STARTER)
+  }, [savedId, canManage, flush, edit])
+  /** Put a canvas the server changed (a restored version) on screen in place of what is shown. */
+  const adopt = useCallback((fresh: Canvas) => {
+    shown.current = fresh.id
+    setDoc(toDoc(fresh.doc as unknown as WorkflowDoc))
+  }, [])
 
   const unsaved = !!doc && stableKey(doc) !== stableKey(STARTER)
   const status: SaveStatus = !canManage
@@ -90,11 +109,12 @@ export function useWorkflow(campaignId: string) {
               : 'saved'
 
   return {
-    doc, edit, resetToStarter, issues, canManage, canvasId: canvas.data?.id ?? null, retryLoad: () => void list.refetch(),
+    doc, edit, resetToStarter, startAgain, adopt, issues, canManage, canvasId: canvas.data?.id ?? null, canvasName: chosen?.name ?? MAIN, retryLoad: () => void list.refetch(),
     loading: list.isLoading || (!!chosen && canvas.isLoading) || (!doc && !list.isError),
     loadError: list.isError ? list.error : null,
     save: {
       status, problem: autosave.problem ?? (create.isError ? create.error.message : null), conflict: autosave.conflict, keepMine: autosave.keepMine, loadTheirs: autosave.loadTheirs,
+      flush: autosave.flush,
       retry: () => {
         create.reset()
         void autosave.flush()

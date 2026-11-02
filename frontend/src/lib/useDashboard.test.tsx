@@ -50,10 +50,10 @@ const board = (w: number) => ({ v: 1, page: { filters: [], since: null, until: n
 const TEAM = board(12)
 const MINE = board(6)
 
-function setup() {
+function setup(canvasId: string | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  return renderHook(() => useDashboard('c1'), { wrapper })
+  return renderHook(() => useDashboard('c1', canvasId), { wrapper })
 }
 
 beforeEach(() => {
@@ -80,7 +80,7 @@ describe("a person's own Studio arrangement", () => {
     await waitFor(() => expect(result.current.doc).not.toBeNull())
     act(() => result.current.edit((d) => ({ ...d, tiles: [tile('m', 6)] as typeof d.tiles })))
     await act(() => result.current.mine.save())
-    expect(http.PUT).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: 'c1' } }, body: { doc: expect.objectContaining({ tiles: [tile('m', 6)] }) } })
+    expect(http.PUT).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: 'team-1' } }, body: { doc: expect.objectContaining({ tiles: [tile('m', 6)] }) } })
     await waitFor(() => expect(result.current.mine).toMatchObject({ has: true, changed: false }))
     expect(result.current.save.status).toBe('readonly')
   })
@@ -112,8 +112,46 @@ describe("a person's own Studio arrangement", () => {
     const { result } = setup()
     await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(6))
     await act(() => result.current.mine.reset())
-    expect(http.DELETE).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: 'c1' } } })
+    expect(http.DELETE).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: 'team-1' } } })
     await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(12))
     expect(result.current.mine.has).toBe(false)
+  })
+})
+
+describe('more than one saved dashboard', () => {
+  beforeEach(() => {
+    team.list = [{ id: 'team-1', name: 'Main' }, { id: 'team-2', name: 'Experiments' }]
+    team.canvas = { id: 'team-2', version: 1, doc: board(8) }
+  })
+
+  it('opens the one asked for, and reports which it is', async () => {
+    const { result } = setup('team-2')
+    await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(8))
+    expect(result.current.canvasId).toBe('team-2')
+    expect(result.current.canvasName).toBe('Experiments')
+  })
+
+  it('falls back to Main when the one asked for is gone', async () => {
+    team.canvas = { id: 'team-1', version: 3, doc: TEAM }
+    const { result } = setup('deleted')
+    await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(12))
+    expect(result.current.canvasId).toBe('team-1')
+  })
+
+  it("asks for, and saves, the person's own arrangement of that dashboard, not of another", async () => {
+    http.PUT.mockResolvedValue({ data: { doc: board(4), updated_at: '2026-11-02T00:00:00Z' } })
+    const { result } = setup('team-2')
+    await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(8))
+    expect(http.GET).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: 'team-2' } } })
+    act(() => result.current.edit((d) => ({ ...d, tiles: [tile('m', 4)] as typeof d.tiles })))
+    await act(() => result.current.mine.save())
+    expect(http.PUT).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/my-layout', expect.objectContaining({ params: { path: { canvas_id: 'team-2' } } }))
+  })
+
+  it('puts a restored dashboard on screen in place of what was there', async () => {
+    const { result } = setup('team-2')
+    await waitFor(() => expect(result.current.doc?.tiles[0].layout.w).toBe(8))
+    act(() => result.current.adopt({ id: 'team-2', doc: board(5), version: 9 } as never))
+    expect(result.current.doc?.tiles[0].layout.w).toBe(5)
   })
 })
