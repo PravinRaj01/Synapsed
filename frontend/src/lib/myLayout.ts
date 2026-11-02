@@ -16,6 +16,7 @@ export function useMyLayout(campaignId: string, canvasId: string | null | undefi
   return useQuery({
     queryKey: key(campaignId, canvasId),
     enabled: ready,
+    placeholderData: (previous) => previous, // the first save of an unsaved dashboard gives it an id: keep what was shown while the new key loads
     staleTime: Infinity, // only this person changes it, and only from here
     queryFn: () =>
       canvasId

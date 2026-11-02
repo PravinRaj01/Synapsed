@@ -155,3 +155,20 @@ describe('more than one saved dashboard', () => {
     expect(result.current.doc?.tiles[0].layout.w).toBe(5)
   })
 })
+
+describe('the first save of a dashboard nobody has saved yet', () => {
+  it('does not flash the loading state when the dashboard gets its id', async () => {
+    team.list = []
+    team.canvas = undefined
+    http.GET.mockImplementation((path: string) =>
+      path === '/api/v1/campaigns/{campaign_id}/my-dashboard' ? Promise.resolve({ data: { doc: null, updated_at: null } }) : new Promise(() => undefined), // the new dashboard's own answer is slow
+    )
+    const { result, rerender } = setup()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    team.list = [{ id: 'main', name: 'Main' }]
+    team.canvas = { id: 'main', version: 1, doc: TEAM }
+    rerender()
+    expect(result.current.loading).toBe(false)
+    expect(result.current.canvasId).toBe('main')
+  })
+})
