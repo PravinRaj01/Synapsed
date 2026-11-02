@@ -35,6 +35,54 @@ test.describe('laboratory workflow builder', () => {
     await page.mouse.up()
   }
 
+  test('a second workflow is its own tab, and Start again keeps a version of the one it replaces', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone picks the workflow from a list; the tab bar is covered by its unit tests')
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await open(page)
+    const name = `E2E tabs ${Date.now()}`
+    const dialog = page.getByRole('dialog')
+    const tabs = page.getByRole('tablist', { name: 'Saved workflows' })
+    const aboutOpen = async (item: RegExp) => {
+      await page.getByRole('button', { name: /^About “/ }).click()
+      await page.getByRole('menuitem', { name: item }).click()
+    }
+
+    try {
+    await page.getByRole('button', { name: 'Add a workflow' }).click()
+    await page.getByRole('menuitem', { name: /New blank workflow/ }).click()
+    await dialog.getByRole('textbox').fill(name)
+    await dialog.getByRole('button', { name: 'Create the workflow' }).click()
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveText(name)
+    await expect(page).toHaveURL(/[?&]canvas=/)
+    await expect(node(page, 'Source')).toBeVisible()
+
+    // Starting again keeps what was there as a version first.
+    await page.getByRole('button', { name: 'Start again' }).click()
+    await saved(page)
+    await aboutOpen(/Versions/)
+    const drawer = page.getByRole('dialog', { name: /^Versions of / })
+    await expect(drawer.getByText('Before starting again')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // It exports as a .synfl file.
+    const [download] = await Promise.all([page.waitForEvent('download'), (async () => {
+      await aboutOpen(/Export as a file/)
+    })()])
+    expect(download.suggestedFilename()).toMatch(/\.synfl$/)
+
+    expect(errors).toEqual([])
+    } finally {
+      // Clean up what this test made, even if a step failed.
+      for (let left = tabs.getByRole('tab', { name }); (await left.count()) > 0; left = tabs.getByRole('tab', { name })) {
+        await left.last().click()
+        await aboutOpen(/Delete/)
+        await dialog.getByRole('button', { name: 'Delete the workflow' }).click()
+        await expect(dialog).toHaveCount(0)
+      }
+    }
+  })
+
   test('the builder fills the page, with the starter workflow ready', async ({ page, isMobile }) => {
     test.skip(isMobile, 'a phone gets the list')
     const errors: string[] = []
