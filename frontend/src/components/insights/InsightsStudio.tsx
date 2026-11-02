@@ -97,15 +97,13 @@ function Studio({ campaignId, canvasId, onSwitch }: { campaignId: string; canvas
     }
   }
 
-  // Going back to the standard dashboard replaces the saved one, so keep a version of it first (quietly; the reset happens either way).
+  // Going back to the standard dashboard replaces the saved one, so a version of it is kept: asked for right behind the reset,
+  // before the standard dashboard's own autosave (which waits for a pause), so it holds the old one. Quietly: not worth stopping for.
   const backToStandard = async () => {
-    if (board.canvasId && board.canManage && !mine.has) {
-      try {
-        await save.flush()
-        await keepVersion(board.canvasId, 'Before going back to the standard dashboard')
-      } catch { /* not worth stopping for */ }
-    }
+    const keep = board.canvasId && board.canManage && !mine.has
+    if (keep) await save.flush().catch(() => undefined)
     board.resetLayout()
+    if (keep) void keepVersion(board.canvasId!, 'Before going back to the standard dashboard').catch(() => undefined)
   }
 
   const addChart = (chart: PromptChart, prompt: string) => {

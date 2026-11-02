@@ -75,17 +75,17 @@ export function useWorkflow(campaignId: string, canvasId: string | null = null) 
     if (canManage) setDoc((d) => (d ? change(d) : d))
   }, [canManage])
   const resetToStarter = useCallback(() => edit(() => STARTER), [edit])
-  /** "Start again": keep a version of the saved workflow first (quietly; starting again happens either way), then put the starter on screen. */
+  /**
+   * "Start again": save what is waiting, put the starter on screen at once, and keep the workflow as it was saved as a version.
+   * The version is asked for right behind the reset, before the starter's own autosave (which waits for the person to pause),
+   * so it holds the old workflow; and nothing the person does next can be wiped by a late reset.
+   */
   const flush = autosave.flush
   const savedId = canvas.data?.id
   const startAgain = useCallback(async () => {
-    if (savedId && canManage) {
-      try {
-        await flush()
-        await keepVersion(savedId, 'Before starting again')
-      } catch { /* not worth stopping for */ }
-    }
+    if (savedId && canManage) await flush().catch(() => undefined)
     edit(() => STARTER)
+    if (savedId && canManage) void keepVersion(savedId, 'Before starting again').catch(() => undefined) // quietly: not worth stopping for
   }, [savedId, canManage, flush, edit])
   /** Put a canvas the server changed (a restored version) on screen in place of what is shown. */
   const adopt = useCallback((fresh: Canvas) => {
