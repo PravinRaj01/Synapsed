@@ -602,3 +602,38 @@ do $$ begin
 end $$;
 grant select, insert, update, delete on notion_connections to synapsed_app;
 alter table prds add column if not exists notion_url text;
+
+-- 27. Saved versions of a canvas, and a personal dashboard arrangement per dashboard.
+-- canvas_versions keeps the latest 20 documents of each canvas (the API trims older ones and skips a save whose
+-- `doc_hash` equals the latest), so a person can go back after "Start again" or a bad edit, and an imported file
+-- starts a canvas at version 1. dashboard_prefs used to hold one arrangement per person and campaign; it now holds one per
+-- dashboard. Rows saved before this are moved to the campaign's "Main" dashboard; a row for a campaign that has no
+-- saved dashboard keeps a null canvas_id and still applies to "the dashboard the team has not saved yet".
+create table if not exists canvas_versions (
+    id uuid default gen_random_uuid() primary key,
+    canvas_id uuid not null references canvases(id) on delete cascade,
+    campaign_id uuid not null references campaigns(id) on delete cascade,
+    number int not null,
+    label text not null default '' check (char_length(label) <= 80),
+    doc jsonb not null check (pg_column_size(doc) <= 262144),
+    doc_hash text not null,
+    created_by uuid,
+    created_at timestamptz not null default now(),
+    unique (canvas_id, number)
+);
+alter table canvas_versions enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'canvas_versions' and policyname = 'canvas_versions_member') then
+        create policy canvas_versions_member on canvas_versions for all
+            using (is_member(campaign_workspace(campaign_id))) with check (is_member(campaign_workspace(campaign_id)));
+    end if;
+end $$;
+grant select, insert, update, delete on canvas_versions to synapsed_app;
+
+alter table dashboard_prefs add column if not exists canvas_id uuid references canvases(id) on delete cascade;
+update dashboard_prefs p set canvas_id = c.id
+    from canvases c
+    where p.canvas_id is null and c.campaign_id = p.campaign_id and c.kind = 'dashboard' and c.name = 'Main';
+alter table dashboard_prefs drop constraint if exists dashboard_prefs_pkey;
+create unique index if not exists dashboard_prefs_one
+    on dashboard_prefs (user_id, campaign_id, (coalesce(canvas_id, '00000000-0000-0000-0000-000000000000'::uuid)));
