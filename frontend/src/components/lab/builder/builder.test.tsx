@@ -44,12 +44,16 @@ function Harness({ canManage = true, start = STARTER, states = {} }: { canManage
     doc,
     edit: (change: (d: Doc) => Doc) => canManage && setDoc((d) => change(d)),
     resetToStarter: () => setDoc(STARTER),
+    startAgain: async () => setDoc(STARTER),
+    adopt: vi.fn(),
+    canvasId: null,
+    canvasName: 'Main',
     issues: validate(doc),
     canManage,
-    save: { status: canManage ? ('saved' as const) : ('readonly' as const), problem: null, conflict: null, keepMine: vi.fn(), loadTheirs: vi.fn(), retry: vi.fn() },
+    save: { status: canManage ? ('saved' as const) : ('readonly' as const), problem: null, conflict: null, keepMine: vi.fn(), loadTheirs: vi.fn(), retry: vi.fn(), flush: vi.fn().mockResolvedValue(undefined) },
   }
   const run = { states, status: 'idle', announcement: '', previewing: false, running: false, run: vi.fn(), stop: vi.fn() }
-  return <WorkflowList flow={flow as never} run={run as never} campaignId="c1" />
+  return <WorkflowList flow={flow as never} run={run as never} campaignId="c1" onSwitch={vi.fn()} />
 }
 
 const show = (props = {}) => {

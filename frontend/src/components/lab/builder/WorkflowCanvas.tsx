@@ -3,9 +3,12 @@ import '@xyflow/react/dist/style.css'
 import { Maximize2, RotateCcw } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { CanvasBar } from '@/components/canvas/CanvasBar'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
+import type { WorkflowDoc } from '@/lib/canvases'
+import { STARTER } from '@/lib/workflow/starter'
 import { issuesFor, whyNot } from '@/lib/workflow/compile'
 import { addNode, connect, moveNode, nextSpot, removeEdges, removeNodes, setConfig, setInput } from '@/lib/workflow/edit'
 import { edgeLook } from '@/lib/workflow/edgeLook'
@@ -48,7 +51,7 @@ function Problems({ issues, onShow }: { issues: Issue[]; onShow: (nodeId: string
   )
 }
 
-function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string }) {
+function Canvas({ flow, run, campaignId, onSwitch }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string; onSwitch: (id: string | null) => void }) {
   const { doc, edit, issues, canManage, save } = flow
   const theme = useTheme((s) => s.theme)
   const rf = useReactFlow()
@@ -205,6 +208,8 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
           <Palette onAdd={(type) => add(type)} disabled={!canManage} full={doc.nodes.length >= MAX_NODES} />
         </Panel>
         <Panel position="top-center" className="!m-3 !mx-auto max-w-[calc(100%-18rem)] space-y-2">
+          <CanvasBar kind="workflow" campaignId={campaignId} activeId={flow.canvasId} activeName={flow.canvasName} canManage={canManage}
+            blank={() => STARTER as WorkflowDoc} flush={save.flush} onSwitch={onSwitch} onAdopt={flow.adopt} className="mx-auto max-w-2xl rounded-full" />
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-full border border-line bg-card px-4 py-2 shadow-card">
             <span className="text-sm font-semibold text-ink">Workflow builder</span>
             <SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." />
@@ -212,7 +217,7 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
             <RunControls run={run} canManage={canManage} issues={issues} />
             <HelpDialog />
             <Button size="sm" variant="ghost" onClick={() => rf.fitView({ ...FIT, duration: 300 })} aria-label="Fit the workflow in view"><Maximize2 className="size-3.5" aria-hidden /></Button>
-            {canManage && <Button size="sm" variant="ghost" onClick={() => flow.resetToStarter()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>}
+            {canManage && <Button size="sm" variant="ghost" onClick={() => void flow.startAgain()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>}
           </div>
           <ConflictBanner conflict={save.conflict} what="workflow" onKeep={save.keepMine} onLoad={save.loadTheirs} />
         </Panel>
@@ -238,10 +243,10 @@ function Canvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof 
 }
 
 /** The whole-page whiteboard: drag nodes in, wire them up, set each one, and it saves itself. */
-export function WorkflowCanvas({ flow, run, campaignId }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string }) {
+export function WorkflowCanvas({ flow, run, campaignId, onSwitch }: { flow: Flow; run: ReturnType<typeof useRun>; campaignId: string; onSwitch: (id: string | null) => void }) {
   return (
     <ReactFlowProvider>
-      <Canvas flow={flow} run={run} campaignId={campaignId} />
+      <Canvas flow={flow} run={run} campaignId={campaignId} onSwitch={onSwitch} />
     </ReactFlowProvider>
   )
 }
