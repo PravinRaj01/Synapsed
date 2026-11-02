@@ -96,6 +96,14 @@ def test_a_dashboard_makes_the_same_trip(world):
     assert out["dropped"] == ["Tile “By theme”: 1 source not found in this campaign"]
 
 
+def test_a_file_with_no_usable_name_is_called_imported(world):
+    file = exported(world, make(world, kind="dashboard", name="Main").json()["id"])
+    for name in ("", "   "):
+        r = importing(world, world.world.campaign, {**file, "name": name})
+        assert r.status_code == 201, r.text
+    assert [c["name"] for c in world.get(f"/api/v1/campaigns/{world.world.campaign}/canvases").json() if c["name"].startswith("Imported")] == ["Imported (2)", "Imported"]
+
+
 def test_a_file_that_is_not_ours_is_refused(world):
     r = importing(world, world.world.campaign, {"format": "other", "format_version": 1, "doc": {}})
     assert r.status_code == 422 and "not a Synapsed" in r.json()["detail"]

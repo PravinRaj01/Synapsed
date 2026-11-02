@@ -104,7 +104,7 @@ def import_canvas(campaign_id: UUID, body: ImportIn, user: AuthUser = Depends(cu
         ensure_room(conn, campaign_id, kind)
         matcher, notes = Matcher(refs, labels_of(conn, campaign_id)), Notes()
         mapped = _document(kind, rewrite(kind, doc, matcher, notes))
-        name = free_name(conn, campaign_id, kind, body.name or str(body.file.get("name") or "Imported"))
+        name = free_name(conn, campaign_id, kind, (body.name or str(body.file.get("name") or "")).strip() or "Imported")
         try:
             canvas = conn.execute(
                 f"insert into canvases (campaign_id, kind, name, doc, updated_by) values (%s, %s, %s, %s, %s) returning {COLUMNS}",
