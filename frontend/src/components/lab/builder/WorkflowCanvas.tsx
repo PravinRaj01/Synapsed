@@ -26,7 +26,7 @@ import { WorkflowNodeCard, type FlowNode } from './WorkflowNode'
 const nodeTypes = { step: WorkflowNodeCard }
 const SNAP: [number, number] = [16, 16]
 /** Room left for the palette (left) and the toolbar (top) when the workflow is fitted to the window. */
-const FIT = { padding: { top: '96px', left: '190px', right: '56px', bottom: '56px' }, maxZoom: 1 } as const
+const FIT = { padding: { top: '124px', left: '190px', right: '56px', bottom: '56px' }, maxZoom: 1 } as const
 
 type Flow = ReturnType<typeof useWorkflow> & { doc: Doc }
 
