@@ -15,6 +15,7 @@
 ## Contents
 
 - [Features](#features)
+- [Using it](#using-it)
 - [How it works](#how-it-works)
   - [Architecture](#architecture)
   - [An analysis run](#an-analysis-run)
@@ -32,7 +33,7 @@
 - [Project structure](#project-structure)
 - [Security and privacy](#security-and-privacy)
 - [Limitations](#limitations)
-- [Issues](#issues)
+- [Issues and credits](#issues-and-credits)
 - [License](#license)
 
 ---
@@ -49,13 +50,30 @@
 | **Roadmap board** | A Now / Next / Later board you can drag, with a PRD that can be drafted for any card. A PRD's evidence section is built from the stored quotes, not written by the model. |
 | **Chat with your data** | Ask a question and get an answer with numbered citations that open the source passage. Retrieval combines vector search and keyword search. |
 | **Personas (optional)** | One persona per customer segment, written from that segment's own evidence. You can talk to one in chat, and personas show up in PRDs, roadmap cards and the executive report. Nothing depends on them. |
-| **Insights Studio** | Charts built from a validated spec (the model picks from fixed lists and never writes SQL), saved as a team dashboard, with your own arrangement on top. |
+| **Insights Studio** | Charts built from a validated spec (the model picks from fixed lists and never writes SQL). Up to 20 dashboards per campaign as tabs, each with its last 20 saved versions, and your own arrangement on top. Export one as a `.synds` file and import it into another campaign or workspace. |
 | **Scenario** | A weekly trend forecast and a what-if on segment weights, labelled as estimates, plus a list of themes that changed lately. |
 | **Executive report** | One page for stakeholders: health score with its working, numbers, top themes with a recommendation, priority matrix and Now / Next / Later. Download it as a PDF, send it to Notion or share it as a read-only link. Owners and PMs can refresh it. |
-| **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. |
+| **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. Like dashboards, workflows are tabs (up to 20 per campaign) with versions, and export to and import from `.synfl` files. |
 | **Teams** | Workspaces with the roles owner, PM, researcher and viewer. Owners and PMs invite people by an emailed link (valid 7 days, works once; if the email fails the link is shown once to copy) and change or remove members from Settings, Members. Also notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
 | **English and Malay** | Sources are language-detected, Malay names are found with a local model, and non-English text goes down a different provider chain that includes a Malay and Tamil specialist model (SEA-LION). |
 | **Demo sandbox** | A finished sample campaign loaded from files with no model calls, in English and Malay. |
+
+---
+
+## Using it
+
+Open [synapsed-web.vercel.app](https://synapsed-web.vercel.app). What a visitor can reach:
+
+| Address | What it is |
+|---|---|
+| `/` | The landing page. Its examples (dashboard, problem space, charts, workflow builder, board, executive report) are the real components on a frozen sample, so nothing is saved and the API is not called |
+| `/signup`, `/login` | Create an account or sign in with email or Google |
+| `/dashboard` | Your campaign's overview. A new campaign offers the demo sandbox so every screen has data to look at |
+| `/shared/<token>` | A read-only executive report or dashboard shared by a link that expires. No account needed |
+| `/invite/<token>` | An invitation to join a workspace. Signed out, it asks you to sign in and brings you back; signed in, one button joins |
+| `/privacy`, `/terms` | The privacy policy and terms |
+
+Roughly: add sources in the Vault and approve them, run the analysis, then read the problem space, arrange charts in the Insights Studio, plan on the board, and share the executive report.
 
 ---
 
@@ -140,7 +158,17 @@ A request goes down a provider chain (`groq-fast, gemini, sealion` for English, 
 
 ### Who can see what
 
-Every tenant table carries a workspace, and the API connects as a database role that row-level security applies to. Each request runs in a transaction that sets the signed-in user, so a query cannot read another workspace's rows even if the API code forgot a filter. The roles are owner, PM, researcher and viewer. Some actions, such as refreshing the executive report or changing a Jira or Notion connection, are limited to owners and PMs.
+Every tenant table carries a workspace, and the API connects as a database role that row-level security applies to. Each request runs in a transaction that sets the signed-in user, so a query cannot read another workspace's rows even if the API code forgot a filter. Row-level security only knows whether you are a member; what a member may do is checked by the API on every write, and the screens hide the controls a role cannot use.
+
+| Can | Owner | PM | Researcher | Viewer |
+|---|---|---|---|---|
+| Read everything, chat, own Studio layout, export files | Yes | Yes | Yes | Yes |
+| Add, approve, reject and edit sources, run analysis, write personas and PRDs | Yes | Yes | Yes | No |
+| Move or edit roadmap cards, save dashboards and workflows, share, refresh the executive report, send to Jira or Notion | Yes | Yes | No | No |
+| Create campaigns, load the demo, change settings and connections, invite people, change or remove members | Yes | Yes | No | No |
+| Change or remove an owner | Yes | No | No | No |
+
+A workspace always keeps one owner: the last owner cannot leave or be demoted. People join by invitation. An owner or PM enters an email and a role; the person gets a link that works once, for 7 days, and only if they sign in with that address. Membership changes go through database functions (`list_members`, `accept_invite`, `set_member_role`, `remove_member`), because the API's database role cannot read other people's rows or the auth users.
 
 ---
 
@@ -158,7 +186,7 @@ Every tenant table carries a workspace, and the API connects as a database role 
 | Agents | **LangGraph** | Control flow, streaming and a diagram of the graph |
 | Models | **Groq**, **Google Gemini**, **SEA-LION** over one provider layer | Free tiers with automatic failover; Gemini also does embeddings and OCR, Groq does transcription |
 | Privacy | **Presidio**, **spaCy**, a Malay name model run on **PyTorch** (CPU) | Names found locally, before anything leaves the server |
-| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 886 backend tests, 1,012 frontend tests, 14 end-to-end spec files |
+| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 1,015 backend tests, 1,115 frontend tests, 14 end-to-end spec files |
 
 ---
 
@@ -209,6 +237,7 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `NEON_AUTH_BASE_URL` | Yes | Used to verify sign-in tokens |
 | `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_ACCESS_KEY`, `NEON_STORAGE_SECRET_KEY`, `NEON_STORAGE_BUCKET` | Yes | Uploaded files |
 | `FRONTEND_ORIGIN` | Deployed only | Allowed origin(s) for CORS. `http://localhost:5173` is always allowed |
+| `PUBLIC_WEB_URL` | Deployed only | The app's public address, the start of the share, invite and email links. Defaults to `https://synapsed-web.vercel.app` |
 | `GROQ_API_KEY`, `GOOGLE_API_KEY` | Yes | Chat and transcription, embeddings and OCR |
 | `SEALION_API_KEY` | No | The Malay and Tamil specialist model in the provider chain |
 | `GROQ_MODEL_FAST`, `GROQ_MODEL_WHISPER`, `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `SEALION_MODEL`, `LLM_CHAIN_EN`, `LLM_CHAIN_OTHER`, `LLM_MAX_WAIT_SECONDS` | No | Model names and provider order |
@@ -217,7 +246,7 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI` | No | Jira connections |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | No | Notion connections |
 | `INTEGRATIONS_SECRET_KEY` | With Jira or Notion | Fernet key that encrypts stored connection tokens |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER`, `SMTP_SENDER_NAME` | No | The mailbox that sends the weekly email. Blank means nothing is sent |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER`, `SMTP_SENDER_NAME` | No | The mailbox that sends the weekly email and invitations. Blank means nothing is sent (an invite then shows its link once, to copy) |
 | `CRON_SECRET` | With the weekly email | Authorises the scheduled call and signs unsubscribe links |
 
 Frontend (`frontend/.env.local`, public values that ship in the browser bundle):
@@ -285,16 +314,17 @@ Order for a first deploy:
 │   │   └── models/            # request and response schemas
 │   ├── ai_pipeline/           # analysis graph, retrieval, scoring, forecast, chat, PRD, personas
 │   ├── data/demo/             # the demo campaign and its vectors
-│   ├── scripts/               # demo data, model prefetch, storage CORS
+│   ├── scripts/               # demo data, the landing sample, model prefetch, storage CORS
 │   ├── tests/                 # pytest
 │   └── Dockerfile.vercel      # the API's container image
 └── frontend/
     ├── api/                   # Vercel functions: the sign-in proxy and the Turnstile check
     ├── e2e/                   # Playwright specs and fixtures
-    ├── public/                # landing screenshots, sample files
+    ├── public/                # sample files, and the landing pictures shown while an example loads
     └── src/
         ├── pages/             # one file per screen
-        ├── components/        # grouped by area (vault, board, chat, executive, lab, ...)
+        ├── components/        # grouped by area (vault, board, chat, executive, lab, landing, ...)
+        ├── landing/           # the frozen sample the landing page draws from
         ├── lib/               # data hooks and pure logic, each with its test
         ├── stores/            # client state (theme, campaign, layout, guide)
         └── api/               # generated OpenAPI types
@@ -307,7 +337,7 @@ Order for a first deploy:
 - **What is stored:** the text of the sources you add, after the personal-detail scrub, with its embeddings, plus the pain points, themes, roadmap items and the quotes that support them. Uploaded files sit in object storage, and browsers upload to it with presigned URLs.
 - **What leaves the server:** scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. Everything after those steps works on scrubbed text.
 - **Isolation:** row-level security on every tenant table, with the API connecting as a non-owner role. The owner connection string is for migrations and tests and is not set on the server.
-- **Secrets:** Jira and Notion tokens are encrypted in the database and never returned by an endpoint. Share links store only the SHA-256 of the token.
+- **Secrets:** Jira and Notion tokens are encrypted in the database and never returned by an endpoint. Share links and invitations store only the SHA-256 of the token.
 - **Abuse limits:** per-user rate limits on the expensive actions (uploads, research, analysis, chat, PRDs, charts, personas, forecasts), and a Cloudflare Turnstile check on sign-in when configured.
 - **Browser:** a Content Security Policy and the usual hardening headers are set in `frontend/vercel.json`.
 - **Never:** it does not crawl; web research and community sources are fetched on request, and Hacker News and GitHub usernames are left out.
@@ -324,13 +354,17 @@ The privacy policy and terms are part of the app, at `/privacy` and `/terms` (so
 - **Estimates are estimates.** The forecast refuses to run on fewer than 4 complete weeks of data, and themes are only flagged as changed when there are at least two earlier weeks to compare against.
 - **Languages.** English and Malay are supported and tested; other languages are detected but have no specific handling.
 - **Jira and Notion** each need their own OAuth app registered by whoever runs the server.
+- **Invitations** are emailed only when SMTP is configured. Otherwise the link is shown once when it is made and cannot be shown again; sending it again makes a new link and ends the old one.
+- **The landing examples** are a frozen sample of the demo sandbox. If the sandbox changes, rebuild it with `scripts/build_landing_sample.py` (run from `backend/`).
 - **Sign-in screen.** Google sign-in shows a Neon address on its consent screen, because the sign-in runs on Neon Auth.
 
 ---
 
-## Issues
+## Issues and credits
 
 Bugs and ideas go to the [issue tracker](https://github.com/PravinRaj01/Synapsed/issues). For a bug, say what you did, what you expected and what happened, and which page you were on.
+
+Built on open work, with thanks to: [Presidio](https://github.com/microsoft/presidio) and [spaCy](https://spacy.io) for finding personal details, [mesolitica's Malay name model](https://huggingface.co/mesolitica/ner-t5-small-standard-bahasa-cased), [SEA-LION](https://sea-lion.ai) for Malay and Tamil, [LangGraph](https://github.com/langchain-ai/langgraph), [React Flow](https://reactflow.dev) and [dnd-kit](https://dndkit.com). The demo sandbox and the landing page's example data are invented.
 
 ---
 
