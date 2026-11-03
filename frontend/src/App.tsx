@@ -22,6 +22,7 @@ const ForgotPassword = lazy(pageLoaders.forgotPassword)
 const Privacy = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Privacy })))
 const Terms = lazy(() => pageLoaders.legal().then((m) => ({ default: m.Terms })))
 const Shared = lazy(pageLoaders.shared)
+const Invite = lazy(pageLoaders.invite)
 const Dashboard = lazy(pageLoaders.dashboard)
 const Onboarding = lazy(pageLoaders.onboarding)
 const Vault = lazy(pageLoaders.vault)
@@ -61,6 +62,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Page><Signup /></Page>} />
       <Route path="/shared/:token" element={<Page><Shared /></Page>} />
+      <Route path="/invite/:token" element={<Page><Invite /></Page>} />
       <Route path="/forgot-password" element={<Page><ForgotPassword /></Page>} />
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Page><Landing /></Page>} />
