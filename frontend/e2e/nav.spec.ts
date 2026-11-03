@@ -25,7 +25,7 @@ test.describe('the side panel', () => {
       ['/laboratory?tab=scenario', /\/laboratory\/scenario$/],
       ['/settings?tab=campaign', /\/settings\/campaign$/],
       ['/settings?jira=cancelled', /\/settings\/integrations\?jira=cancelled$|\/settings\/integrations$/], // the toast then tidies the address
-      ['/vault', /\/vault\/sources$/],
+      ['/vault', /\/vault$/],
       ['/roadmap/nonsense', /\/roadmap\/problem-space$/],
     ] as const) {
       await page.goto(from)
