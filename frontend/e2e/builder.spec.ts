@@ -129,7 +129,7 @@ test.describe('laboratory workflow builder', () => {
     await node(page, 'Themes').click()
     const themes = page.getByRole('complementary', { name: 'Themes settings' })
     await themes.getByLabel('How many themes').fill('5')
-    await expect(node(page, 'Themes').getByText('Top 5 by business impact')).toBeVisible()
+    await expect(node(page, 'Themes').getByText('Top 5 by impact score')).toBeVisible()
     await page.screenshot({ path: 'test-results/builder-2-edited.png' })
 
     // Delete the new Filter with the keyboard: its connection goes too.
@@ -141,7 +141,7 @@ test.describe('laboratory workflow builder', () => {
     // It saved itself; a reload brings the same workflow back.
     await saved(page)
     await page.reload()
-    await expect(node(page, 'Themes').getByText('Top 5 by business impact')).toBeVisible({ timeout: 30_000 })
+    await expect(node(page, 'Themes').getByText('Top 5 by impact score')).toBeVisible({ timeout: 30_000 })
     await expect(node(page, 'Filter')).toHaveCount(0)
     await expect(edges(page)).toHaveCount(5)
     await saved(page)
@@ -151,7 +151,7 @@ test.describe('laboratory workflow builder', () => {
     test.skip(isMobile, 'the phone list has its own run test')
     test.setTimeout(120_000)
     await open(page)
-    await expect(node(page, 'Themes').getByText(/Top \d+ by business impact/)).toBeVisible()
+    await expect(node(page, 'Themes').getByText(/Top \d+ by impact score/)).toBeVisible()
     await page.getByRole('button', { name: /Run/ }).click()
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Run$/ })).toBeVisible({ timeout: 90_000 }) // back to Run when it has finished

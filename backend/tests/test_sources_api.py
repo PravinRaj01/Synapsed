@@ -313,3 +313,41 @@ def test_reanalysing_needs_an_approved_source_that_exists(analysed):
     with database.user_tx(w.who.id) as conn:
         conn.execute("update resources set status = 'rejected' where id = %s", (w.r[2],))
     assert analysed.post(f"/api/v1/resources/{w.r[2]}/reanalyse").status_code == 409
+
+
+# A long source whose passages are told apart by a marker word: the fake embedder gives each marker its own vector.
+def _long_note(first, second):
+    return f"{NOTE}{first} " + "filler words about the bin and the pilot " * 40 + f"{second} " + "more filler words about the lid " * 10
+
+
+def _approve_all(world, texts):
+    ids = []
+    for name, text in texts:
+        ids.append(ingest(world, f"{name}.txt", text).json()["resources"][0]["id"])
+        assert world.post(f"/api/v1/resources/{ids[-1]}/approve").status_code == 200
+    return ids
+
+
+def _marker_embedder(monkeypatch, vectors):
+    monkeypatch.setattr(ing, "embed_texts", lambda texts: [next(v for k, v in vectors.items() if k in t) for t in texts])
+
+
+def test_two_interviews_on_one_topic_are_not_called_copies(world, monkeypatch):
+    # Different passages, but the new one points the way the old ones do on average: the mean vectors match, the passages do not.
+    e0, e1 = [1.0] + [0.0] * 767, [0.0, 1.0] + [0.0] * 766
+    mix = [0.7071, 0.7071] + [0.0] * 766
+    _marker_embedder(monkeypatch, {"MARK_A": e0, "MARK_B": e1, "MARK_MIX": mix})
+    old, other = _approve_all(world, [("first", _long_note("MARK_A", "MARK_B")), ("second", NOTE + "MARK_MIX a different person describing the same topic")])
+    rows = {r["id"]: r for r in world.get(f"/api/v1/resources?campaign_id={world.world.campaign}").json()}
+    assert rows[other]["duplicate_of"] is None and rows[other]["similarity"] is None
+    assert "Near-copy of another source" not in rows[other]["quality_notes"]
+
+
+def test_a_copy_with_a_few_words_changed_is_still_a_copy(world, monkeypatch):
+    e0, e1 = [1.0] + [0.0] * 767, [0.0, 1.0] + [0.0] * 766
+    _marker_embedder(monkeypatch, {"MARK_A": e0, "MARK_B": e1})
+    original, edited = _approve_all(world, [("first", _long_note("MARK_A", "MARK_B")), ("edited", _long_note("MARK_A", "MARK_B").replace("the pilot", "this pilot"))])
+    rows = {r["id"]: r for r in world.get(f"/api/v1/resources?campaign_id={world.world.campaign}").json()}
+    assert rows[edited]["duplicate_of"] == original and rows[edited]["similarity"] >= 0.8
+    assert "Near-copy of another source" in rows[edited]["quality_notes"]
+    assert rows[original]["duplicate_of"] is None

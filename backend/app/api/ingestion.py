@@ -1,3 +1,4 @@
+import json
 import mimetypes
 import uuid
 from datetime import datetime
@@ -6,6 +7,7 @@ from pathlib import PurePath
 from typing import Literal
 from uuid import UUID
 
+import numpy as np
 import psycopg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pgvector import Vector
@@ -22,7 +24,7 @@ from app.core.database import user_tx
 from app.ingestion import community, parsers, web
 from app.ingestion.chunking import chunk_text
 from app.ingestion.parsers import IngestError, ToolMissing
-from app.ingestion.quality import DUPLICATE_THRESHOLD, source_quality
+from app.ingestion.quality import CANDIDATE_MEAN_SIMILARITY, COPIED_SHARE, MAX_CANDIDATES, PASSAGE_MATCH_SIMILARITY, source_quality
 from app.ingestion.pipeline import Prepared, parse_upload, prepare, resolve_source_type
 
 router = APIRouter(prefix="/api/v1", tags=["ingestion"])
@@ -291,21 +293,37 @@ def list_resources(campaign_id: UUID, status: str | None = None, user: AuthUser 
     return out
 
 
+def _passage_overlap(mine: list[list[float]], theirs: list[list[float]]) -> float:
+    """The larger of two shares: the passages of one source that have a twin in the other, and the other way round."""
+    a, b = np.asarray(mine, dtype=float), np.asarray(theirs, dtype=float)
+    a = a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-12)
+    b = b / np.maximum(np.linalg.norm(b, axis=1, keepdims=True), 1e-12)
+    closest = a @ b.T  # cosine of every passage of one with every passage of the other
+    return float(max((closest.max(axis=1) >= PASSAGE_MATCH_SIMILARITY).mean(), (closest.max(axis=0) >= PASSAGE_MATCH_SIMILARITY).mean()))
+
+
 def _near_duplicate(conn, campaign_id, resource_id, vectors) -> tuple[UUID, float] | None:
-    """The approved source in this campaign whose mean chunk vector is closest to this one's, if close enough to be a copy."""
+    """The approved source in this campaign that most of this one's passages are copied from (or that is mostly copied from this one), with the
+    share of passages that match. A few close candidates are picked by their mean vectors; each is then compared passage by passage."""
     if not vectors:
         return None
     mean = [sum(column) / len(vectors) for column in zip(*vectors)]
-    row = conn.execute(
+    candidates = conn.execute(
         """select c.resource_id, 1 - (avg(c.embedding) <=> %s) as similarity
            from resource_chunks c join resources r on r.id = c.resource_id
            where r.campaign_id = %s and r.status = 'approved' and r.id <> %s
-           group by c.resource_id order by 2 desc limit 1""",
-        (Vector(mean), campaign_id, resource_id),
-    ).fetchone()
-    if row is None or row["similarity"] < DUPLICATE_THRESHOLD:
-        return None
-    return row["resource_id"], round(float(row["similarity"]), 4)
+           group by c.resource_id order by 2 desc limit %s""",
+        (Vector(mean), campaign_id, resource_id, MAX_CANDIDATES),
+    ).fetchall()
+    best: tuple[UUID, float] | None = None
+    for candidate in candidates:
+        if candidate["similarity"] < CANDIDATE_MEAN_SIMILARITY:
+            break  # ordered: the rest are further away still
+        theirs = [json.loads(r["v"]) for r in conn.execute("select embedding::text as v from resource_chunks where resource_id = %s", (candidate["resource_id"],)).fetchall()]
+        share = _passage_overlap(vectors, theirs) if theirs else 0.0
+        if share >= COPIED_SHARE and (best is None or share > best[1]):
+            best = (candidate["resource_id"], round(share, 4))
+    return best
 
 
 @router.post("/resources/{resource_id}/approve", response_model=ApprovedOut)

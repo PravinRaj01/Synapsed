@@ -288,16 +288,19 @@ test.describe('insights studio', () => {
     const before = await order()
     const startAt = before.indexOf(title)
 
+    // An open menu hides the rest of the page from the accessibility tree while it fades out, so wait for it to close before reading the regions.
     await page.getByRole('button', { name: `Options for ${title}` }).click()
     await page.getByRole('menuitem', { name: 'Move down' }).click()
+    await expect(page.getByRole('menu')).toBeHidden()
     await page.getByRole('button', { name: `Options for ${title}` }).click()
     await page.getByRole('menuitem', { name: 'Taller' }).click()
-    expect((await order()).indexOf(title)).toBe(startAt + 1)
+    await expect(page.getByRole('menu')).toBeHidden()
+    await expect.poll(async () => (await order()).indexOf(title)).toBe(startAt + 1)
     await page.screenshot({ path: 'test-results/insights-5-phone-arranged.png' })
     await saved(page)
     await page.reload()
     await expect(tile(page, title)).toBeVisible({ timeout: 30_000 })
-    expect((await order()).indexOf(title)).toBe(startAt + 1) // still moved
+    await expect.poll(async () => (await order()).indexOf(title)).toBe(startAt + 1) // still moved
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
     await page.getByRole('button', { name: /Back to the standard dashboard/ }).click()
     await saved(page)

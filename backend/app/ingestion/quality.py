@@ -6,7 +6,12 @@ source always scores the same and every deduction can be explained to the person
 
 from dataclasses import dataclass
 
-DUPLICATE_THRESHOLD = 0.95  # mean-chunk-vector cosine similarity at which two sources are called near-copies
+# Two sources are near-copies when most of the passages of one have a twin in the other. Their mean vectors alone are not enough: two long interviews on
+# one topic have almost the same mean without sharing a sentence. So the mean only picks candidates, and the passages decide.
+CANDIDATE_MEAN_SIMILARITY = 0.90  # cosine of the mean chunk vectors at which a source is looked at more closely
+PASSAGE_MATCH_SIMILARITY = 0.97  # cosine of two passages at which one is the other's twin (a few words changed still is)
+COPIED_SHARE = 0.80  # the share of a source's passages that must have a twin
+MAX_CANDIDATES = 3
 VERY_SHORT_CHARS = 300
 SHORT_CHARS = 1000
 
