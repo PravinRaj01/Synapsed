@@ -7,6 +7,7 @@ import { Chip } from '@/components/ui/Chip'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { inputClass } from '@/components/ui/Field'
 import { useApprove, useReanalyse, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
+import { useCanContribute, useCanManage } from '@/lib/workspaces'
 import type { Focus } from '@/lib/chat'
 import { SOURCE_TYPE_LABEL, type Source } from '@/lib/vaultLogic'
 import { HighlightedText } from './HighlightedText'
@@ -18,6 +19,8 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
   const approve = useApprove()
   const reject = useReject()
   const update = useUpdateSource()
+  const canContribute = useCanContribute() // rename, set the segment, approve, reject
+  const canManage = useCanManage() // read it again
   const reanalyse = useReanalyse()
   const [confirming, setConfirming] = useState(false)
 
@@ -81,6 +84,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
                       className={inputClass}
                       key={`${source.id}:${source.title}`}
                       defaultValue={source.title}
+                      disabled={!canContribute}
                       onBlur={(e) => {
                         const next = e.target.value.trim()
                         if (next && next !== source.title) void act(() => update.mutateAsync({ id: source.id, title: next }), 'Renamed.')
@@ -92,6 +96,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
                     <select
                       className={inputClass}
                       value={source.segment_id ?? ''}
+                      disabled={!canContribute}
                       onChange={(e) => act(() => update.mutateAsync({ id: source.id, segment_id: e.target.value || null }), 'Segment updated.')}
                     >
                       <option value="">Not set</option>
@@ -108,7 +113,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
             )}
           </div>
 
-          {source?.status === 'approved' && source.analyzed_at && (
+          {source?.status === 'approved' && source.analyzed_at && canManage && (
             <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
               <p className="text-xs text-muted">Reading it again removes the pain points found in this source; the next analysis finds them afresh.</p>
               <Button variant="secondary" loading={reanalyse.isPending} disabled={busyRunning} title={busyRunning ? 'An analysis is already running' : undefined} onClick={() => setConfirming(true)}>
@@ -116,7 +121,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
               </Button>
             </div>
           )}
-          {source?.status === 'staged' && (
+          {source?.status === 'staged' && canContribute && (
             <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
               <Button variant="secondary" loading={reject.isPending} disabled={approve.isPending} onClick={() => act(() => reject.mutateAsync(source.id).then(onClose), 'Rejected.')}>
                 Reject

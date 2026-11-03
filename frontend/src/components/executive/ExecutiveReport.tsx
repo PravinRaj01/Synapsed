@@ -270,7 +270,7 @@ export default function ExecutiveReportTab({ campaignId }: { campaignId: string 
   return (
     <ExecutiveReportView
       report={report.data}
-      share={<>{canManage && <RefreshReport campaignId={campaignId} />}<SendToNotion campaignId={campaignId} />{canManage && <ShareDialog campaignId={campaignId} kind="report" />}</>}
+      share={<>{canManage && <RefreshReport campaignId={campaignId} />}{canManage && <SendToNotion campaignId={campaignId} />}{canManage && <ShareDialog campaignId={campaignId} kind="report" />}</>}
     />
   )
 }

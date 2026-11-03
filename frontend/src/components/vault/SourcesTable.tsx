@@ -18,10 +18,12 @@ type Props = {
   onOpen: (id: string) => void
   onApprove: (id: string) => void
   onReject: (id: string) => void
+  /** A viewer only looks: no selecting, approving or rejecting. */
+  readOnly?: boolean
 }
 
 /** The sources as a table: tick rows for bulk actions, open one to read it, or approve and reject in place. */
-export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject }: Props) {
+export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject, readOnly = false }: Props) {
   const wide = useWide()
   const allSelected = sources.length > 0 && sources.every((s) => selected.has(s.id))
   const toggle = (id: string) => {
@@ -38,7 +40,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
           const status = STATUS[s.status]
           return (
             <li key={s.id} className="flex gap-3 py-4">
-              <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1 size-4 shrink-0 accent-[var(--accent)]" />
+              {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1 size-4 shrink-0 accent-[var(--accent)]" />}
               <div className="min-w-0 flex-1">
                 <button type="button" onClick={() => onOpen(s.id)} className="block max-w-full truncate text-left text-sm font-medium text-ink">
                   {s.title}
@@ -56,7 +58,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                   <button type="button" aria-label={`Open ${s.title}`} onClick={() => onOpen(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-inner px-3 text-xs font-medium text-ink">
                     <Eye className="size-3.5" aria-hidden /> Read
                   </button>
-                  {s.status === 'staged' && (
+                  {s.status === 'staged' && !readOnly && (
                     <>
                       <button type="button" aria-label={`Approve ${s.title}`} disabled={busy.has(s.id)} onClick={() => onApprove(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-positive-tint px-3 text-xs font-medium text-positive disabled:opacity-50">
                         <Check className="size-3.5" aria-hidden /> Approve
@@ -80,7 +82,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             <th className="w-10 py-3 pr-2 pl-1 font-medium">
-              <input type="checkbox" aria-label="Select all sources" checked={allSelected} onChange={() => onSelect(allSelected ? new Set() : new Set(sources.map((s) => s.id)))} className="size-4 accent-[var(--accent)]" />
+              {!readOnly && <input type="checkbox" aria-label="Select all sources" checked={allSelected} onChange={() => onSelect(allSelected ? new Set() : new Set(sources.map((s) => s.id)))} className="size-4 accent-[var(--accent)]" />}
             </th>
             <th className="py-3 pr-4 font-medium">Source</th>
             <th className="py-3 pr-4 font-medium">Type</th>
@@ -96,7 +98,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
             return (
               <tr key={s.id} className="border-b border-line last:border-0 hover:bg-inner/60">
                 <td className="py-3 pr-2 pl-1 align-top">
-                  <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+                  {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-0.5 size-4 accent-[var(--accent)]" />}
                 </td>
                 <td className="max-w-md py-3 pr-4 align-top">
                   <button type="button" onClick={() => onOpen(s.id)} className="block max-w-full truncate text-left font-medium text-ink hover:underline">
@@ -121,7 +123,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                     <button type="button" aria-label={`Open ${s.title}`} onClick={() => onOpen(s.id)} className="grid size-8 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink">
                       <Eye className="size-4" aria-hidden />
                     </button>
-                    {s.status === 'staged' && (
+                    {s.status === 'staged' && !readOnly && (
                       <>
                         <button type="button" aria-label={`Approve ${s.title}`} disabled={working} onClick={() => onApprove(s.id)} className="grid size-8 place-items-center rounded-full text-positive hover:bg-positive-tint disabled:opacity-50">
                           <Check className="size-4" aria-hidden />
