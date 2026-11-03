@@ -9,7 +9,7 @@ describe('the navigation', () => {
     expect(NAV_SECTIONS.map((s) => s.id)).toEqual(['dashboard', 'vault', 'chat', 'roadmap', 'laboratory'])
     expect(section('roadmap').children!.map((c) => c.slug)).toEqual(['problem-space', 'pain-points', 'insights', 'board', 'personas', 'executive-report'])
     expect(section('vault').children).toBeUndefined() // one page: uploads and the list share the same sources
-    expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'campaign', 'integrations', 'notifications'])
+    expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'members', 'campaign', 'integrations', 'notifications'])
   })
 
   it('finds the section an address belongs to', () => {
