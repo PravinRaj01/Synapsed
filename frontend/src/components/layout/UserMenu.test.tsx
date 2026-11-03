@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const session = vi.hoisted(() => ({ signOut: vi.fn() }))
@@ -18,6 +18,16 @@ function open() {
 }
 
 beforeEach(() => session.signOut.mockReset())
+
+describe('the account menu', () => {
+  it('opens the docs', async () => {
+    render(<MemoryRouter initialEntries={['/dashboard']}><Routes><Route path="/dashboard" element={<UserMenu />} /><Route path="/docs" element={<p>Docs page</p>} /></Routes></MemoryRouter>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Docs and help' }))
+    expect(await screen.findByText('Docs page')).toBeInTheDocument()
+  })
+})
 
 describe('signing out from the account menu', () => {
   it('asks first, and does not sign out on choosing the menu item', async () => {

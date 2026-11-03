@@ -1,5 +1,5 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, Compass, ListChecks, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { BookOpen, ChevronDown, Compass, ListChecks, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -37,6 +37,10 @@ export function UserMenu() {
           <Menu.Item onSelect={() => navigate('/settings')} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">
             <Settings className="size-4" aria-hidden />
             Settings
+          </Menu.Item>
+          <Menu.Item onSelect={() => navigate('/docs')} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">
+            <BookOpen className="size-4" aria-hidden />
+            Docs and help
           </Menu.Item>
           <Menu.Item onSelect={startTour} className="flex cursor-pointer items-center gap-2 rounded-inner px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-inner">
             <Compass className="size-4" aria-hidden />

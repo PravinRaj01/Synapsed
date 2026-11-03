@@ -117,6 +117,11 @@ describe('SidebarNav, icon rail', () => {
 })
 
 describe('Sidebar', () => {
+  it('links the docs beside the theme button, on the rail too', () => {
+    show(<Sidebar />)
+    expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+  })
+
   it('shrinks to an icon rail and back, and remembers it', async () => {
     const user = show(<Sidebar />)
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()

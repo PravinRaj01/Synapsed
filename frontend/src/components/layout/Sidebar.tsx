@@ -1,6 +1,6 @@
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { cn } from '@/lib/cn'
 import { isFullBleed } from '@/lib/nav'
 import { useLayout } from '@/stores/layout'
@@ -28,6 +28,9 @@ export function Sidebar() {
       <SidebarNav collapsed={collapsed} />
       <div className={cn('mt-3 flex border-t border-line/60 pt-3', collapsed ? 'flex-col items-center gap-3' : 'items-center gap-1')}>
         <ThemeToggle />
+        <Link to="/docs" aria-label="Docs" title="Docs" className="grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-inner hover:text-ink">
+          <BookOpen className="size-5" aria-hidden />
+        </Link>
         <button
           type="button"
           onClick={toggle}
