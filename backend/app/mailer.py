@@ -41,6 +41,25 @@ def send_mail(settings: Settings, to: str, subject: str, html: str, text: str) -
         smtp.send_message(message)
 
 
+ROLE_TEXT = {
+    "pm": "a PM: you can change everything the team shares, and invite people",
+    "researcher": "a researcher: you can add sources, run the analysis, and write personas and PRDs",
+    "viewer": "a viewer: you can read everything, ask questions and export",
+}
+
+
+def render_invite(workspace: str, inviter: str, role: str, link: str, days: int) -> tuple[str, str]:
+    """(html, text) for an invite to join a workspace. The link is the secret: it works once, for the address it was sent to."""
+    what = ROLE_TEXT.get(role, role)
+    lines = [f"{inviter} invited you to {workspace} on Synapsed, as {what}.", "", f"Open this link and sign in (or create an account) with this email address to join: {link}",
+             "", f"The link works once and expires in {days} days. If you were not expecting it, you can ignore this email."]
+    html = [f"<p><strong>{escape(inviter)}</strong> invited you to <strong>{escape(workspace)}</strong> on Synapsed, as {escape(what)}.</p>",
+            f"<p><a href=\"{escape(link)}\" style=\"display:inline-block;background:#059669;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px\">Join {escape(workspace)}</a></p>",
+            "<p style=\"color:#444\">Sign in, or create an account, with the email address this was sent to.</p>",
+            f"<p style=\"color:#666;font-size:12px\">The link works once and expires in {days} days. If you were not expecting it, you can ignore this email.<br>If the button does not work, paste this into your browser: {escape(link)}</p>"]
+    return "<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111\">" + "".join(html) + "</div>", "\n".join(lines)
+
+
 def render_digest(name: str, campaigns: list[dict], web_url: str, unsubscribe_url: str) -> tuple[str, str]:
     """(html, text) for one person. Each campaign dict: name, new_insights, waiting, themes [{label, impact}], changes [str]."""
     hello = f"Hi {name.split()[0]}," if name.strip() else "Hi,"
