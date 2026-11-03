@@ -53,7 +53,7 @@
 | **Scenario** | A weekly trend forecast and a what-if on segment weights, labelled as estimates, plus a list of themes that changed lately. |
 | **Executive report** | One page for stakeholders: health score with its working, numbers, top themes with a recommendation, priority matrix and Now / Next / Later. Download it as a PDF, send it to Notion or share it as a read-only link. Owners and PMs can refresh it. |
 | **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. |
-| **Teams** | Workspaces with the roles owner, PM, researcher and viewer, notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
+| **Teams** | Workspaces with the roles owner, PM, researcher and viewer. Owners and PMs invite people by an emailed link (valid 7 days, works once; if the email fails the link is shown once to copy) and change or remove members from Settings, Members. Also notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
 | **English and Malay** | Sources are language-detected, Malay names are found with a local model, and non-English text goes down a different provider chain that includes a Malay and Tamil specialist model (SEA-LION). |
 | **Demo sandbox** | A finished sample campaign loaded from files with no model calls, in English and Malay. |
 
