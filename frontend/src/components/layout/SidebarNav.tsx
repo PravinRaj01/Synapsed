@@ -1,9 +1,9 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { cn } from '@/lib/cn'
-import { defaultPath, NAV_SECTIONS, sectionFor, SETTINGS_SECTION, type NavSection } from '@/lib/nav'
+import { childIsCurrent, defaultPath, NAV_SECTIONS, sectionFor, SETTINGS_SECTION, type NavSection } from '@/lib/nav'
 import { preloadPage } from '@/lib/pages'
 
 const row = 'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors'
@@ -56,9 +56,9 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
               <Menu.Label className="px-3 py-1.5 text-xs font-medium text-muted">{section.label}</Menu.Label>
               {section.children.map((child) => (
                 <Menu.Item key={child.slug} asChild>
-                  <NavLink to={`${section.to}/${child.slug}`} className={({ isActive }) => cn('block cursor-pointer rounded-inner px-3 py-2 text-sm outline-none data-[highlighted]:bg-inner', isActive ? 'font-medium text-ink' : 'text-ink')}>
+                  <Link to={`${section.to}/${child.slug}`} aria-current={childIsCurrent(section, child, pathname) ? 'page' : undefined} className={cn('block cursor-pointer rounded-inner px-3 py-2 text-sm outline-none data-[highlighted]:bg-inner', childIsCurrent(section, child, pathname) ? 'font-medium text-ink' : 'text-ink')}>
                     {child.label}
-                  </NavLink>
+                  </Link>
                 </Menu.Item>
               ))}
             </Menu.Content>
@@ -91,13 +91,14 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
         <ul id={listId} className="mt-1 mb-1 ml-5 space-y-0.5 border-l border-line pl-3">
           {section.children.map((child) => (
             <li key={child.slug}>
-              <NavLink
+              <Link
                 to={`${section.to}/${child.slug}`}
                 onClick={onNavigate}
-                className={({ isActive }) => cn('block rounded-lg px-3 py-1.5 text-sm transition-colors', isActive ? 'bg-ink font-medium text-ink-contrast' : rest)}
+                aria-current={childIsCurrent(section, child, pathname) ? 'page' : undefined}
+                className={cn('block rounded-lg px-3 py-1.5 text-sm transition-colors', childIsCurrent(section, child, pathname) ? 'bg-ink font-medium text-ink-contrast' : rest)}
               >
                 {child.label}
-              </NavLink>
+              </Link>
             </li>
           ))}
         </ul>

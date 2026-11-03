@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router'
-import { landingFor, type NavSection } from '@/lib/nav'
+import { childFor, landingFor, type NavSection } from '@/lib/nav'
 
 /** A section's bare address, and its old `?tab=` links, land on the right sub-page. */
 export function SectionIndex({ section }: { section: NavSection }) {
@@ -12,6 +12,6 @@ export function SectionIndex({ section }: { section: NavSection }) {
 export function ViewRoute({ section, children }: { section: NavSection; children: ReactNode }) {
   const { view } = useParams()
   const [params] = useSearchParams()
-  if (!section.children?.some((child) => child.slug === view)) return <Navigate to={landingFor(section, params)} replace />
+  if (!childFor(section, view)) return <Navigate to={landingFor(section, params)} replace />
   return <>{children}</>
 }

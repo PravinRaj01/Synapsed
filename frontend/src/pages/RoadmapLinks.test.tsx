@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -65,6 +65,14 @@ describe('the pain-point explorer on the Roadmap page', () => {
     const text = await screen.findByTestId('source-text')
     await waitFor(() => expect(text.querySelector('mark[data-focus]')).toHaveTextContent('times out'))
     expect(text).toHaveTextContent('it times out for our biggest entity')
+  })
+
+  it('is the same page as the themes, with the switch showing which view this is', async () => {
+    setup([])
+    const views = await screen.findByRole('navigation', { name: 'Problem space views' })
+    expect(within(views).getByRole('link', { name: 'All pain points' })).toHaveAttribute('aria-current', 'page')
+    expect(within(views).getByRole('link', { name: 'Themes' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Problem space')
   })
 
   it("links a theme to its highest-scoring roadmap card", async () => {

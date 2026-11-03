@@ -49,6 +49,10 @@ describe('section routes', () => {
     expect(at('/settings?jira=connected&workspace=w1')).toBe('settings:integrations|/settings/integrations?jira=connected&workspace=w1')
   })
 
+  it('shows the pain points page, which sits under Problem space without an entry of its own', () => {
+    expect(at('/roadmap/pain-points?theme=t1')).toBe('roadmap:pain-points|/roadmap/pain-points?theme=t1')
+  })
+
   it('does not show a sub-page the section does not have, and lands on the section instead', () => {
     expect(at('/roadmap/nonsense')).toBe('roadmap:problem-space|/roadmap/problem-space')
     expect(at('/settings/jira')).toBe('settings:workspace|/settings/workspace')

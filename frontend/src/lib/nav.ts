@@ -1,6 +1,7 @@
 import { BookOpenCheck, FlaskConical, LayoutDashboard, Map as MapIcon, MessageSquareText, Settings, type LucideIcon } from 'lucide-react'
 
-export type NavChild = { slug: string; label: string }
+/** `also`: sub-pages that belong under this item without a side-panel entry of their own (they still have their own address). */
+export type NavChild = { slug: string; label: string; also?: string[] }
 export type NavSection = { id: string; label: string; to: string; icon: LucideIcon; children?: NavChild[] }
 
 /** The side panel, top to bottom. A section with children expands into sub-pages at `<to>/<slug>`. */
@@ -10,7 +11,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: 'chat', label: 'Chat', to: '/chat', icon: MessageSquareText },
   {
     id: 'roadmap', label: 'Roadmap', to: '/roadmap', icon: MapIcon,
-    children: [{ slug: 'problem-space', label: 'Problem space' }, { slug: 'pain-points', label: 'Pain points' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'personas', label: 'Personas' }, { slug: 'executive-report', label: 'Executive report' }],
+    children: [{ slug: 'problem-space', label: 'Problem space', also: ['pain-points'] }, { slug: 'personas', label: 'Personas' }, { slug: 'insights', label: 'Insights Studio' }, { slug: 'board', label: 'Roadmap board' }, { slug: 'executive-report', label: 'Executive report' }],
   },
   { id: 'laboratory', label: 'Laboratory', to: '/laboratory', icon: FlaskConical, children: [{ slug: 'builder', label: 'Workflow builder' }, { slug: 'scenario', label: 'Scenario' }] },
 ]
@@ -24,6 +25,10 @@ export const SETTINGS_SECTION: NavSection = {
 export const ALL_SECTIONS = [...NAV_SECTIONS, SETTINGS_SECTION]
 
 export const sectionFor = (pathname: string) => ALL_SECTIONS.find((s) => pathname === s.to || pathname.startsWith(`${s.to}/`))
+/** The side-panel item a sub-page belongs to: the one with that slug, or the one that lists it under `also`. */
+export const childFor = (section: NavSection, slug: string | undefined) => section.children?.find((c) => c.slug === slug || c.also?.includes(slug ?? ''))
+/** Whether the address is this item's page, or one of the pages that sit under it. */
+export const childIsCurrent = (section: NavSection, child: NavChild, pathname: string) => [child.slug, ...(child.also ?? [])].some((slug) => pathname === `${section.to}/${slug}`)
 export const defaultSlug = (section: NavSection) => section.children?.[0]?.slug
 export const defaultPath = (section: NavSection) => (defaultSlug(section) ? `${section.to}/${defaultSlug(section)}` : section.to)
 

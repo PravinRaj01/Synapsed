@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react'
+import { Link } from 'react-router'
 import { useState, type ReactNode } from 'react'
 import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
@@ -46,6 +47,9 @@ function Detail({ t, onOpenSource }: { t: ThemeRow; onOpenSource: (id: string) =
           </ul>
         </div>
       )}
+      <Link to={`/roadmap/pain-points?theme=${t.id}`} className="inline-block text-sm font-medium text-accent hover:underline">
+        See all {t.frequency} {t.frequency === 1 ? 'pain point' : 'pain points'} in this theme
+      </Link>
       <WhyItRanks themeId={t.id} onOpenSource={onOpenSource} />
       <div>
         <h4 className="mb-2 text-xs font-medium text-muted">In the customers' own words</h4>

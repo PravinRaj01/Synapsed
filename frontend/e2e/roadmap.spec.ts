@@ -70,4 +70,21 @@ test.describe('problem space report', () => {
     await expect(page.getByRole('button', { name: 'CSV', exact: true })).toBeHidden()
     await page.screenshot({ path: 'test-results/roadmap-3-print.png', fullPage: true })
   })
+
+  test('a theme leads to its own pain points, and Problem space stays the current page', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.goto('/login')
+    await page.getByLabel('Email').fill(email!)
+    await page.getByLabel('Password', { exact: true }).fill(password!)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
+
+    await goTo(page, 'Roadmap', 'Problem space')
+    await page.getByRole('main').locator('li > button[aria-expanded]').first().click()
+    await page.getByRole('link', { name: /^See all \d+ pain points? in this theme$/ }).click()
+    await expect(page).toHaveURL(/\/roadmap\/pain-points\?theme=/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Problem space' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Problem space views' }).getByRole('link', { name: 'All pain points' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('link', { name: 'Pain points', exact: true })).toHaveCount(0) // no entry of its own in the side panel
+  })
 })
