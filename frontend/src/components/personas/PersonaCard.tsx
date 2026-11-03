@@ -7,6 +7,7 @@ import { Chip } from '@/components/ui/Chip'
 import { inputClass } from '@/components/ui/Field'
 import { newSinceWritten, personaPatch, SECTIONS, useDeletePersona, useGeneratePersonas, useUpdatePersona, type Persona } from '@/lib/personas'
 import { TIERS } from '@/lib/onboarding'
+import { useCanContribute } from '@/lib/workspaces'
 
 const tierLabel = (tier: string | null) => TIERS.find((t) => t.value === tier)?.label
 
@@ -15,6 +16,7 @@ export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Pe
   const update = useUpdatePersona(campaignId)
   const remove = useDeletePersona(campaignId)
   const regenerate = useGeneratePersonas(campaignId)
+  const canContribute = useCanContribute() // change, delete or refresh a persona: an owner, PM or researcher
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [name, setName] = useState(persona.name)
@@ -63,7 +65,7 @@ export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Pe
           ) : (
             <h3 className="text-lg font-semibold tracking-tight text-ink">{persona.name}</h3>
           )}
-          {!editing && (
+          {!editing && canContribute && (
             <div className="flex shrink-0 gap-1">
               <button type="button" aria-label={`Edit ${persona.name}`} onClick={() => { setName(persona.name); setDescription(persona.description); setEditing(true) }} className="grid size-9 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink">
                 <Pencil className="size-4" aria-hidden />
@@ -80,7 +82,7 @@ export function PersonaCard({ persona, campaignId, onOpenSource }: { persona: Pe
         </div>
       </header>
 
-      {!editing && newSinceWritten(persona) > 0 && (
+      {!editing && canContribute && newSinceWritten(persona) > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-inner p-3 text-sm" role="status">
           <span className="text-ink">
             Written from {a.insight_count} {a.insight_count === 1 ? 'pain point' : 'pain points'}; there {persona.current_insight_count === 1 ? 'is' : 'are'} now {persona.current_insight_count}.

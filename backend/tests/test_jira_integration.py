@@ -275,9 +275,10 @@ def test_only_owner_and_pm_can_change_the_connection(world):
     assert world.get(f"{w.base}/jira/projects").status_code == 403
     assert world.put(f"{w.base}/jira/target", json={"project_key": "SYN", "issue_type": "Task"}).status_code == 403
     assert world.delete(f"{w.base}/jira").status_code == 403
-    assert world.post(f"/api/v1/prds/{w.prd}/jira").status_code == 200  # any member can send
+    assert world.post(f"/api/v1/prds/{w.prd}/jira").status_code == 403  # sending is for an owner or PM, like the connection
     w.who.id = add_member(w, "pm")
     assert world.get(f"{w.base}/jira/projects").status_code == 200
+    assert world.post(f"/api/v1/prds/{w.prd}/jira").status_code == 200
     w.who.id = uuid4()  # not in the workspace at all
     assert world.get(w.base).status_code == 404 and world.post(f"{w.base}/jira/connect", json={"origin": ORIGIN}).status_code == 404
     assert world.post(f"/api/v1/prds/{w.prd}/jira").status_code == 404

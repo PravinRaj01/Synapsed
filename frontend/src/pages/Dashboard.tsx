@@ -21,7 +21,7 @@ import { firstName, useSession } from '@/lib/session'
 import { InviteCards } from '@/components/members/InviteCards'
 import { useMyInvites } from '@/lib/members'
 import { pendingInvite } from '@/lib/pendingInvite'
-import { useLoadDemo, useOverview, useWorkspaces } from '@/lib/workspaces'
+import { useCanContribute, useCanManage, useLoadDemo, useOverview, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 import { useNewCampaign } from '@/stores/newCampaign'
 import { ChartCardSkeleton, FadeIn, Loading, StatCardsSkeleton } from '@/components/ui/Skeleton'
@@ -80,15 +80,19 @@ export default function Dashboard() {
   const overview = useOverview(campaign?.id)
   const loadDemo = useLoadDemo()
   const showNewCampaign = useNewCampaign((s) => s.show)
+  const canManage = useCanManage() // new campaigns and the demo sandbox are for an owner or PM
+  const canContribute = useCanContribute() // uploading data
 
   const header = (
     <PageHeader
       title={`${greeting()}, ${user ? firstName(user) : 'there'}`}
       subtitle="Stay on top of your research, monitor progress and track what customers are saying."
       actions={
-        <Button variant="secondary" onClick={showNewCampaign}>
-          <Plus className="size-4" aria-hidden /> New campaign
-        </Button>
+        canManage ? (
+          <Button variant="secondary" onClick={showNewCampaign}>
+            <Plus className="size-4" aria-hidden /> New campaign
+          </Button>
+        ) : undefined
       }
     />
   )
@@ -171,12 +175,16 @@ export default function Dashboard() {
           title="This campaign has no sources yet"
           actions={
             <>
-              <Button variant="accent" loading={loadDemo.isPending} onClick={demo}>
-                <FlaskConical className="size-4" aria-hidden /> Load the demo sandbox
-              </Button>
-              <Button variant="secondary" onClick={() => navigate('/vault')}>
-                <Upload className="size-4" aria-hidden /> Upload my data
-              </Button>
+              {canManage && (
+                <Button variant="accent" loading={loadDemo.isPending} onClick={demo}>
+                  <FlaskConical className="size-4" aria-hidden /> Load the demo sandbox
+                </Button>
+              )}
+              {canContribute && (
+                <Button variant="secondary" onClick={() => navigate('/vault')}>
+                  <Upload className="size-4" aria-hidden /> Upload my data
+                </Button>
+              )}
             </>
           }
         >

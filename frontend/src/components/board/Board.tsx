@@ -6,7 +6,7 @@ import { Chip } from '@/components/ui/Chip'
 import { HORIZONS, groupByHorizon, horizonLabel, type Horizon, type RoadmapItem } from '@/lib/board'
 import { cn } from '@/lib/cn'
 
-type Handlers = { onMove: (id: string, horizon: Horizon) => void; onOpen: (item: RoadmapItem) => void }
+type Handlers = { onMove: (id: string, horizon: Horizon) => void; onOpen: (item: RoadmapItem) => void; /** Someone who cannot move cards: no Move to menu either. */ readOnly?: boolean }
 
 function Scores({ item }: { item: RoadmapItem }) {
   return (
@@ -37,7 +37,7 @@ function CardBody({ item, lifted }: { item: RoadmapItem; lifted?: boolean }) {
   )
 }
 
-function BoardCard({ item, draggable, onMove, onOpen }: Handlers & { item: RoadmapItem; draggable: boolean }) {
+function BoardCard({ item, draggable, onMove, onOpen, readOnly = false }: Handlers & { item: RoadmapItem; draggable: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id, disabled: !draggable })
   return (
     <li ref={setNodeRef} className={cn('group relative', isDragging && 'opacity-40')}>
@@ -47,6 +47,7 @@ function BoardCard({ item, draggable, onMove, onOpen }: Handlers & { item: Roadm
           <CardBody item={item} />
         </button>
       </div>
+      {!readOnly && (
       <Menu.Root>
         <Menu.Trigger
           aria-label={`Move ${item.title}`}
@@ -65,11 +66,12 @@ function BoardCard({ item, draggable, onMove, onOpen }: Handlers & { item: Roadm
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
+      )}
     </li>
   )
 }
 
-function Column({ horizon, items, draggable, onMove, onOpen }: Handlers & { horizon: (typeof HORIZONS)[number]; items: RoadmapItem[]; draggable: boolean }) {
+function Column({ horizon, items, draggable, onMove, onOpen, readOnly }: Handlers & { horizon: (typeof HORIZONS)[number]; items: RoadmapItem[]; draggable: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: horizon.key })
   return (
     <section aria-label={`${horizon.label}: ${items.length} ${items.length === 1 ? 'item' : 'items'}`} className={cn('flex min-h-48 flex-col rounded-card border border-line bg-inner p-3 transition-colors', isOver && 'border-accent bg-accent-tint')}>
@@ -80,7 +82,7 @@ function Column({ horizon, items, draggable, onMove, onOpen }: Handlers & { hori
       <p className="mb-3 px-1 text-xs text-muted">{horizon.hint}</p>
       <ul ref={setNodeRef} className="flex-1 space-y-3">
         {items.map((item) => (
-          <BoardCard key={item.id} item={item} draggable={draggable} onMove={onMove} onOpen={onOpen} />
+          <BoardCard key={item.id} item={item} draggable={draggable} onMove={onMove} onOpen={onOpen} readOnly={readOnly} />
         ))}
         {items.length === 0 && <li className="rounded-inner border border-dashed border-line px-3 py-8 text-center text-xs text-muted">{draggable ? 'Drop a card here' : 'Nothing here yet'}</li>}
       </ul>
@@ -92,7 +94,7 @@ function Column({ horizon, items, draggable, onMove, onOpen }: Handlers & { hori
  * The Now / Next / Later board. Drag a card to another column with a mouse or a finger (press and hold), or use the
  * card's Move to menu, which is the way for the keyboard and screen readers, and on a phone where dragging would fight scrolling.
  */
-export function Board({ items, draggable, onMove, onOpen }: Handlers & { items: RoadmapItem[]; draggable: boolean }) {
+export function Board({ items, draggable, onMove, onOpen, readOnly }: Handlers & { items: RoadmapItem[]; draggable: boolean }) {
   const groups = useMemo(() => groupByHorizon(items), [items])
   const [lifted, setLifted] = useState<RoadmapItem | null>(null)
   const sensors = useSensors(
@@ -112,7 +114,7 @@ export function Board({ items, draggable, onMove, onOpen }: Handlers & { items: 
     <DndContext sensors={sensors} onDragStart={start} onDragEnd={end} onDragCancel={() => setLifted(null)}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {HORIZONS.map((h) => (
-          <Column key={h.key} horizon={h} items={groups[h.key]} draggable={draggable} onMove={onMove} onOpen={onOpen} />
+          <Column key={h.key} horizon={h} items={groups[h.key]} draggable={draggable} onMove={onMove} onOpen={onOpen} readOnly={readOnly} />
         ))}
       </div>
       <DragOverlay dropAnimation={null}>{lifted ? <CardBody item={lifted} lifted /> : null}</DragOverlay>

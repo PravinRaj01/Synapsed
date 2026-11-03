@@ -5,30 +5,46 @@ import type { DashboardDoc } from './canvases'
 
 export type MyLayout = components['schemas']['MyLayoutOut']
 
-const key = (campaignId: string) => ['my-dashboard', campaignId]
+const key = (campaignId: string, canvasId: string | null | undefined) => ['my-dashboard', campaignId, canvasId ?? 'none']
 
-/** The Studio arrangement this person saved for themselves in a campaign, if any. */
-export function useMyLayout(campaignId: string) {
+/**
+ * The Studio arrangement this person saved for themselves for one dashboard, if any. While the campaign has no saved
+ * dashboard there is no id to ask about, and the older per-campaign route answers instead. `ready` holds the request
+ * back until the dashboard list has loaded, so the id is known.
+ */
+export function useMyLayout(campaignId: string, canvasId: string | null | undefined, ready = true) {
   return useQuery({
-    queryKey: key(campaignId),
+    queryKey: key(campaignId, canvasId),
+    enabled: ready,
+    placeholderData: (previous) => previous, // the first save of an unsaved dashboard gives it an id: keep what was shown while the new key loads
     staleTime: Infinity, // only this person changes it, and only from here
-    queryFn: () => unwrap(api.GET('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } } })),
+    queryFn: () =>
+      canvasId
+        ? unwrap(api.GET('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: canvasId } } }))
+        : unwrap(api.GET('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } } })),
   })
 }
 
-export function useSaveMyLayout(campaignId: string) {
+export function useSaveMyLayout(campaignId: string, canvasId: string | null | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (doc: DashboardDoc) =>
-      unwrap(api.PUT('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } }, body: { doc: doc as unknown as Record<string, unknown> } })),
-    onSuccess: (saved) => queryClient.setQueryData(key(campaignId), saved),
+    mutationFn: (doc: DashboardDoc) => {
+      const body = { doc: doc as unknown as Record<string, unknown> }
+      return canvasId
+        ? unwrap(api.PUT('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: canvasId } }, body }))
+        : unwrap(api.PUT('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } }, body }))
+    },
+    onSuccess: (saved) => queryClient.setQueryData(key(campaignId, canvasId), saved),
   })
 }
 
-export function useResetMyLayout(campaignId: string) {
+export function useResetMyLayout(campaignId: string, canvasId: string | null | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => unwrapEmpty(api.DELETE('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } } })),
-    onSuccess: () => queryClient.setQueryData<MyLayout>(key(campaignId), { doc: null, updated_at: null }),
+    mutationFn: () =>
+      canvasId
+        ? unwrapEmpty(api.DELETE('/api/v1/canvases/{canvas_id}/my-layout', { params: { path: { canvas_id: canvasId } } }))
+        : unwrapEmpty(api.DELETE('/api/v1/campaigns/{campaign_id}/my-dashboard', { params: { path: { campaign_id: campaignId } } })),
+    onSuccess: () => queryClient.setQueryData<MyLayout>(key(campaignId, canvasId), { doc: null, updated_at: null }),
   })
 }

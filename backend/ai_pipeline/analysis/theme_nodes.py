@@ -6,6 +6,7 @@ leaves valid data: an insight that could not be placed stays unthemed and is sim
 
 import json
 import logging
+import re
 from collections import Counter, defaultdict
 
 from pgvector import Vector
@@ -36,6 +37,16 @@ NAMING_PROMPT = """You name themes in customer feedback for a product team. Each
 For every theme give a short English "label" (2-6 words, naming the problem, no personal names) and a one-sentence English "description".
 If a theme already has a suggested label that fits, keep it.
 Reply with ONLY JSON: {"themes": [{"id": ..., "label": ..., "description": ...}]}"""
+
+RENAME_PROMPT = """You name themes in customer feedback for a product team. The earlier labels for these themes were not good names: they were cut off, or read as the start of a sentence.
+For every theme give a "label": a noun phrase of 2 to 5 words that names the problem and ends on a noun, for example "Sour smell in hot weather", "Lid that will not close" or "App sync delays". It is never a sentence and never ends on a word like in, and, to, of or the. No personal names.
+Reply with ONLY JSON: {"themes": [{"id": ..., "label": ...}]}"""
+
+# Words a name must not end on: it would be a sentence stopped in the middle.
+DANGLING_WORDS = frozenset(
+    "a an the in on at to for of and or but with by from as into onto over under about than that which when while because if is are was were be been it its their our your my this these those not".split()
+)
+WHOLE_EXAMPLE_WORDS = 8  # a pain point this short or shorter is used whole as a fallback name
 
 PLAN_PROMPT = """You plan roadmap items for a product team. Each problem theme comes from customer research about the team's own product (see "product").
 For every theme give:
@@ -142,9 +153,59 @@ def cluster_node(state: RunState, deps: Deps) -> dict:
 
 # ---------------------------------------------------------------- name_themes
 
-def _fallback_label(example: str) -> str:
-    words = example.split()
-    return " ".join(words[:6]).rstrip(".,;:")[:MAX_LABEL] or "Unnamed theme"
+def _bare(text: str) -> str:
+    return " ".join(str(text).split()).strip(" .,;:!?-")
+
+
+def ends_mid_sentence(label: str) -> bool:
+    """True when the label stops on a connecting word ("An unpleasant sour smell emerges in"): a sentence cut off, not a name."""
+    words = _bare(label).split()
+    return bool(words) and words[-1].lower().strip(".,;:!?-") in DANGLING_WORDS
+
+
+def tidy_label(text: str, limit: int = MAX_LABEL) -> str:
+    """`text` as a theme name: one line, no end punctuation, never ending on a connecting word. Too long: cut at the last clause break."""
+    text = _bare(text)
+    if len(text) > limit:
+        head = text[:limit]
+        breaks = [m.start() for m in re.finditer(r"[,;:]| - | because | so | when | which ", head)]
+        text = head[: breaks[-1]] if breaks else head.rsplit(" ", 1)[0]
+    words = _bare(text).split()
+    while words and words[-1].lower().strip(".,;:!?-") in DANGLING_WORDS:
+        words.pop()
+    return _bare(" ".join(words))
+
+
+def fallback_label(examples: list[str]) -> str:
+    """A name from the theme's own pain points when nothing better exists: a whole one (never the first words of a long one), the first that is
+    short enough, else the shortest. Only when none fits whole is one cut at a clause break."""
+    whole = [t for t in (_bare(e) for e in examples) if len(t.split()) >= 3 and len(t) <= MAX_LABEL and not ends_mid_sentence(t)]
+    if whole:
+        return next((t for t in whole if len(t.split()) <= WHOLE_EXAMPLE_WORDS), min(whole, key=lambda t: len(t.split())))
+    for example in examples:
+        if cut := tidy_label(example):
+            return cut
+    return "Unnamed theme"
+
+
+def _ask_for_names(state: RunState, deps: Deps, prompt: str, payload: list[dict], action: str) -> dict[str, dict]:
+    """One naming call for `payload`'s themes. {theme id: {"label", "description"}} for the ones the model named; {} when it failed."""
+    ids = {p["id"] for p in payload}
+    named: dict[str, dict] = {}
+    try:
+        completion = deps.llm([{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps({"themes": payload})}], None)
+        _record(state, action)(completion)
+        for entry in parse_json_reply(completion.text).get("themes", []):
+            if isinstance(entry, dict) and str(entry.get("id")) in ids:
+                label = " ".join(str(entry.get("label", "")).split())[:MAX_LABEL]
+                if label:
+                    named[str(entry["id"])] = {
+                        "label": label, "description": " ".join(str(entry.get("description", "")).split())[:MAX_DESCRIPTION] or None,
+                    }
+    except (AllProvidersFailed, ValueError, AttributeError) as exc:
+        logger.warning("Theme naming failed, using fallback labels: %s", exc)
+        deps.trace("name_themes", "error", output={"error": str(exc)[:300]})
+    return named
 
 
 @traced("name_themes")
@@ -162,31 +223,26 @@ def name_themes_node(state: RunState, deps: Deps) -> dict:
             ).fetchall()
             payload.append({"id": theme["id"], "suggested_label": theme["label"],
                             "pain_points": [e["summary_text"] for e in examples]})
-    named: dict[str, dict] = {}
-    try:
-        completion = deps.llm(
-            [{"role": "system", "content": NAMING_PROMPT}, {"role": "user", "content": json.dumps({"themes": payload})}], None
-        )
-        _record(state, "theme_naming")(completion)
-        for entry in parse_json_reply(completion.text).get("themes", []):
-            if isinstance(entry, dict) and str(entry.get("id")) in {t["id"] for t in themes}:
-                label = " ".join(str(entry.get("label", "")).split())[:MAX_LABEL]
-                if label:
-                    named[str(entry["id"])] = {
-                        "label": label, "description": " ".join(str(entry.get("description", "")).split())[:MAX_DESCRIPTION] or None,
-                    }
-    except (AllProvidersFailed, ValueError, AttributeError) as exc:
-        logger.warning("Theme naming failed, using fallback labels: %s", exc)
-        deps.trace("name_themes", "error", output={"error": str(exc)[:300]})
+    named = _ask_for_names(state, deps, NAMING_PROMPT, payload, "theme_naming")
+    # A name that is missing, or stops on a connecting word, gets one more try with a stricter prompt before any fallback.
+    chosen = {p["id"]: (named.get(p["id"]) or {}).get("label") or p["suggested_label"] or "" for p in payload}
+    weak = [p for p in payload if not chosen[p["id"]] or ends_mid_sentence(chosen[p["id"]])]
+    if weak and named:  # nothing came back at all: a second call to the same models would not help
+        again = _ask_for_names(state, deps, RENAME_PROMPT, [{**p, "earlier_label": chosen[p["id"]]} for p in weak], "theme_naming_retry")
+        for theme_id, entry in again.items():
+            if not ends_mid_sentence(entry["label"]):
+                named[theme_id] = {"label": entry["label"], "description": (named.get(theme_id) or {}).get("description")}
+    final: dict[str, str] = {}
     with user_tx(state["user_id"]) as conn:
         for theme, entry in zip(themes, payload):
-            result = named.get(theme["id"])
-            label = (result or {}).get("label") or theme["label"] or _fallback_label(entry["pain_points"][0] if entry["pain_points"] else "")
-            conn.execute(
-                "update themes set label = %s, description = %s where id = %s",
-                (label, (result or {}).get("description"), theme["id"]),
-            )
-    return {"new_themes": [{**t, "label": (named.get(t["id"]) or {}).get("label") or t["label"]} for t in themes]}
+            result = named.get(theme["id"]) or {}
+            offered = [c for c in (result.get("label") or "", theme["label"] or "") if c and not ends_mid_sentence(c) and tidy_label(c)]
+            label = tidy_label(offered[0]) if offered else fallback_label(entry["pain_points"])
+            if label == "Unnamed theme":  # no pain points to name it from: a trimmed model label is still better than nothing
+                label = tidy_label(result.get("label") or "") or label
+            final[theme["id"]] = label
+            conn.execute("update themes set label = %s, description = %s where id = %s", (label, result.get("description"), theme["id"]))
+    return {"new_themes": [{**t, "label": final[t["id"]]} for t in themes]}
 
 
 # ---------------------------------------------------------------- score

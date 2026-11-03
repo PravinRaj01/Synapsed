@@ -1,3 +1,4 @@
+import json
 import mimetypes
 import uuid
 from datetime import datetime
@@ -6,6 +7,7 @@ from pathlib import PurePath
 from typing import Literal
 from uuid import UUID
 
+import numpy as np
 import psycopg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pgvector import Vector
@@ -13,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ai_pipeline.analysis.theme_nodes import refresh_scores
 from ai_pipeline.embedder import embed_texts
-from app.api.common import require_campaign as _require_campaign, require_campaign_manager
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign_manager, require_campaign_role, require_role_for_row
 from app.core import storage
 from app.core.rate_limit import limited
 from app.core.auth import AuthUser, current_user
@@ -22,7 +24,7 @@ from app.core.database import user_tx
 from app.ingestion import community, parsers, web
 from app.ingestion.chunking import chunk_text
 from app.ingestion.parsers import IngestError, ToolMissing
-from app.ingestion.quality import DUPLICATE_THRESHOLD, source_quality
+from app.ingestion.quality import CANDIDATE_MEAN_SIMILARITY, COPIED_SHARE, MAX_CANDIDATES, PASSAGE_MATCH_SIMILARITY, source_quality
 from app.ingestion.pipeline import Prepared, parse_upload, prepare, resolve_source_type
 
 router = APIRouter(prefix="/api/v1", tags=["ingestion"])
@@ -182,7 +184,7 @@ def ingest(
     The body must fit the host's request limit (4.5 MB on Vercel); larger files use /uploads.
     """
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, campaign_id, segment_id)
 
     data = file.file.read(max_bytes + 1)
@@ -198,7 +200,7 @@ def ingest(
 def create_upload(req: UploadRequest, user: AuthUser = Depends(current_user)) -> UploadTicket:
     """Check a file before it is sent, and return a presigned URL the browser can PUT it to."""
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     filename = PurePath(req.filename).name
     try:
         parsers.detect_kind(filename)
@@ -217,7 +219,7 @@ def create_upload(req: UploadRequest, user: AuthUser = Depends(current_user)) ->
 def ingest_stored(req: StoredIngestRequest, user: AuthUser = Depends(limited("ingest"))) -> IngestResponse:
     """Stage a file the browser already uploaded to the key from /uploads."""
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     if not req.key.startswith(f"{req.campaign_id}/") or ".." in req.key:
         raise HTTPException(403, "That upload does not belong to this campaign")
@@ -291,26 +293,43 @@ def list_resources(campaign_id: UUID, status: str | None = None, user: AuthUser 
     return out
 
 
+def _passage_overlap(mine: list[list[float]], theirs: list[list[float]]) -> float:
+    """The larger of two shares: the passages of one source that have a twin in the other, and the other way round."""
+    a, b = np.asarray(mine, dtype=float), np.asarray(theirs, dtype=float)
+    a = a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-12)
+    b = b / np.maximum(np.linalg.norm(b, axis=1, keepdims=True), 1e-12)
+    closest = a @ b.T  # cosine of every passage of one with every passage of the other
+    return float(max((closest.max(axis=1) >= PASSAGE_MATCH_SIMILARITY).mean(), (closest.max(axis=0) >= PASSAGE_MATCH_SIMILARITY).mean()))
+
+
 def _near_duplicate(conn, campaign_id, resource_id, vectors) -> tuple[UUID, float] | None:
-    """The approved source in this campaign whose mean chunk vector is closest to this one's, if close enough to be a copy."""
+    """The approved source in this campaign that most of this one's passages are copied from (or that is mostly copied from this one), with the
+    share of passages that match. A few close candidates are picked by their mean vectors; each is then compared passage by passage."""
     if not vectors:
         return None
     mean = [sum(column) / len(vectors) for column in zip(*vectors)]
-    row = conn.execute(
+    candidates = conn.execute(
         """select c.resource_id, 1 - (avg(c.embedding) <=> %s) as similarity
            from resource_chunks c join resources r on r.id = c.resource_id
            where r.campaign_id = %s and r.status = 'approved' and r.id <> %s
-           group by c.resource_id order by 2 desc limit 1""",
-        (Vector(mean), campaign_id, resource_id),
-    ).fetchone()
-    if row is None or row["similarity"] < DUPLICATE_THRESHOLD:
-        return None
-    return row["resource_id"], round(float(row["similarity"]), 4)
+           group by c.resource_id order by 2 desc limit %s""",
+        (Vector(mean), campaign_id, resource_id, MAX_CANDIDATES),
+    ).fetchall()
+    best: tuple[UUID, float] | None = None
+    for candidate in candidates:
+        if candidate["similarity"] < CANDIDATE_MEAN_SIMILARITY:
+            break  # ordered: the rest are further away still
+        theirs = [json.loads(r["v"]) for r in conn.execute("select embedding::text as v from resource_chunks where resource_id = %s", (candidate["resource_id"],)).fetchall()]
+        share = _passage_overlap(vectors, theirs) if theirs else 0.0
+        if share >= COPIED_SHARE and (best is None or share > best[1]):
+            best = (candidate["resource_id"], round(share, 4))
+    return best
 
 
 @router.post("/resources/{resource_id}/approve", response_model=ApprovedOut)
 def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approve"))):
     """Chunk and embed a staged resource, then mark it approved so agents and chat can use it."""
+    require_role_for_row(user.id, "select campaign_id from resources where id = %s", (resource_id,), CONTRIBUTOR_ROLES, "approve a source", "Resource not found")
     with user_tx(user.id) as conn:
         row = conn.execute("select status, content, campaign_id from resources where id = %s", (resource_id,)).fetchone()
     if row is None:
@@ -345,6 +364,7 @@ def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approv
 
 @router.post("/resources/{resource_id}/reject", response_model=RejectedOut)
 def reject_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
+    require_role_for_row(user.id, "select campaign_id from resources where id = %s", (resource_id,), CONTRIBUTOR_ROLES, "reject a source", "No staged resource with that id")
     with user_tx(user.id) as conn:
         row = conn.execute(
             "update resources set status = 'rejected' where id = %s and status = 'staged' returning id",
@@ -385,7 +405,7 @@ def reanalyse_resource(resource_id: UUID, user: AuthUser = Depends(current_user)
 @router.post("/research", response_model=list[ResearchResult])
 def research(req: ResearchRequest, user: AuthUser = Depends(limited("research"))) -> list[ResearchResult]:
     """Search the web and stage readable results. The PM approves what is worth keeping."""
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     try:
         hits = web.search_web(req.query, req.max_results)
@@ -425,7 +445,7 @@ class CommunityRequest(BaseModel):
 @router.post("/research/community", response_model=list[ResearchResult])
 def research_community(req: CommunityRequest, user: AuthUser = Depends(limited("research"))) -> list[ResearchResult]:
     """Stage Hacker News threads or GitHub issues as sources, like web research. The PM approves what is worth keeping."""
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     try:
         if req.kind == "hackernews":

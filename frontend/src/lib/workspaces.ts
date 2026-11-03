@@ -19,11 +19,22 @@ export function useActiveWorkspaceId(): string | null {
   return campaigns.data?.find((c) => c.id === campaignId)?.workspace_id ?? workspaces.data?.[0]?.id ?? null
 }
 
-/** Whether the user is an owner or PM of the workspace they are looking at (they may change setup, Jira and card wording). */
-export function useCanManage(): boolean {
+/** The user's role in the workspace they are looking at (undefined until it has loaded). */
+export function useRole(): string | undefined {
   const id = useActiveWorkspaceId()
-  const role = useWorkspaces().data?.find((w) => w.id === id)?.role
+  return useWorkspaces().data?.find((w) => w.id === id)?.role
+}
+
+/** Whether the user is an owner or PM of the workspace they are looking at: they change what the whole team shares (setup, cards, dashboards, sharing, Jira and Notion). */
+export function useCanManage(): boolean {
+  const role = useRole()
   return role === 'owner' || role === 'pm'
+}
+
+/** Owner, PM or researcher: may add and judge evidence (sources, analysis, personas, PRDs). A viewer only reads, asks questions and exports. */
+export function useCanContribute(): boolean {
+  const role = useRole()
+  return role === 'owner' || role === 'pm' || role === 'researcher'
 }
 
 /** Everything the dashboard shows for a campaign, in one call. */

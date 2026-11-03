@@ -638,6 +638,14 @@ alter table dashboard_prefs drop constraint if exists dashboard_prefs_pkey;
 create unique index if not exists dashboard_prefs_one
     on dashboard_prefs (user_id, campaign_id, (coalesce(canvas_id, '00000000-0000-0000-0000-000000000000'::uuid)));
 
+-- 28. A member's role is one of four values. It was only a comment before, so nothing stopped a typo from making someone a role the
+-- server checks never match.
+do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'workspace_members_role_check') then
+        alter table workspace_members add constraint workspace_members_role_check check (role in ('owner', 'pm', 'researcher', 'viewer'));
+    end if;
+end $$;
+
 -- 29. Members and invites. Until now the only way to get a role was create_workspace(), where the creator becomes owner.
 -- An owner or PM invites a person by email: a link whose token is shown once (only its SHA-256 is kept) is emailed, and the person joins
 -- by opening it signed in with that address. The app role cannot read other people's membership rows or the auth users, so everything

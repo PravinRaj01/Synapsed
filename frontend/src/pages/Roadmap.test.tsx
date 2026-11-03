@@ -5,6 +5,14 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// The role is not what these tests are about: they run as an owner. What a viewer sees is tested at the end of the file.
+const role = vi.hoisted(() => ({ contribute: true, manage: true }))
+vi.mock('@/lib/workspaces', async (original) => ({
+  ...(await original<typeof import('@/lib/workspaces')>()),
+  useCanContribute: () => role.contribute,
+  useCanManage: () => role.manage,
+}))
+
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   api: http,

@@ -517,3 +517,50 @@ def test_a_capped_run_picks_the_same_sources_when_they_share_a_timestamp(world):
             admin.execute("update resources set title = %s, created_at = '2026-10-01 10:00:00+00' where id = %s", (title, rid))
     state = run_analysis(world.user, world.campaign, deps=deps()[0], max_resources=2)
     assert state["resource_ids"] == [ids["a"], ids["b"]]  # by title, then id
+
+
+def _naming_llm(base, first_label, retry):
+    """A model whose first naming reply uses `first_label`; `retry` is the label for the stricter second ask, or None to make it fail."""
+    seen = []
+
+    def llm(messages, language):
+        system = messages[0]["content"]
+        if system.startswith("You name themes"):
+            themes = json.loads(messages[-1]["content"])["themes"]
+            if "earlier labels" in system:
+                seen.append("retry")
+                if retry is None:
+                    raise AllProvidersFailed(["gemini: HTTP 429"])
+                return Completion(json.dumps({"themes": [{"id": t["id"], "label": retry} for t in themes]}), "gemini", "flash-lite", 100, 20, 500)
+            seen.append("first")
+            return Completion(json.dumps({"themes": [{"id": t["id"], "label": first_label, "description": "Customers struggle here."} for t in themes]}), "gemini", "flash-lite", 200, 60, 700)
+        return base(messages, language)
+
+    return llm, seen
+
+
+def test_a_cut_off_name_from_the_model_gets_a_stricter_second_try(world):
+    world.resource(INTERVIEW)
+    llm, seen = _naming_llm(FakeLlm(), "An unpleasant sour smell emerges in", "Slow large exports")
+    run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
+    theme = q(world.user, "select label, description from themes")[0]
+    assert seen == ["first", "retry"]
+    assert (theme["label"], theme["description"]) == ("Slow large exports", "Customers struggle here.")  # the first description is kept
+
+
+def test_a_good_name_is_not_asked_for_twice(world):
+    world.resource(INTERVIEW)
+    llm, seen = _naming_llm(FakeLlm(), "Incorrect fill-level sensor", "never used")
+    run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
+    assert seen == ["first"]
+    assert q(world.user, "select label from themes")[0]["label"] == "Incorrect fill-level sensor"
+
+
+def test_when_the_second_try_fails_too_the_name_is_a_whole_pain_point_not_a_fragment(world):
+    world.resource(INTERVIEW)
+    llm, seen = _naming_llm(FakeLlm(), "Support replies in English only and", None)
+    run_analysis(world.user, world.campaign, deps=deps(llm=llm)[0])
+    label = q(world.user, "select label from themes")[0]["label"]
+    assert seen == ["first", "retry"]
+    assert label in {"Export times out on large accounts", "Export fails on large accounts"} or label.startswith("Export")
+    assert not label.lower().endswith((" in", " and", " of", " the", " to"))

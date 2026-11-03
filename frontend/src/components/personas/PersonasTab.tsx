@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Field'
 import { FadeIn, ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import { generationSummary, useCreatePersona, useGeneratePersonas, usePersonas, type GeneratedPersonas } from '@/lib/personas'
+import { useCanContribute } from '@/lib/workspaces'
 import type { Segment } from '@/lib/vault'
 import { PersonaCard } from './PersonaCard'
 
@@ -53,6 +54,7 @@ function AddPersona({ campaignId, segments, onDone }: { campaignId: string; segm
 export default function PersonasTab({ campaignId, segments, onOpenSource }: { campaignId: string; segments: Segment[]; onOpenSource: (id: string) => void }) {
   const personas = usePersonas(campaignId)
   const generate = useGeneratePersonas(campaignId)
+  const canContribute = useCanContribute() // add, write and change personas: an owner, PM or researcher
   const [adding, setAdding] = useState(false)
   const [last, setLast] = useState<GeneratedPersonas | null>(null)
   const list = personas.data ?? []
@@ -85,8 +87,8 @@ export default function PersonasTab({ campaignId, segments, onOpenSource }: { ca
           One persona for each customer segment with enough analysed insights, written from what that segment said. Generating again replaces the ones it wrote before; the ones you add stay.
         </p>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setAdding(true)} disabled={adding}><Plus className="size-4" aria-hidden /> Add by hand</Button>
-          <Button loading={generate.isPending} onClick={write}><Sparkles className="size-4" aria-hidden /> {list.some((p) => p.attributes.generated) ? 'Generate again' : 'Generate personas'}</Button>
+          {canContribute && <Button variant="secondary" onClick={() => setAdding(true)} disabled={adding}><Plus className="size-4" aria-hidden /> Add by hand</Button>}
+          {canContribute && <Button loading={generate.isPending} onClick={write}><Sparkles className="size-4" aria-hidden /> {list.some((p) => p.attributes.generated) ? 'Generate again' : 'Generate personas'}</Button>}
         </div>
       </div>
 

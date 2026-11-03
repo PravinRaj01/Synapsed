@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useCampaigns } from '@/lib/campaigns'
 import { cn } from '@/lib/cn'
 import { useCampaign } from '@/stores/campaign'
+import { useCanManage } from '@/lib/workspaces'
 import { useNewCampaign } from '@/stores/newCampaign'
 
 const NONE: never[] = [] // a stable empty list: a fresh [] each render would re-run the effect below forever
@@ -17,6 +18,7 @@ export function CampaignScope({ block = false }: { block?: boolean }) {
   const campaigns = data ?? NONE
   const { campaignId, setCampaign } = useCampaign()
   const showNewCampaign = useNewCampaign((s) => s.show)
+  const canManage = useCanManage() // new campaigns are for an owner or PM
   const active = campaigns.find((c) => c.id === campaignId)
 
   useEffect(() => {
@@ -42,10 +44,10 @@ export function CampaignScope({ block = false }: { block?: boolean }) {
             </Menu.Item>
           ))}
           {!isLoading && campaigns.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nothing here yet. Create your first campaign to begin.</p>}
-          <Menu.Separator className="my-1 h-px bg-line" />
-          <Menu.Item onSelect={showNewCampaign} className="cursor-pointer rounded-inner px-3 py-2 text-sm font-medium text-accent outline-none data-[highlighted]:bg-inner">
+          {canManage && <Menu.Separator className="my-1 h-px bg-line" />}
+          {canManage && <Menu.Item onSelect={showNewCampaign} className="cursor-pointer rounded-inner px-3 py-2 text-sm font-medium text-accent outline-none data-[highlighted]:bg-inner">
             New campaign
-          </Menu.Item>
+          </Menu.Item>}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
