@@ -10,10 +10,60 @@ test.describe('public pages', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('roadmap you can defend')
     await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible()
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' })).toBeVisible()
-    // the pictures really load
-    await expect.poll(() => page.locator('img[src^="/landing/"]').evaluateAll((imgs) => (imgs as HTMLImageElement[]).filter((i) => i.complete && i.naturalWidth > 0).length)).toBeGreaterThanOrEqual(1)
+    // the first screen is the real dashboard, not a picture
+    await expect(page.getByRole('group', { name: 'The Synapsed dashboard, with example data' })).toBeVisible()
     await page.screenshot({ path: 'test-results/landing.png', fullPage: false })
     expect(violations).toEqual([])
+  })
+
+  test('the examples on the landing page are live and never call the API', async ({ page }) => {
+    const violations: string[] = []
+    const calls: string[] = []
+    page.on('pageerror', (e) => violations.push(e.message))
+    page.on('request', (r) => { if (/\/api\/v1\//.test(r.url())) calls.push(r.url()) })
+    await page.goto('/')
+
+    // click a bar: the chart beside it narrows to that theme
+    await page.locator('#insights').scrollIntoViewIfNeeded()
+    const sentiment = page.getByRole('region', { name: 'Sentiment by customer segment' })
+    await expect(sentiment).toBeVisible()
+    await page.getByRole('region', { name: /Themes by weighted/ }).locator('.recharts-bar-rectangle').first().click()
+    await expect(page.getByText('Showing only:')).toBeVisible()
+    await page.getByRole('button', { name: /Remove the filter/ }).click()
+    await expect(page.getByText('Click a bar to filter the other chart.')).toBeVisible()
+
+    // drag a card from Now to Later
+    await page.locator('#board').scrollIntoViewIfNeeded()
+    const count = async (column: string) => Number((await page.getByRole('region', { name: new RegExp(`^${column}:`) }).getAttribute('aria-label'))!.match(/(\d+) item/)![1])
+    await expect(page.getByRole('region', { name: /^Now:/ })).toBeVisible()
+    const now = await count('Now')
+    const later = await count('Later')
+    const card = await page.getByRole('region', { name: /^Now:/ }).getByRole('listitem').first().boundingBox()
+    const target = await page.getByRole('region', { name: /^Later:/ }).boundingBox()
+    await page.mouse.move(card!.x + 60, card!.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(card!.x + 80, card!.y + 50, { steps: 5 })
+    await page.mouse.move(target!.x + target!.width / 2, target!.y + 120, { steps: 15 })
+    await page.mouse.up()
+    await expect.poll(() => count('Later')).toBe(later + 1)
+    expect(await count('Now')).toBe(now - 1)
+
+    // the builder runs by itself once it is on screen
+    await page.locator('#builder').scrollIntoViewIfNeeded()
+    await expect(page.getByRole('status').filter({ hasText: /All 5 steps done/ })).toBeVisible({ timeout: 20000 })
+
+    expect(calls).toEqual([])
+    expect(violations).toEqual([])
+  })
+
+  test('the landing page fits a phone, examples included', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goto('/')
+    for (const id of ['report', 'insights', 'builder', 'board', 'executive']) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded()
+      await expect(page.locator(`#${id}`).getByRole('group', { name: /with example data/ })).toBeVisible()
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412)
   })
 
   test('privacy and terms are readable without signing in', async ({ page }) => {
