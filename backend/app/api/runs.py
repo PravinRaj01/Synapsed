@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from ai_pipeline.analysis.graph import default_deps, run_analysis
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
-from app.api.common import require_campaign
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign, require_campaign_role
 from app.api.notifications import notify_quietly
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
@@ -130,7 +130,7 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
     Events: `run` (the run id), `trace` (one per graph step, model call or agent tool call),
     then `summary` (or `error`). Call again while `summary.remaining` is above zero.
     """
-    require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "analyse sources")
     try:
         resolved = req.options.resolve(get_settings()) if req.options else None
     except ValueError as exc:

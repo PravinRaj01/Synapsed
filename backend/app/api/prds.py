@@ -14,6 +14,7 @@ from ai_pipeline import prd as prd_logic
 from ai_pipeline.context import product_context
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign_roles, require_manager, require_role_for_row
 from app.api.integrations import mark_reconnect, ready_connection
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
@@ -107,6 +108,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
         item = conn.execute(ITEM_SQL, (item_id,)).fetchone()
         if item is None:
             raise HTTPException(404, "Roadmap item not found")
+        require_campaign_roles(conn, item["campaign_id"], user.id, CONTRIBUTOR_ROLES, "draft a PRD")
         if item["theme_id"] is None:
             raise HTTPException(422, "This item has no theme, so there is no customer evidence to write a PRD from")
         theme = conn.execute("select label, description from themes where id = %s", (item["theme_id"],)).fetchone()
@@ -188,6 +190,8 @@ def export_markdown(prd_id: UUID, user: AuthUser = Depends(current_user)):
 
 @router.delete("/prds/{prd_id}", status_code=204)
 def delete_prd(prd_id: UUID, user: AuthUser = Depends(current_user)) -> None:
+    require_role_for_row(user.id, "select r.campaign_id from prds p join roadmap_items r on r.id = p.roadmap_item_id where p.id = %s", (prd_id,),
+                         CONTRIBUTOR_ROLES, "delete a PRD", "PRD not found")
     with user_tx(user.id) as conn:
         row = conn.execute("delete from prds where id = %s returning id", (prd_id,)).fetchone()
     if row is None:
@@ -204,6 +208,7 @@ def send_to_jira(prd_id: UUID, user: AuthUser = Depends(current_user)):
         workspace_id = conn.execute(
             "select c.workspace_id from roadmap_items r join campaigns c on c.id = r.campaign_id where r.id = %s",
             (row["roadmap_item_id"],)).fetchone()["workspace_id"]
+        require_manager(conn, workspace_id, user.id, "send a PRD to Jira")
     connection, token = ready_connection(user.id, workspace_id)
     try:
         key, url = jira.create_issue(token, connection["cloud_id"], connection["site_url"], connection["project_key"],

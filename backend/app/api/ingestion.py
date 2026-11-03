@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ai_pipeline.analysis.theme_nodes import refresh_scores
 from ai_pipeline.embedder import embed_texts
-from app.api.common import require_campaign as _require_campaign, require_campaign_manager
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign_manager, require_campaign_role, require_role_for_row
 from app.core import storage
 from app.core.rate_limit import limited
 from app.core.auth import AuthUser, current_user
@@ -182,7 +182,7 @@ def ingest(
     The body must fit the host's request limit (4.5 MB on Vercel); larger files use /uploads.
     """
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, campaign_id, segment_id)
 
     data = file.file.read(max_bytes + 1)
@@ -198,7 +198,7 @@ def ingest(
 def create_upload(req: UploadRequest, user: AuthUser = Depends(current_user)) -> UploadTicket:
     """Check a file before it is sent, and return a presigned URL the browser can PUT it to."""
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     filename = PurePath(req.filename).name
     try:
         parsers.detect_kind(filename)
@@ -217,7 +217,7 @@ def create_upload(req: UploadRequest, user: AuthUser = Depends(current_user)) ->
 def ingest_stored(req: StoredIngestRequest, user: AuthUser = Depends(limited("ingest"))) -> IngestResponse:
     """Stage a file the browser already uploaded to the key from /uploads."""
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     if not req.key.startswith(f"{req.campaign_id}/") or ".." in req.key:
         raise HTTPException(403, "That upload does not belong to this campaign")
@@ -311,6 +311,7 @@ def _near_duplicate(conn, campaign_id, resource_id, vectors) -> tuple[UUID, floa
 @router.post("/resources/{resource_id}/approve", response_model=ApprovedOut)
 def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approve"))):
     """Chunk and embed a staged resource, then mark it approved so agents and chat can use it."""
+    require_role_for_row(user.id, "select campaign_id from resources where id = %s", (resource_id,), CONTRIBUTOR_ROLES, "approve a source", "Resource not found")
     with user_tx(user.id) as conn:
         row = conn.execute("select status, content, campaign_id from resources where id = %s", (resource_id,)).fetchone()
     if row is None:
@@ -345,6 +346,7 @@ def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approv
 
 @router.post("/resources/{resource_id}/reject", response_model=RejectedOut)
 def reject_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
+    require_role_for_row(user.id, "select campaign_id from resources where id = %s", (resource_id,), CONTRIBUTOR_ROLES, "reject a source", "No staged resource with that id")
     with user_tx(user.id) as conn:
         row = conn.execute(
             "update resources set status = 'rejected' where id = %s and status = 'staged' returning id",
@@ -385,7 +387,7 @@ def reanalyse_resource(resource_id: UUID, user: AuthUser = Depends(current_user)
 @router.post("/research", response_model=list[ResearchResult])
 def research(req: ResearchRequest, user: AuthUser = Depends(limited("research"))) -> list[ResearchResult]:
     """Search the web and stage readable results. The PM approves what is worth keeping."""
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     try:
         hits = web.search_web(req.query, req.max_results)
@@ -425,7 +427,7 @@ class CommunityRequest(BaseModel):
 @router.post("/research/community", response_model=list[ResearchResult])
 def research_community(req: CommunityRequest, user: AuthUser = Depends(limited("research"))) -> list[ResearchResult]:
     """Stage Hacker News threads or GitHub issues as sources, like web research. The PM approves what is worth keeping."""
-    _require_campaign(user.id, req.campaign_id)
+    require_campaign_role(user.id, req.campaign_id, CONTRIBUTOR_ROLES, "add sources")
     check_segment(user.id, req.campaign_id, req.segment_id)
     try:
         if req.kind == "hackernews":

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from ai_pipeline import personas as logic
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
-from app.api.common import require_campaign
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign, require_campaign_role, require_role_for_row
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
 from app.core.rate_limit import limited
@@ -107,7 +107,7 @@ def list_personas(campaign_id: UUID, user: AuthUser = Depends(current_user)):
 @router.post("/campaigns/{campaign_id}/personas", status_code=201, response_model=PersonaOut)
 def create_persona(campaign_id: UUID, body: PersonaIn, user: AuthUser = Depends(current_user)):
     """Add a persona by hand (the PM knows something the data does not)."""
-    require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "add a persona")
     with user_tx(user.id) as conn:
         if body.segment_id and not conn.execute(
             "select 1 from segments where id = %s and campaign_id = %s", (body.segment_id, campaign_id)
@@ -126,7 +126,7 @@ def generate_personas(campaign_id: UUID, body: GenerateRequest | None = None, us
 
     Personas added by hand are never touched. One segment failing does not stop the others.
     """
-    require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "write personas")
     wanted = body.segment_ids if body else None
     with user_tx(user.id) as conn:
         segments = conn.execute(
@@ -173,6 +173,7 @@ def generate_personas(campaign_id: UUID, body: GenerateRequest | None = None, us
 
 @router.patch("/personas/{persona_id}", response_model=PersonaOut)
 def update_persona(persona_id: UUID, body: PersonaPatch, user: AuthUser = Depends(current_user)):
+    require_role_for_row(user.id, "select campaign_id from personas where id = %s", (persona_id,), CONTRIBUTOR_ROLES, "change a persona", "Persona not found")
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(422, "Nothing to change")
@@ -188,6 +189,7 @@ def update_persona(persona_id: UUID, body: PersonaPatch, user: AuthUser = Depend
 
 @router.delete("/personas/{persona_id}", status_code=204)
 def delete_persona(persona_id: UUID, user: AuthUser = Depends(current_user)) -> None:
+    require_role_for_row(user.id, "select campaign_id from personas where id = %s", (persona_id,), CONTRIBUTOR_ROLES, "delete a persona", "Persona not found")
     with user_tx(user.id) as conn:
         row = conn.execute("delete from personas where id = %s returning id", (persona_id,)).fetchone()
     if row is None:

@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.api.common import require_campaign
+from app.api.common import require_campaign_manager
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
 from app.demo import DemoError, load_demo
@@ -26,9 +26,9 @@ def load_demo_sandbox(campaign_id: UUID, user: AuthUser = Depends(current_user))
 
     Missing demo segments (Enterprise, Mid-Market, Free) are added; segments the campaign already has are kept.
     """
-    require_campaign(user.id, campaign_id)
     try:
         with user_tx(user.id) as conn:
+            require_campaign_manager(conn, campaign_id, user.id, "load the demo sandbox")
             return load_demo(conn, campaign_id)
     except DemoError as exc:
         raise HTTPException(409, str(exc)) from exc

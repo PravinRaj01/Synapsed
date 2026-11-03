@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from ai_pipeline.analysis.theme_nodes import refresh_scores
-from app.api.common import require_campaign
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign_role, require_campaign_roles
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
 
@@ -99,6 +99,7 @@ def update_source(resource_id: UUID, body: SourcePatch, user: AuthUser = Depends
         row = conn.execute("select campaign_id from resources where id = %s", (resource_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "Resource not found")
+        require_campaign_roles(conn, row["campaign_id"], user.id, CONTRIBUTOR_ROLES, "change a source")
         rescored = False
         if "segment_id" in changes:
             _check_segment(conn, row["campaign_id"], body.segment_id)
@@ -111,7 +112,7 @@ def update_source(resource_id: UUID, body: SourcePatch, user: AuthUser = Depends
 @router.post("/campaigns/{campaign_id}/resources/segment", response_model=BulkSegmentOut)
 def assign_segment(campaign_id: UUID, body: BulkSegment, user: AuthUser = Depends(current_user)):
     """Give many sources the same customer segment (or clear it) in one step."""
-    require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "change a source's segment")
     ids = list(dict.fromkeys(body.resource_ids))
     with user_tx(user.id) as conn:
         _check_segment(conn, campaign_id, body.segment_id)
