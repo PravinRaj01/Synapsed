@@ -816,3 +816,7 @@ end $$;
 
 grant execute on function is_workspace_manager(uuid), list_members(uuid), my_invites(), invite_preview(text), accept_invite(text),
     accept_invite_by_id(uuid), set_member_role(uuid, uuid, text), remove_member(uuid, uuid) to synapsed_app;
+
+-- 30. Clear all notifications. The list is shared by the workspace, so clearing is per person, like reading: everything
+-- created before `cleared_until` is hidden from that person only. A notification made later shows again.
+alter table notification_prefs add column if not exists cleared_until timestamptz;

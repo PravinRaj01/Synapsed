@@ -91,16 +91,29 @@ class NotificationsOut(BaseModel):
 def list_notifications(campaign_id: UUID, user: AuthUser = Depends(current_user)):
     require_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
-        read_until = conn.execute(
+        prefs = conn.execute(
             """insert into notification_prefs (user_id, read_until) values (%s, now() - make_interval(days => %s))
-               on conflict (user_id) do update set user_id = excluded.user_id returning read_until""",
-            (user.id, KEEP_DAYS_UNREAD_FOR_NEW_PEOPLE)).fetchone()["read_until"]
+               on conflict (user_id) do update set user_id = excluded.user_id returning read_until, cleared_until""",
+            (user.id, KEEP_DAYS_UNREAD_FOR_NEW_PEOPLE)).fetchone()
+        read_until, cleared_until = prefs["read_until"], prefs["cleared_until"]  # cleared_until is null until the person clears
         rows = conn.execute(
             """select id, kind, title, body, link, created_at, created_at > %s as unread
-               from notifications where campaign_id = %s order by created_at desc, id limit %s""",
-            (read_until, campaign_id, LIST_LIMIT)).fetchall()
-        unread = conn.execute("select count(*) as n from notifications where campaign_id = %s and created_at > %s", (campaign_id, read_until)).fetchone()["n"]
+               from notifications where campaign_id = %s and created_at > coalesce(%s::timestamptz, '-infinity')
+               order by created_at desc, id limit %s""",
+            (read_until, campaign_id, cleared_until, LIST_LIMIT)).fetchall()
+        unread = conn.execute(
+            "select count(*) as n from notifications where campaign_id = %s and created_at > %s and created_at > coalesce(%s::timestamptz, '-infinity')",
+            (campaign_id, read_until, cleared_until)).fetchone()["n"]
     return {"unread": unread, "items": rows}
+
+
+@router.post("/notifications/clear", status_code=204)
+def clear_all(user: AuthUser = Depends(current_user)) -> None:
+    """Hide everything up to now from this person (and count it as read). Teammates still see it."""
+    with user_tx(user.id) as conn:
+        conn.execute(
+            """insert into notification_prefs (user_id, read_until, cleared_until) values (%s, now(), now())
+               on conflict (user_id) do update set read_until = now(), cleared_until = now()""", (user.id,))
 
 
 @router.post("/notifications/read", status_code=204)
