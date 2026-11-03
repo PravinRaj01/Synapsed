@@ -325,7 +325,7 @@ def test_the_token_is_encrypted_and_never_returned(world):
 
 
 @needs_db
-def test_only_owner_and_pm_can_change_the_connection_but_any_member_can_send(world):
+def test_only_owner_and_pm_can_change_the_connection_and_send(world):
     w = world.world
     connect_fully(world)
     w.who.id = add_member(w, "researcher")
@@ -335,10 +335,12 @@ def test_only_owner_and_pm_can_change_the_connection_but_any_member_can_send(wor
     assert world.get(f"{w.base}/notion/pages").status_code == 403
     assert world.put(f"{w.base}/notion/target", json={"page_id": PAGE1}).status_code == 403
     assert world.delete(f"{w.base}/notion").status_code == 403
-    assert world.post(f"/api/v1/prds/{w.prd}/notion").status_code == 200
-    assert world.post(f"/api/v1/campaigns/{w.campaign}/executive-report/notion").status_code == 200
+    assert world.post(f"/api/v1/prds/{w.prd}/notion").status_code == 403  # sending is for an owner or PM, like the connection
+    assert world.post(f"/api/v1/campaigns/{w.campaign}/executive-report/notion").status_code == 403
     w.who.id = add_member(w, "pm")
     assert world.get(f"{w.base}/notion/pages").status_code == 200
+    assert world.post(f"/api/v1/prds/{w.prd}/notion").status_code == 200
+    assert world.post(f"/api/v1/campaigns/{w.campaign}/executive-report/notion").status_code == 200
     w.who.id = uuid4()  # not in the workspace at all
     assert world.get(w.base).status_code == 404 and world.post(f"{w.base}/notion/connect", json={"origin": ORIGIN}).status_code == 404
     assert world.post(f"/api/v1/prds/{w.prd}/notion").status_code == 404
