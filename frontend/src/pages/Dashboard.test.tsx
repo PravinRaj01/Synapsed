@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
 vi.mock('@/lib/api', () => ({
@@ -53,23 +53,26 @@ const overview = {
 }
 const emptyOverview = { ...overview, resources: { total: 0, staged: 0, approved: 0, rejected: 0, waiting_for_analysis: 0 }, insights: 0, themes: 0, roadmap_items: 0, top_themes: [], recent_resources: [], sentiment: {} }
 
-type World = { workspaces?: unknown; campaigns?: unknown; overview?: unknown }
+type World = { workspaces?: unknown; campaigns?: unknown; overview?: unknown; invites?: unknown; staleWorkspaces?: boolean }
 
 function render_(world: World = {}) {
-  const data = { workspaces: [workspace], campaigns: [campaign('c1', 'Enterprise churn'), campaign('c2', 'Onboarding')], overview, ...world }
+  const data = { workspaces: [workspace], campaigns: [campaign('c1', 'Enterprise churn'), campaign('c2', 'Onboarding')], overview, invites: [], ...world }
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/workspaces') return data.workspaces instanceof Error ? { error: { detail: data.workspaces.message } } : { data: data.workspaces }
     if (path === '/api/v1/campaigns') return { data: data.campaigns }
+    if (path === '/api/v1/me/invites') return { data: data.invites }
     return data.overview instanceof Error ? { error: { detail: data.overview.message } } : { data: data.overview }
   })
   auth.getSession.mockResolvedValue({ data: { user: { id: 'u1', name: 'Maya Tan', email: 'maya@acme.io' } } })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (world.staleWorkspaces) client.setQueryData(['workspaces'], []) // what is cached from before the person joined
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/dashboard']}>
         <Routes>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/onboarding" element={<p>Onboarding page</p>} />
+          <Route path="/invite/:token" element={<p>Invite page</p>} />
           <Route path="/vault" element={<p>Vault page</p>} />
         </Routes>
       </MemoryRouter>
@@ -312,5 +315,51 @@ describe('quick chat', () => {
     const user = await openChat({ data: answer })
     await user.type(await screen.findByLabelText('Your question'), 'hi')
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  })
+})
+
+describe('invitations on the dashboard', () => {
+  const invite = { id: 'i1', workspace_id: 'w9', workspace_name: 'Jiivi and co', role: 'researcher', invited_by_name: 'Olivia', expires_at: '2026-11-10T00:00:00Z' }
+  afterEach(() => sessionStorage.clear())
+
+  it('shows a first-time user the invitation instead of sending them to set up a workspace', async () => {
+    render_({ workspaces: [], campaigns: [], invites: [invite] })
+    expect(await screen.findByText('Olivia invited you to Jiivi and co')).toBeInTheDocument()
+    expect(screen.getByText(/As Researcher/)).toBeInTheDocument()
+    expect(screen.queryByText('Onboarding page')).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start my own workspace instead' }))
+    expect(await screen.findByText('Onboarding page')).toBeInTheDocument()
+  })
+
+  it('joins from the app, without a link', async () => {
+    http.POST.mockResolvedValue({ data: { workspace_id: 'w9', role: 'researcher' } })
+    const user = render_({ workspaces: [], campaigns: [], invites: [invite] })
+    await user.click(await screen.findByRole('button', { name: 'Join Jiivi and co' }))
+    await waitFor(() => expect(http.POST).toHaveBeenCalledWith('/api/v1/invites/{invite_id}/accept', { params: { path: { invite_id: 'i1' } } }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('You joined Jiivi and co.'))
+  })
+
+  it('still sends a first-time user with no invitation to set up a workspace', async () => {
+    render_({ workspaces: [], campaigns: [], invites: [] })
+    expect(await screen.findByText('Onboarding page')).toBeInTheDocument()
+  })
+
+  it('shows an invitation above the dashboard to someone who already has a workspace', async () => {
+    render_({ invites: [invite] })
+    expect(await screen.findByText('Olivia invited you to Jiivi and co')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'New campaign' })).toBeInTheDocument()
+  })
+
+  it('does not send someone who has just joined to set up a workspace while the old empty list is still being replaced', async () => {
+    render_({ staleWorkspaces: true, invites: [] })
+    expect(screen.queryByText('Onboarding page')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'New campaign' })).toBeInTheDocument() // the workspace that was just joined
+    expect(screen.queryByText('Onboarding page')).not.toBeInTheDocument()
+  })
+
+  it('sends someone who opened an invite link before signing in back to it', async () => {
+    sessionStorage.setItem('synapsed-pending-invite', 'tok-123')
+    render_({ workspaces: [], campaigns: [] })
+    expect(await screen.findByText('Invite page')).toBeInTheDocument()
   })
 })

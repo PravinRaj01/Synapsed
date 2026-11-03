@@ -18,6 +18,9 @@ import { StatsCard } from '@/components/ui/StatsCard'
 import { useCampaigns } from '@/lib/campaigns'
 import { greeting, percentChange, suggestedActions } from '@/lib/onboarding'
 import { firstName, useSession } from '@/lib/session'
+import { InviteCards } from '@/components/members/InviteCards'
+import { useMyInvites } from '@/lib/members'
+import { pendingInvite } from '@/lib/pendingInvite'
 import { useLoadDemo, useOverview, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 import { useNewCampaign } from '@/stores/newCampaign'
@@ -69,6 +72,7 @@ function DashboardSkeleton() {
 export default function Dashboard() {
   const navigate = useNavigate()
   const { data: user } = useSession()
+  const invites = useMyInvites()
   const workspaces = useWorkspaces()
   const campaigns = useCampaigns()
   const { campaignId } = useCampaign()
@@ -89,8 +93,25 @@ export default function Dashboard() {
     />
   )
 
-  // A first-time user has nothing to look at yet: set them up instead.
-  if (workspaces.isSuccess && workspaces.data.length === 0) return <Navigate to="/onboarding" replace />
+  // Someone who opened an invite link before signing in goes back to it.
+  const waiting = pendingInvite()
+  if (waiting) return <Navigate to={`/invite/${waiting}`} replace />
+
+  // A first-time user has nothing to look at yet: set them up instead, unless someone has already invited them.
+  if (workspaces.isSuccess && workspaces.data.length === 0) {
+    // Wait until both lists are fresh: right after someone joins, the old empty workspace list is still cached while it loads again.
+    if (workspaces.isFetching || invites.isFetching || (!invites.isSuccess && !invites.isError)) return <DashboardSkeleton />
+    if (invites.data && invites.data.length > 0) {
+      return (
+        <>
+          <PageHeader title="You have an invitation" subtitle="Join the workspace you were invited to, or start one of your own." />
+          <InviteCards invites={invites.data} />
+          <div className="mt-4"><Button variant="secondary" onClick={() => navigate('/onboarding')}>Start my own workspace instead</Button></div>
+        </>
+      )
+    }
+    return <Navigate to="/onboarding" replace />
+  }
 
   const failed = workspaces.isError ? workspaces : campaigns.isError ? campaigns : overview.isError ? overview : null
   if (failed) {
@@ -139,6 +160,7 @@ export default function Dashboard() {
   return (
     <>
       {header}
+      <InviteCards invites={invites.data ?? []} />
       <GettingStarted overview={o} />
       {empty ? (
         <NextSteps
