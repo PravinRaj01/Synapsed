@@ -45,7 +45,7 @@ describe('SidebarNav, full width', () => {
     expect(within(nav()).getByRole('link', { name: 'Chat' })).toBeInTheDocument()
     expect(within(nav()).getByRole('button', { name: 'Roadmap' })).toHaveAttribute('aria-expanded', 'true')
     const subpages = within(nav()).getAllByRole('link').map((a) => a.textContent)
-    expect(subpages).toEqual(['Dashboard', 'Vault', 'Chat', 'Problem space', 'Pain points', 'Insights Studio', 'Roadmap board', 'Personas', 'Executive report'])
+    expect(subpages).toEqual(['Dashboard', 'Vault', 'Chat', 'Problem space', 'Personas', 'Insights Studio', 'Roadmap board', 'Executive report'])
     expect(within(nav()).getByRole('link', { name: 'Roadmap board' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav()).getByRole('link', { name: 'Insights Studio' })).not.toHaveAttribute('aria-current')
     expect(within(nav()).getByRole('button', { name: 'Laboratory' })).toHaveAttribute('aria-expanded', 'false')
@@ -82,6 +82,13 @@ describe('SidebarNav, full width', () => {
     expect(within(nav()).getByRole('link', { name: 'Personas' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('keeps Problem space current on the pain points page, which has no entry of its own', () => {
+    show(<SidebarNav collapsed={false} />, '/roadmap/pain-points?theme=t1')
+    expect(within(nav()).getByRole('link', { name: 'Problem space' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav()).queryByRole('link', { name: 'Pain points' })).not.toBeInTheDocument()
+    expect(within(nav()).getByRole('link', { name: 'Personas' })).not.toHaveAttribute('aria-current')
+  })
+
   it('keeps Settings at the bottom with its own sub-pages', async () => {
     const user = show(<SidebarNav collapsed={false} />, '/settings/campaign')
     expect(within(nav()).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-expanded', 'true')
@@ -103,7 +110,7 @@ describe('SidebarNav, icon rail', () => {
     const user = show(<SidebarNav collapsed />, '/dashboard')
     await user.click(within(nav()).getByRole('button', { name: 'Roadmap' }))
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Problem space', 'Pain points', 'Insights Studio', 'Roadmap board', 'Personas', 'Executive report'])
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Problem space', 'Personas', 'Insights Studio', 'Roadmap board', 'Executive report'])
     await user.click(within(menu).getByRole('menuitem', { name: 'Insights Studio' }))
     expect(screen.getByTestId('where')).toHaveTextContent('/roadmap/insights')
   })
