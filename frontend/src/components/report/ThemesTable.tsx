@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { cn } from '@/lib/cn'
@@ -55,8 +55,13 @@ function Detail({ t, onOpenSource }: { t: ThemeRow; onOpenSource: (id: string) =
   )
 }
 
+function RowShell({ expandable, expanded, onToggle, children }: { expandable: boolean; expanded: boolean; onToggle: () => void; children: ReactNode }) {
+  if (!expandable) return <div className="w-full px-6 py-4 text-left">{children}</div>
+  return <button type="button" aria-expanded={expanded} onClick={onToggle} className="w-full px-6 py-4 text-left hover:bg-inner/60">{children}</button>
+}
+
 /** The Problem Space Report: themes ranked, with the numbers that matter. Open one for its pain points and quotes. */
-export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOpenSource: (id: string) => void }) {
+export function ThemesTable({ themes, onOpenSource, expandable = true }: { themes: ThemeRow[]; onOpenSource: (id: string) => void; /** False on the public page: opening a theme loads its quotes from the API. */ expandable?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const wide = useWide()
   return (
@@ -75,7 +80,7 @@ export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOp
       )}
       <ul className="divide-y divide-line">
         {themes.map((t, i) => {
-          const expanded = open === t.id
+          const expanded = expandable && open === t.id
           const name = (
             <span className="min-w-0">
               <span className="flex items-center gap-2">
@@ -85,10 +90,10 @@ export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOp
               {t.description && <span className="mt-0.5 block truncate text-xs text-muted">{t.description}</span>}
             </span>
           )
-          const chevron = <ChevronDown className={cn('size-4 text-muted transition-transform', expanded && 'rotate-180')} aria-hidden />
+          const chevron = expandable ? <ChevronDown className={cn('size-4 text-muted transition-transform', expanded && 'rotate-180')} aria-hidden /> : <span />
           return (
             <li key={t.id}>
-              <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : t.id)} className="w-full px-6 py-4 text-left hover:bg-inner/60">
+              <RowShell expandable={expandable} expanded={expanded} onToggle={() => setOpen(expanded ? null : t.id)}>
                 {wide ? (
                   <span className={cn('grid items-center gap-4', COLUMNS)}>
                     <span className="text-sm text-muted tabular-nums">{i + 1}</span>
@@ -116,7 +121,7 @@ export function ThemesTable({ themes, onOpenSource }: { themes: ThemeRow[]; onOp
                     </span>
                   </span>
                 )}
-              </button>
+              </RowShell>
               {expanded && <Detail t={t} onOpenSource={onOpenSource} />}
             </li>
           )

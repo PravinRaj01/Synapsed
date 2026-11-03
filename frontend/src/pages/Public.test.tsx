@@ -24,6 +24,9 @@ class SeenEverything {
   disconnect() {}
 }
 vi.stubGlobal('IntersectionObserver', SeenEverything)
+// React Flow and the charts in the live examples measure their box with this.
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+vi.stubGlobal('DOMMatrixReadOnly', class { m22 = 1 })
 
 function setup(path = '/') {
   window.scrollTo = vi.fn()
@@ -71,11 +74,14 @@ describe('the landing page', () => {
     expect(within(trust).getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', '/privacy')
   })
 
-  it('shows the product, with a description for each picture', () => {
+  it('shows the product as live examples, each named and marked as example data', async () => {
     setup()
-    const pictures = screen.getAllByRole('img')
-    expect(pictures.length).toBeGreaterThanOrEqual(5)
-    for (const p of pictures.filter((i) => i.getAttribute('src')?.startsWith('/landing/'))) expect(p).toHaveAccessibleName()
+    // the dashboard in the first screen, then one example for each feature: five, with their own captions
+    expect(screen.getByRole('group', { name: 'The Synapsed dashboard, with example data' })).toBeInTheDocument()
+    const examples = await screen.findAllByRole('group', { name: /with example data/ }, { timeout: 5000 })
+    expect(examples.length).toBe(6)
+    expect(screen.getAllByText(/Example data: an invented finance app/)).toHaveLength(5)
+    expect(document.querySelectorAll('#features section[id]')).toHaveLength(5)
   })
 
   it('sends a signed-in visitor to their dashboard instead', () => {

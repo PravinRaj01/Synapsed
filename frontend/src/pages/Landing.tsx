@@ -1,4 +1,6 @@
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
+import { HeroPreview } from '@/components/landing/HeroPreview'
+import { PreviewFrame } from '@/components/landing/PreviewFrame'
 import { HeroMark } from '@/components/public/HeroMark'
 import { ClusterDemo } from '@/components/ui/ClusterDemo'
 import { ArrowRight, FileText, Layers, Lock, MapIcon, Quote, ScanSearch, Send, ShieldCheck, Sparkles } from 'lucide-react'
@@ -23,11 +25,11 @@ const WORDS = [
 ] as const
 
 const FEATURES = [
-  { id: 'dashboard', title: 'See what matters at a glance', text: 'How many problems were found, which themes weigh most, and how customers sounded about them, so you know where to look first.', image: 'dashboard' },
-  { id: 'report', title: 'A report that shows its work', text: 'Every theme is ranked by customer weight times severity, split by customer segment, and opens to the exact quotes and the source they came from.', image: 'problem-space' },
-  { id: 'insights', title: 'A dashboard you arrange yourself', text: 'Ask for a chart in plain words, filter every chart at once, click a bar to filter the others, drag and resize the tiles, and open any chart full screen. Your layout is saved for the whole team.', image: 'insights' },
-  { id: 'builder', title: 'Build your own analysis workflow', text: 'On a whole-page canvas, join steps together: choose which sources to look at, narrow them, analyse them, then see the ranked themes, a chart, the roadmap, a forecast or a what-if right inside each step. Press Run and watch it work.', image: 'builder' },
-  { id: 'board', title: 'A board your team can act on', text: 'Drag cards between Now, Next and Later, edit the scores, and open a card to write its PRD. Personas for each customer group sit beside it.', image: 'board' },
+  { id: 'report', title: 'A report that shows its work', text: 'Every theme is ranked by customer weight times severity and split by customer segment. In the app, each one opens to the exact quotes and the source they came from.', image: 'problem-space', label: 'The problem space report, with example data', height: 960, cta: 'Rank my own feedback', load: () => import('@/components/landing/ProblemPreview') },
+  { id: 'insights', title: 'A dashboard you arrange yourself', text: 'Ask for a chart in plain words, filter every chart at once, click a bar to filter the others, drag and resize the tiles, and open any chart full screen. Your layout is saved for the whole team.', image: 'insights', label: 'Two charts from the Insights Studio, with example data', height: 420, cta: 'Build my own dashboard', load: () => import('@/components/landing/InsightsPreview') },
+  { id: 'builder', title: 'Build your own analysis workflow', text: 'On a whole-page canvas, join steps together: choose which sources to look at, narrow them, analyse them, then see the ranked themes, a chart, the roadmap, a forecast or a what-if right inside each step.', image: 'builder', label: 'The workflow builder running the starter workflow, with example data', height: 700, cta: 'Build my own workflow', load: () => import('@/components/landing/BuilderPreview') },
+  { id: 'board', title: 'A board your team can act on', text: 'Drag cards between Now, Next and Later, edit the scores, and open a card to write its PRD. Personas for each customer group sit beside it.', image: 'board', label: 'The roadmap board, with example data', height: 380, cta: 'Plan my own roadmap', load: () => import('@/components/landing/BoardPreview') },
+  { id: 'executive', title: 'A page your stakeholders can read', text: 'Health, the numbers, the top themes, who is affected and the plan, on one page you can print, save as a PDF or share by a link that expires.', image: 'dashboard', label: 'The executive report, with example data', height: 1400, cta: 'Make my own report', load: () => import('@/components/landing/ReportPreview') },
 ] as const
 
 const MORE = [
@@ -56,7 +58,7 @@ function TiltShot() {
     <div ref={ref} className="relative mt-12 [perspective:1400px]">
       <div aria-hidden className="absolute inset-x-[8%] -bottom-6 h-28 rounded-full" style={{ background: 'radial-gradient(closest-side, color-mix(in srgb, var(--accent-from) 30%, transparent), transparent)' }} />
       <motion.div style={reduced ? undefined : { rotateX, scale, transformOrigin: '50% 100%' }} className="relative">
-        <img src="/landing/dashboard.jpg" alt="The Synapsed dashboard: insights found, top themes by business impact and the tone of what customers said" width={1440} height={900} className="mx-auto w-full max-w-5xl rounded-card border border-line shadow-lift" />
+        <div className="mx-auto w-full max-w-5xl rounded-card border border-line bg-page p-3 shadow-lift sm:p-4"><HeroPreview /></div>
       </motion.div>
     </div>
   )
@@ -130,17 +132,15 @@ export default function Landing() {
         </Reveal>
       </section>
 
-      <section id="features" className="mx-auto max-w-6xl scroll-mt-20 space-y-16 px-4 py-10 sm:px-6">
-        {FEATURES.map((f, i) => (
-          <Reveal key={f.id} className={`grid items-center gap-8 lg:grid-cols-2 ${i % 2 ? 'lg:[&>div:first-child]:order-2' : ''}`}>
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight text-ink">{f.title}</h2>
+      <section id="features" className="mx-auto max-w-6xl scroll-mt-20 space-y-20 px-4 py-10 sm:px-6">
+        {FEATURES.map((f) => (
+          <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="scroll-mt-20">
+            <Reveal className="mx-auto mb-6 max-w-2xl text-center">
+              <h2 id={`${f.id}-title`} className="text-2xl font-semibold tracking-tight text-ink">{f.title}</h2>
               <p className="mt-3 text-base text-muted">{f.text}</p>
-            </div>
-            <div className="overflow-hidden rounded-card border border-line shadow-card">
-              <img src={`/landing/${f.image}.jpg`} alt={f.title} width={1440} height={900} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
-            </div>
-          </Reveal>
+            </Reveal>
+            <PreviewFrame load={f.load} placeholder={`/landing/${f.image}.jpg`} label={f.label} minHeight={f.height} cta={user ? 'Open your dashboard' : f.cta} to={user ? '/dashboard' : '/signup'} />
+          </section>
         ))}
       </section>
 
