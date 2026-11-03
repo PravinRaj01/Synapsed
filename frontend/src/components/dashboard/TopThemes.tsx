@@ -4,7 +4,7 @@ import { Card, CardTitle } from '@/components/ui/Card'
 import type { Overview } from '@/lib/onboarding'
 
 /** Themes ranked by Business Impact (0-100, relative to the strongest). One series, so one colour; the theme's own colour is the dot. */
-export function TopThemes({ themes }: { themes: Overview['top_themes'] }) {
+export function TopThemes({ themes, linkless }: { themes: Overview['top_themes']; /** On the public page, where the link would lead into the app. */ linkless?: boolean }) {
   const reduced = useReducedMotion()
   return (
     <Card className="h-full">
@@ -13,9 +13,11 @@ export function TopThemes({ themes }: { themes: Overview['top_themes'] }) {
           <CardTitle>Top themes by business impact</CardTitle>
           <p className="mt-0.5 text-xs text-muted">Customer weight × severity, relative to the strongest theme</p>
         </div>
-        <Link to="/roadmap" className="text-sm font-medium text-accent hover:underline">
-          Full report
-        </Link>
+        {!linkless && (
+          <Link to="/roadmap" className="text-sm font-medium text-accent hover:underline">
+            Full report
+          </Link>
+        )}
       </div>
       {themes.length === 0 ? (
         <p className="mt-8 text-center text-sm text-muted">Themes appear here once your sources have been analysed.</p>

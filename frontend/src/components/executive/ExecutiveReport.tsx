@@ -202,7 +202,7 @@ function Plan({ report }: { report: Report }) {
 }
 
 /** The report as a page to read, print or save as a PDF. */
-export function ExecutiveReportView({ report, share }: { report: Report; share?: ReactNode }) {
+export function ExecutiveReportView({ report, share, preview }: { report: Report; share?: ReactNode; /** On the public page: no Download, Print or Share. */ preview?: boolean }) {
   const page = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
   const save = async () => {
@@ -218,7 +218,7 @@ export function ExecutiveReportView({ report, share }: { report: Report; share?:
   }
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+      {!preview && <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
         <Button variant="secondary" size="sm" disabled={saving} onClick={save}>
           {saving ? <FileText className="size-3.5" aria-hidden /> : <Download className="size-3.5" aria-hidden />} {saving ? 'Making the PDF…' : 'Download PDF'}
         </Button>
@@ -226,7 +226,7 @@ export function ExecutiveReportView({ report, share }: { report: Report; share?:
           <Printer className="size-3.5" aria-hidden /> Print
         </Button>
         {share}
-      </div>
+      </div>}
       <div ref={page} className="space-y-4">
         <Health report={report} />
         <Numbers report={report} />
