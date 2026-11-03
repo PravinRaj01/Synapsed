@@ -30,6 +30,7 @@ DEFAULTS: dict[str, tuple[int, int]] = {
     "charts": (15, 300),
     "personas": (3, 30),
     "forecast": (10, 200),
+    "invite": (10, 100),     # an email each
 }
 CLEANUP_ODDS = 50  # one request in this many removes the user's expired counters
 KEEP_DAYS = 3

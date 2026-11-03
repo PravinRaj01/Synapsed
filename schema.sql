@@ -645,3 +645,174 @@ do $$ begin
         alter table workspace_members add constraint workspace_members_role_check check (role in ('owner', 'pm', 'researcher', 'viewer'));
     end if;
 end $$;
+
+-- 29. Members and invites. Until now the only way to get a role was create_workspace(), where the creator becomes owner.
+-- An owner or PM invites a person by email: a link whose token is shown once (only its SHA-256 is kept) is emailed, and the person joins
+-- by opening it signed in with that address. The app role cannot read other people's membership rows or the auth users, so everything
+-- that touches them goes through the security-definer functions below, the same way create_workspace() does.
+alter table workspace_members add column if not exists created_at timestamptz not null default now();
+alter table workspace_members add column if not exists invited_by uuid;
+
+create or replace function is_workspace_manager(ws uuid) returns boolean
+language sql security definer stable set search_path = public as $$
+    select exists (select 1 from workspace_members where workspace_id = ws and user_id = current_app_user() and role in ('owner', 'pm'));
+$$;
+
+create table if not exists workspace_invites (
+    id uuid default gen_random_uuid() primary key,
+    workspace_id uuid not null references workspaces(id) on delete cascade,
+    email text not null check (email = lower(email) and char_length(email) between 3 and 254),
+    role text not null check (role in ('pm', 'researcher', 'viewer')),  -- an owner is never made by invite
+    token_hash text not null unique,
+    invited_by uuid not null,
+    created_at timestamptz not null default now(),
+    expires_at timestamptz not null,
+    accepted_at timestamptz,
+    accepted_by uuid,
+    revoked_at timestamptz
+);
+create unique index if not exists workspace_invites_open on workspace_invites (workspace_id, email) where accepted_at is null and revoked_at is null;
+alter table workspace_invites enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'workspace_invites' and policyname = 'workspace_invites_manager') then
+        create policy workspace_invites_manager on workspace_invites for all
+            using (is_workspace_manager(workspace_id)) with check (is_workspace_manager(workspace_id));
+    end if;
+end $$;
+grant select, insert, update, delete on workspace_invites to synapsed_app;
+
+-- The signed-in person's verified email, lower-cased (null when it is not verified).
+create or replace function _caller_email() returns text
+language sql security definer stable set search_path = public, neon_auth as $$
+    select lower(u.email) from neon_auth."user" u where u.id = current_app_user() and u."emailVerified" is true;
+$$;
+
+-- Everyone in a workspace, owner first. Any member may ask.
+create or replace function list_members(p_ws uuid)
+returns table (member_id uuid, member_name text, member_email text, member_role text, joined_at timestamptz)
+language plpgsql security definer stable set search_path = public, neon_auth as $$
+begin
+    if not is_member(p_ws) then
+        raise exception 'not_a_member';
+    end if;
+    return query
+        select m.user_id, coalesce(nullif(u.name, ''), split_part(u.email, '@', 1), 'Unknown'), u.email, m.role, m.created_at
+        from workspace_members m left join neon_auth."user" u on u.id = m.user_id
+        where m.workspace_id = p_ws
+        order by case m.role when 'owner' then 0 when 'pm' then 1 when 'researcher' then 2 else 3 end, m.created_at, u.email;
+end $$;
+
+-- Open invites sent to the signed-in person's verified email.
+create or replace function my_invites()
+returns table (invite_id uuid, invite_workspace uuid, workspace_name text, invite_role text, invited_by_name text, invite_expires timestamptz)
+language plpgsql security definer stable set search_path = public, neon_auth as $$
+begin
+    return query
+        select i.id, i.workspace_id, w.name, i.role,
+               (select coalesce(nullif(x.name, ''), split_part(x.email, '@', 1)) from neon_auth."user" x where x.id = i.invited_by),
+               i.expires_at
+        from workspace_invites i join workspaces w on w.id = i.workspace_id
+        where i.email = _caller_email() and i.accepted_at is null and i.revoked_at is null and i.expires_at > now()
+        order by i.created_at desc;
+end $$;
+
+-- What an invite link is for, without signing in: which workspace, what role, from whom. The token is the secret; the email is not shown.
+create or replace function invite_preview(p_token_hash text)
+returns table (workspace_name text, invite_role text, invited_by_name text, invite_expires timestamptz, invite_state text)
+language plpgsql security definer stable set search_path = public, neon_auth as $$
+begin
+    return query
+        select w.name, i.role,
+               (select coalesce(nullif(x.name, ''), split_part(x.email, '@', 1)) from neon_auth."user" x where x.id = i.invited_by),
+               i.expires_at,
+               case when i.revoked_at is not null then 'revoked' when i.accepted_at is not null then 'used'
+                    when i.expires_at <= now() then 'expired' else 'open' end
+        from workspace_invites i join workspaces w on w.id = i.workspace_id
+        where i.token_hash = p_token_hash;
+end $$;
+
+create or replace function _accept_invite(p_invite uuid)
+returns table (joined_workspace uuid, joined_role text)
+language plpgsql security definer set search_path = public, neon_auth as $$
+declare
+    inv workspace_invites%rowtype;
+    me uuid := current_app_user();
+    mail text := _caller_email();
+begin
+    if me is null then raise exception 'not_authenticated'; end if;
+    select * into inv from workspace_invites where id = p_invite for update;
+    if not found then raise exception 'invite_not_found'; end if;
+    if inv.revoked_at is not null then raise exception 'invite_revoked'; end if;
+    if inv.accepted_at is not null then raise exception 'invite_used'; end if;
+    if inv.expires_at <= now() then raise exception 'invite_expired'; end if;
+    if mail is null or mail <> inv.email then raise exception 'invite_wrong_email'; end if;
+    insert into workspace_members (workspace_id, user_id, role, invited_by) values (inv.workspace_id, me, inv.role, inv.invited_by)
+        on conflict (workspace_id, user_id) do nothing;  -- already a member: keep the role they have
+    update workspace_invites set accepted_at = now(), accepted_by = me where id = inv.id;
+    return query select inv.workspace_id, (select m.role from workspace_members m where m.workspace_id = inv.workspace_id and m.user_id = me);
+end $$;
+
+create or replace function accept_invite(p_token_hash text)
+returns table (joined_workspace uuid, joined_role text)
+language plpgsql security definer set search_path = public, neon_auth as $$
+declare found_id uuid;
+begin
+    select id into found_id from workspace_invites where token_hash = p_token_hash;
+    if found_id is null then raise exception 'invite_not_found'; end if;
+    return query select * from _accept_invite(found_id);
+end $$;
+
+create or replace function accept_invite_by_id(p_invite uuid)
+returns table (joined_workspace uuid, joined_role text)
+language plpgsql security definer set search_path = public, neon_auth as $$
+begin
+    return query select * from _accept_invite(p_invite);
+end $$;
+
+-- An owner or PM changes a role. Only an owner may change an owner or make one, and a workspace keeps at least one owner.
+create or replace function set_member_role(p_ws uuid, p_user uuid, p_role text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+    me uuid := current_app_user();
+    my_role text;
+    their_role text;
+    owners int;
+begin
+    if p_role not in ('owner', 'pm', 'researcher', 'viewer') then raise exception 'bad_role'; end if;
+    select role into my_role from workspace_members where workspace_id = p_ws and user_id = me;
+    if my_role is null then raise exception 'not_a_member'; end if;
+    if my_role not in ('owner', 'pm') then raise exception 'not_allowed'; end if;
+    select role into their_role from workspace_members where workspace_id = p_ws and user_id = p_user for update;
+    if their_role is null then raise exception 'member_not_found'; end if;
+    if (their_role = 'owner' or p_role = 'owner') and my_role <> 'owner' then raise exception 'owner_only'; end if;
+    if their_role = 'owner' and p_role <> 'owner' then
+        select count(*) into owners from workspace_members where workspace_id = p_ws and role = 'owner';
+        if owners <= 1 then raise exception 'last_owner'; end if;
+    end if;
+    update workspace_members set role = p_role where workspace_id = p_ws and user_id = p_user;
+end $$;
+
+-- An owner or PM removes someone; anyone may remove themselves (leave). Only an owner removes an owner, and the last owner cannot go.
+create or replace function remove_member(p_ws uuid, p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+    me uuid := current_app_user();
+    my_role text;
+    their_role text;
+    owners int;
+begin
+    select role into my_role from workspace_members where workspace_id = p_ws and user_id = me;
+    if my_role is null then raise exception 'not_a_member'; end if;
+    if p_user <> me and my_role not in ('owner', 'pm') then raise exception 'not_allowed'; end if;
+    select role into their_role from workspace_members where workspace_id = p_ws and user_id = p_user for update;
+    if their_role is null then raise exception 'member_not_found'; end if;
+    if their_role = 'owner' and p_user <> me and my_role <> 'owner' then raise exception 'owner_only'; end if;
+    if their_role = 'owner' then
+        select count(*) into owners from workspace_members where workspace_id = p_ws and role = 'owner';
+        if owners <= 1 then raise exception 'last_owner'; end if;
+    end if;
+    delete from workspace_members where workspace_id = p_ws and user_id = p_user;
+end $$;
+
+grant execute on function is_workspace_manager(uuid), list_members(uuid), my_invites(), invite_preview(text), accept_invite(text),
+    accept_invite_by_id(uuid), set_member_role(uuid, uuid, text), remove_member(uuid, uuid) to synapsed_app;

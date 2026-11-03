@@ -1,7 +1,7 @@
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Card } from '@/components/ui/Card'
 
-export type SettingsView = 'workspace' | 'campaign' | 'integrations' | 'notifications'
+export type SettingsView = 'workspace' | 'members' | 'campaign' | 'integrations' | 'notifications'
 
 const HELP: Record<SettingsView, { title: string; points: string[] }> = {
   workspace: {
@@ -10,6 +10,15 @@ const HELP: Record<SettingsView, { title: string; points: string[] }> = {
       'Your company details are shared by every campaign in it.',
       'The analysis and the PRDs use them to describe problems in your product’s own terms.',
       'Owners and PMs can change them. Everyone else can read them.',
+    ],
+  },
+  members: {
+    title: 'About roles',
+    points: [
+      'Owner: everything, including people and deleting the workspace. PM: everything the team shares, and inviting people.',
+      'Researcher: adds sources, runs the analysis, writes personas and PRDs. Viewer: reads, asks questions and exports.',
+      'An invite is a link that works once and expires in 7 days. It works only for the email address it was sent to.',
+      'Only an owner can change or remove an owner, and a workspace always keeps at least one.',
     ],
   },
   campaign: {

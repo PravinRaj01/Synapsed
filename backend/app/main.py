@@ -14,6 +14,7 @@ from app.api.campaign_export import router as export_router
 from app.api.demo import router as demo_router
 from app.api.ingestion import router as ingestion_router
 from app.api.integrations import router as integrations_router
+from app.api.members import router as members_router
 from app.api.insights import router as insights_router
 from app.api.digest import router as digest_router
 from app.api.executive import router as executive_router
@@ -65,6 +66,7 @@ app.include_router(chat_router)
 app.include_router(demo_router)
 app.include_router(ingestion_router)
 app.include_router(integrations_router)
+app.include_router(members_router)
 app.include_router(insights_router)
 app.include_router(digest_router)
 app.include_router(executive_router)
