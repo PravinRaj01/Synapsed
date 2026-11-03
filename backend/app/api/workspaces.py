@@ -227,8 +227,7 @@ def create_campaign(body: CampaignIn, user: AuthUser = Depends(current_user)):
     """Create a campaign, optionally with its starting customer segments."""
     _unique_names(body.segments)
     with user_tx(user.id) as conn:
-        if not conn.execute("select 1 from workspaces where id = %s", (body.workspace_id,)).fetchone():
-            raise HTTPException(404, "Workspace not found")
+        require_manager(conn, body.workspace_id, user.id, "create a campaign")  # 404 when the workspace is not the user's
         campaign_id = conn.execute(
             "insert into campaigns (workspace_id, name, goal) values (%s, %s, %s) returning id",
             (body.workspace_id, body.name.strip(), body.goal),

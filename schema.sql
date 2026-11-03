@@ -637,3 +637,11 @@ update dashboard_prefs p set canvas_id = c.id
 alter table dashboard_prefs drop constraint if exists dashboard_prefs_pkey;
 create unique index if not exists dashboard_prefs_one
     on dashboard_prefs (user_id, campaign_id, (coalesce(canvas_id, '00000000-0000-0000-0000-000000000000'::uuid)));
+
+-- 28. A member's role is one of four values. It was only a comment before, so nothing stopped a typo from making someone a role the
+-- server checks never match.
+do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'workspace_members_role_check') then
+        alter table workspace_members add constraint workspace_members_role_check check (role in ('owner', 'pm', 'researcher', 'viewer'));
+    end if;
+end $$;

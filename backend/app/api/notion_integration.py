@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from ai_pipeline import executive
-from app.api.common import require_campaign, require_manager
+from app.api.common import MANAGER_ROLES, require_campaign_role, require_manager
 from app.api.executive import build_report
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
@@ -209,6 +209,7 @@ def prd_to_notion(prd_id: UUID, user: AuthUser = Depends(current_user)):
     with user_tx(user.id) as conn:
         workspace_id = conn.execute(
             "select c.workspace_id from roadmap_items r join campaigns c on c.id = r.campaign_id where r.id = %s", (row["roadmap_item_id"],)).fetchone()["workspace_id"]
+        require_manager(conn, workspace_id, user.id, "send a PRD to Notion")
     url = _create(user.id, workspace_id, row["content"]["prd"]["title"], row["markdown"])
     with user_tx(user.id) as conn:
         conn.execute("update prds set notion_url = %s where id = %s", (url, prd_id))
@@ -218,7 +219,7 @@ def prd_to_notion(prd_id: UUID, user: AuthUser = Depends(current_user)):
 @router.post("/campaigns/{campaign_id}/executive-report/notion", response_model=NotionPageCreatedOut)
 def report_to_notion(campaign_id: UUID, user: AuthUser = Depends(current_user)):
     """Create a Notion page from the executive report as it is now. It can be sent again; each send is a new page."""
-    require_campaign(user.id, campaign_id)
+    require_campaign_role(user.id, campaign_id, MANAGER_ROLES, "send the report to Notion")
     with user_tx(user.id) as conn:
         workspace_id = conn.execute("select workspace_id from campaigns where id = %s", (campaign_id,)).fetchone()["workspace_id"]
     report = build_report(user.id, campaign_id)

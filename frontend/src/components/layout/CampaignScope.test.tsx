@@ -1,7 +1,15 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The role is not what these tests are about: they run as an owner. What a viewer sees is tested at the end of the file.
+const role = vi.hoisted(() => ({ contribute: true, manage: true }))
+vi.mock('@/lib/workspaces', async (original) => ({
+  ...(await original<typeof import('@/lib/workspaces')>()),
+  useCanContribute: () => role.contribute,
+  useCanManage: () => role.manage,
+}))
 
 const campaigns = vi.hoisted(() => ({ result: {} as Record<string, unknown> }))
 vi.mock('@/lib/campaigns', () => ({ useCampaigns: () => campaigns.result }))
@@ -102,5 +110,25 @@ describe('campaign scope on a phone', () => {
     const compact = screen.getByRole('button', { name: 'Campaign scope' })
     expect(compact).not.toHaveClass('w-full')
     expect(within(compact).queryByText('Campaign')).not.toBeInTheDocument()
+  })
+})
+
+describe('who can start a campaign', () => {
+  afterEach(() => { role.manage = true })
+
+  it('offers New campaign to an owner or PM only', async () => {
+    campaigns.result = { data: two, isLoading: false, isError: false }
+    useCampaign.setState({ campaignId: 'c1' })
+    const user = userEvent.setup()
+    role.manage = false
+    const { unmount } = show()
+    await user.click(screen.getByRole('button', { name: 'Campaign scope' }))
+    expect(screen.queryByRole('menuitem', { name: 'New campaign' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Onboarding' })).toBeInTheDocument() // switching campaigns stays open to everyone
+    unmount()
+    role.manage = true
+    show()
+    await user.click(screen.getByRole('button', { name: 'Campaign scope' }))
+    expect(await screen.findByRole('menuitem', { name: 'New campaign' })).toBeInTheDocument()
   })
 })

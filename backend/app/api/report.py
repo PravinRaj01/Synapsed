@@ -18,7 +18,7 @@ from ai_pipeline.analysis.theme_nodes import plan_items
 from ai_pipeline.context import product_context
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
-from app.api.common import require_campaign, require_campaign_manager
+from app.api.common import MANAGER_ROLES, require_campaign, require_campaign_manager, require_campaign_roles
 from app.api.runs import RUN_NODE, _status
 from app.core.auth import AuthUser, current_user
 from app.core.database import user_tx
@@ -602,6 +602,10 @@ def update_roadmap_item(item_id: UUID, body: RoadmapPatch, user: AuthUser = Depe
         raise HTTPException(422, "Fields cannot be set to null")
     sets = ", ".join(f"{column} = %s" for column in changes)  # column names come from the model, never from the client
     with user_tx(user.id) as conn:
+        card = conn.execute("select campaign_id from roadmap_items where id = %s", (item_id,)).fetchone()
+        if card is None:
+            raise HTTPException(404, "Roadmap item not found")
+        require_campaign_roles(conn, card["campaign_id"], user.id, MANAGER_ROLES, "change roadmap cards")
         row = conn.execute(f"update roadmap_items set {sets} where id = %s returning id", (*changes.values(), item_id)).fetchone()
         if row is None:
             raise HTTPException(404, "Roadmap item not found")

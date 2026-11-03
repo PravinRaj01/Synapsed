@@ -2,7 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The role is not what these tests are about: they run as an owner. What a viewer sees is tested at the end of the file.
+const role = vi.hoisted(() => ({ contribute: true, manage: true }))
+vi.mock('@/lib/workspaces', async (original) => ({
+  ...(await original<typeof import('@/lib/workspaces')>()),
+  useCanContribute: () => role.contribute,
+  useCanManage: () => role.manage,
+}))
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() }))
 vi.mock('@/lib/api', () => ({
@@ -614,5 +622,41 @@ describe('on a phone', () => {
     await user.click(screen.getByRole('button', { name: 'Approve Source a' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Approved and ready to analyse.'))
     vi.unstubAllGlobals()
+  })
+})
+
+describe('what each role can do in the Vault', () => {
+  afterEach(() => { role.contribute = true; role.manage = true })
+  const sourcesFor = () => [source('a', { status: 'staged', title: 'Interview: finance lead' }), source('b', { status: 'approved', title: 'NPS comments', analyzed_at: '2026-10-24T00:00:00Z' })]
+
+  it('shows a viewer the sources and nothing to change them with', async () => {
+    role.contribute = false
+    role.manage = false
+    setup(sourcesFor())
+    expect(await screen.findByText('Interview: finance lead')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add sources/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Approve Interview/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reject Interview/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Run analysis/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Open Interview/ })).toBeInTheDocument() // reading is still allowed
+  })
+
+  it('lets a researcher add, approve and reject, and analyse, but not read a source again', async () => {
+    role.manage = false
+    const user = setup(sourcesFor())
+    await screen.findByText('Interview: finance lead')
+    expect(screen.getByRole('button', { name: /Add sources/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Approve Interview/ })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Select NPS comments'))
+    expect(screen.queryByRole('button', { name: /again/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Bulk actions' })).toBeInTheDocument()
+  })
+
+  it('shows an owner or PM everything, including reading a source again', async () => {
+    const user = setup(sourcesFor())
+    await screen.findByText('NPS comments')
+    await user.click(screen.getByLabelText('Select NPS comments'))
+    expect(screen.getByRole('button', { name: /Analyse 1 again/ })).toBeInTheDocument()
   })
 })

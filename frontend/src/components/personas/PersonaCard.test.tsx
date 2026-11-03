@@ -2,6 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The role is not what these tests are about: they run as an owner. What a viewer sees is tested at the end of the file.
+const role = vi.hoisted(() => ({ contribute: true, manage: true }))
+vi.mock('@/lib/workspaces', async (original) => ({
+  ...(await original<typeof import('@/lib/workspaces')>()),
+  useCanContribute: () => role.contribute,
+  useCanManage: () => role.manage,
+}))
 import type { Persona } from '@/lib/personas'
 
 const http = vi.hoisted(() => ({ POST: vi.fn() }))

@@ -9,6 +9,7 @@ import { Chip } from '@/components/ui/Chip'
 import { Field, inputClass } from '@/components/ui/Field'
 import { editOf, horizonLabel, iceScore, patchFor, type ItemEdit, type RoadmapItem } from '@/lib/board'
 import { useUpdateItem } from '@/lib/roadmap'
+import { useCanManage } from '@/lib/workspaces'
 import { PrdStudio } from './PrdStudio'
 
 const SCORES: { key: 'impact_score' | 'confidence_score' | 'ease_score'; label: string; hint: string }[] = [
@@ -18,6 +19,7 @@ const SCORES: { key: 'impact_score' | 'confidence_score' | 'ease_score'; label: 
 ]
 
 function EditForm({ item, campaignId, onSaved }: { item: RoadmapItem; campaignId: string; onSaved: () => void }) {
+  const canManage = useCanManage() // an owner or PM changes cards; everyone else reads them
   const update = useUpdateItem(campaignId)
   const [edit, setEdit] = useState<ItemEdit>(() => editOf(item))
   const patch = patchFor(item, edit)
@@ -37,10 +39,10 @@ function EditForm({ item, campaignId, onSaved }: { item: RoadmapItem; campaignId
   return (
     <div className="space-y-4">
       <Field label="Title" error={!edit.title.trim() ? 'A title is needed' : undefined}>
-        <input className={inputClass} value={edit.title} maxLength={200} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
+        <input className={inputClass} value={edit.title} maxLength={200} disabled={!canManage} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
       </Field>
       <Field label="Description" error={!edit.description.trim() ? 'A description is needed' : undefined}>
-        <textarea className={`${inputClass} h-24 resize-y rounded-inner py-3`} value={edit.description} maxLength={2000} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
+        <textarea className={`${inputClass} h-24 resize-y rounded-inner py-3`} value={edit.description} maxLength={2000} disabled={!canManage} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         {SCORES.map((s) => (
@@ -49,7 +51,7 @@ function EditForm({ item, campaignId, onSaved }: { item: RoadmapItem; campaignId
               <span className="font-medium text-ink">{s.label}</span>
               <span className="tabular-nums text-ink">{edit[s.key]}</span>
             </span>
-            <input type="range" min={1} max={10} step={1} value={edit[s.key]} aria-label={s.label} onChange={(e) => setEdit({ ...edit, [s.key]: Number(e.target.value) })} className="w-full accent-[var(--accent)]" />
+            <input type="range" min={1} max={10} step={1} value={edit[s.key]} aria-label={s.label} disabled={!canManage} onChange={(e) => setEdit({ ...edit, [s.key]: Number(e.target.value) })} className="w-full accent-[var(--accent)]" />
             <span className="block px-1 text-xs text-muted">{s.hint}</span>
           </label>
         ))}
@@ -60,8 +62,8 @@ function EditForm({ item, campaignId, onSaved }: { item: RoadmapItem; campaignId
           ICE <strong className="text-ink tabular-nums">{iceScore(edit.impact_score, edit.confidence_score, edit.ease_score)}</strong> of 1000
         </p>
         <div className="flex items-center gap-2">
-          {patch && <Button variant="ghost" size="sm" onClick={() => setEdit(editOf(item))}>Undo changes</Button>}
-          <Button size="sm" loading={update.isPending} disabled={!patch || invalid} onClick={save}>Save changes</Button>
+          {canManage && patch && <Button variant="ghost" size="sm" onClick={() => setEdit(editOf(item))}>Undo changes</Button>}
+          {canManage ? <Button size="sm" loading={update.isPending} disabled={!patch || invalid} onClick={save}>Save changes</Button> : <span className="text-xs text-muted">Only an owner or PM can change cards.</span>}
         </div>
       </div>
     </div>

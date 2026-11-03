@@ -85,7 +85,7 @@ export default function BoardTab({ campaignId }: { campaignId: string }) {
           <Button size="sm" variant="secondary" loading={reword.isPending} onClick={rewordAll}>Reword cards</Button>
         </div>
       )}
-      <Board items={items} draggable={wide} onMove={onMove} onOpen={(i) => setOpenId(i.id)} />
+      <Board items={items} draggable={wide && canManage} readOnly={!canManage} onMove={onMove} onOpen={(i) => setOpenId(i.id)} />
       <ItemDrawer item={open} campaignId={campaignId} onClose={() => setOpenId(null)} />
     </FadeIn>
   )

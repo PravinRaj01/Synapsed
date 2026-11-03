@@ -17,6 +17,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
 import { useAnalysisRun } from '@/lib/useAnalysisRun'
 import { runForEach, useApprove, useBulkSegment, useReanalyse, useReject, useSegments, useSources } from '@/lib/vault'
+import { useCanContribute, useCanManage } from '@/lib/workspaces'
 import { awaitingAnalysis, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
@@ -31,6 +32,8 @@ export default function Vault() {
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.[0]
   const sources = useSources(campaign?.id)
   const segments = useSegments(campaign?.id)
+  const canContribute = useCanContribute() // add, approve, reject, analyse: an owner, PM or researcher
+  const canManage = useCanManage() // analyse a source again
   const approve = useApprove()
   const reject = useReject()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
@@ -111,7 +114,7 @@ export default function Vault() {
     }
   }
 
-  const header = <PageHeader eyebrow="Knowledge Vault" title="Sources" subtitle="Upload, review and approve the sources your analysis is built on. The pain points found in them are under Roadmap." actions={campaign && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
+  const header = <PageHeader eyebrow="Knowledge Vault" title="Sources" subtitle="Upload, review and approve the sources your analysis is built on. The pain points found in them are under Roadmap." actions={campaign && canContribute && <AddSources campaignId={campaign.id} segments={segments.data ?? []} />} />
 
   if (campaigns.isLoading) return <>{header}<Loading label="Loading"><ListCardSkeleton /></Loading></>
   if (campaigns.isError) {
@@ -140,7 +143,7 @@ export default function Vault() {
     <>
       {header}
       <div className="space-y-4">
-        {counts.approved > 0 && <AnalysisPanel run={run} waiting={waiting} />}
+        {counts.approved > 0 && canContribute && <AnalysisPanel run={run} waiting={waiting} />}
 
         {sources.isLoading ? (
           <Loading label="Loading sources"><ListCardSkeleton rows={6} /></Loading>
@@ -151,7 +154,7 @@ export default function Vault() {
           </Card>
         ) : all.length === 0 ? (
           <div className="space-y-4">
-            <NextSteps current={0} icon={<BookOpenCheck className="size-6" aria-hidden />} title="No sources yet" actions={<AddSources campaignId={campaign.id} segments={segments.data ?? []} />}>
+            <NextSteps current={0} icon={<BookOpenCheck className="size-6" aria-hidden />} title="No sources yet" actions={canContribute ? <AddSources campaignId={campaign.id} segments={segments.data ?? []} /> : undefined}>
               Add interviews, tickets or surveys. Personal details are hidden first, and nothing is used until you approve it.
             </NextSteps>
             <SupportedSources />
@@ -173,7 +176,7 @@ export default function Vault() {
               />
             </div>
 
-            {chosen.length > 0 && (
+            {canContribute && chosen.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-tint px-4 py-3 text-sm" role="region" aria-label="Bulk actions">
                 <span className="font-medium text-ink">{chosen.length} selected</span>
                 {chosenStaged.length > 0 && (
@@ -187,7 +190,7 @@ export default function Vault() {
                     <Play className="size-3.5" aria-hidden /> Analyse {chosenToRead.length}
                   </Button>
                 )}
-                {chosenAnalysed.length > 0 && (
+                {canManage && chosenAnalysed.length > 0 && (
                   <Button size="sm" variant="secondary" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => setConfirmAgain(true)}>
                     <RotateCcw className="size-3.5" aria-hidden /> Analyse {chosenAnalysed.length} again
                   </Button>
@@ -209,6 +212,7 @@ export default function Vault() {
             ) : (
               <div className="px-4 pb-2">
                 <SourcesTable
+                  readOnly={!canContribute}
                   sources={visible}
                   selected={selected}
                   busy={busy}
