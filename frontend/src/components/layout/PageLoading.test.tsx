@@ -82,7 +82,7 @@ describe('PageErrorBoundary', () => {
 
 describe('page preloading', () => {
   it('knows every page the router renders', () => {
-    expect(Object.keys(pageLoaders).sort()).toEqual(['chat', 'dashboard', 'forgotPassword', 'invite', 'laboratory', 'landing', 'legal', 'onboarding', 'roadmap', 'settings', 'shared', 'signup', 'vault'])
+    expect(Object.keys(pageLoaders).sort()).toEqual(['chat', 'dashboard', 'docs', 'forgotPassword', 'invite', 'laboratory', 'landing', 'legal', 'onboarding', 'roadmap', 'settings', 'shared', 'signup', 'vault'])
   })
 
   it('ignores a name that is not a page, such as a section with no page of its own', () => {
