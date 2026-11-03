@@ -2,12 +2,15 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { AlertTriangle, Plus, RotateCcw, X } from 'lucide-react'
 import { useState } from 'react'
+import { CanvasBar } from '@/components/canvas/CanvasBar'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConflictBanner, SaveNote } from '@/components/ui/SaveNote'
+import type { WorkflowDoc } from '@/lib/canvases'
 import { MAX_NODES, inputOf, issuesFor, runOrder } from '@/lib/workflow/compile'
 import { addNode, nextSpot, removeNodes, setConfig, setInput } from '@/lib/workflow/edit'
 import { KINDS, PALETTE_ORDER, type Doc, type NodeType, type WNode } from '@/lib/workflow/registry'
+import { STARTER } from '@/lib/workflow/starter'
 import { summarize } from '@/lib/workflow/summary'
 import type { useRun } from '@/lib/workflow/useRun'
 import type { useWorkflow } from '@/lib/workflow/useWorkflow'
@@ -20,7 +23,7 @@ import { RunControls } from './RunControls'
  * The workflow on a small screen: the nodes as cards in the order they would run. A whiteboard needs room, so here a
  * node is wired with its "Input from" menu rather than by dragging a line.
  */
-export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeof useWorkflow> & { doc: Doc }; run: ReturnType<typeof useRun>; campaignId: string }) {
+export function WorkflowList({ flow, run, campaignId, onSwitch }: { flow: ReturnType<typeof useWorkflow> & { doc: Doc }; run: ReturnType<typeof useRun>; campaignId: string; onSwitch: (id: string | null) => void }) {
   const { doc, edit, issues, canManage, save } = flow
   const [openId, setOpenId] = useState<string | null>(null)
   const open = doc.nodes.find((n) => n.id === openId)
@@ -34,12 +37,14 @@ export function WorkflowList({ flow, run, campaignId }: { flow: ReturnType<typeo
 
   return (
     <div className="space-y-3">
+      <CanvasBar kind="workflow" campaignId={campaignId} activeId={flow.canvasId} activeName={flow.canvasName} canManage={canManage}
+        blank={() => STARTER as WorkflowDoc} flush={save.flush} onSwitch={onSwitch} onAdopt={flow.adopt} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2"><HelpDialog /><SaveNote status={save.status} problem={save.problem} onRetry={save.retry} readonlyText="Look only: an owner or PM can change this workflow." /></div>
         {canManage && (
           <div className="flex items-center gap-1">
             <RunControls run={run} canManage={canManage} issues={issues} />
-            <Button size="sm" variant="ghost" onClick={() => flow.resetToStarter()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>
+            <Button size="sm" variant="ghost" onClick={() => void flow.startAgain()}><RotateCcw className="size-3.5" aria-hidden /> Start again</Button>
             <Menu.Root>
               <Menu.Trigger asChild>
                 <Button size="sm" disabled={doc.nodes.length >= MAX_NODES}><Plus className="size-4" aria-hidden /> Add a node</Button>

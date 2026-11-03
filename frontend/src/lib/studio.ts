@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
+import { pickCanvas, remembered } from './activeCanvas'
 import { api, unwrap } from './api'
 import { CanvasConflict, saveCanvas, type DashboardDoc, type WorkflowDoc } from './canvases'
 import { defaultDashboard, MAX_TILES, toDoc, type Doc } from './dashboard'
@@ -21,7 +22,7 @@ export async function changeDashboard(queryClient: QueryClient, campaignId: stri
   const path = { path: { campaign_id: campaignId } }
   for (let attempt = 0; attempt < 2; attempt++) {
     const list = await unwrap(api.GET('/api/v1/campaigns/{campaign_id}/canvases', { params: { ...path, query: { kind: 'dashboard' } } }))
-    const chosen = list.find((c) => c.name === MAIN) ?? list[0]
+    const chosen = pickCanvas(list, null, remembered(campaignId, 'dashboard')) // the one last opened here, else Main
     let canvas: CanvasOut | null = null
     let base: Doc
     if (chosen) {
@@ -61,7 +62,7 @@ export async function changeWorkflow(queryClient: QueryClient, campaignId: strin
   const path = { path: { campaign_id: campaignId } }
   for (let attempt = 0; attempt < 2; attempt++) {
     const list = await unwrap(api.GET('/api/v1/campaigns/{campaign_id}/canvases', { params: { ...path, query: { kind: 'workflow' } } }))
-    const chosen = list.find((c) => c.name === MAIN_WORKFLOW) ?? list[0]
+    const chosen = pickCanvas(list, null, remembered(campaignId, 'workflow')) // the one last opened here, else Main
     let canvas: CanvasOut | null = null
     let base: WorkflowDocState = STARTER
     if (chosen) {

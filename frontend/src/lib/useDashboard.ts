@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDebounced } from './chartBatcher'
-import { saveCanvas, stableKey, useAutosave, useCanvas, useCanvases, useCreateCanvas, type DashboardDoc, type SaveStatus } from './canvases'
+import { pickCanvas } from './activeCanvas'
+import { saveCanvas, stableKey, useAutosave, useCanvas, useCanvases, useCreateCanvas, type Canvas, type DashboardDoc, type SaveStatus } from './canvases'
 import { defaultDashboard, effectiveSpec, sameDoc, toDoc, type Cross, type Doc } from './dashboard'
 import { useFacets, useOpportunityMatrix, usePresetCharts } from './insights'
 import { useMyLayout, useResetMyLayout, useSaveMyLayout } from './myLayout'
@@ -16,19 +17,20 @@ const FIRST_SAVE_AFTER = 1500
  * it), the temporary click-filter, each chart's data, and saving. Owners and PMs save the team's dashboard as they go.
  * Anyone can also save an arrangement of their own, by hand: it opens first for them and the team's stays as it is.
  */
-export function useDashboard(campaignId: string) {
+export function useDashboard(campaignId: string, canvasId: string | null = null) {
   const queryClient = useQueryClient()
   const canManage = useCanManage()
   const presets = usePresetCharts(campaignId)
   const matrix = useOpportunityMatrix(campaignId)
   const facets = useFacets(campaignId)
   const list = useCanvases(campaignId, 'dashboard')
-  const chosen = useMemo(() => list.data?.find((c) => c.name === MAIN) ?? list.data?.[0], [list.data]) // the list is newest change first
+  const chosen = useMemo(() => pickCanvas(list.data, canvasId), [list.data, canvasId]) // the one asked for, else Main, else the newest
   const canvas = useCanvas(chosen?.id)
   const create = useCreateCanvas(campaignId)
-  const mine = useMyLayout(campaignId)
-  const saveMine = useSaveMyLayout(campaignId)
-  const resetMine = useResetMyLayout(campaignId)
+  const mine = useMyLayout(campaignId, chosen?.id, !list.isLoading)
+  const saveMine = useSaveMyLayout(campaignId, chosen?.id)
+  const resetMine = useResetMyLayout(campaignId, chosen?.id)
+  const mineKey = `mine:${chosen?.id ?? ''}` // what `shown` holds while this dashboard's own arrangement is on screen
   const myDoc = mine.data?.doc ?? null
   const usingMine = !!myDoc
 
@@ -38,15 +40,15 @@ export function useDashboard(campaignId: string) {
 
   const [doc, setDoc] = useState<Doc | null>(null)
   const [cross, setCross] = useState<Cross | null>(null)
-  const shown = useRef<string | null>(null) // which dashboard is on screen: a saved one's id, or 'standard'
+  const shown = useRef<string | null>(null) // which dashboard is on screen: a saved one's id, its own arrangement (mineKey), or 'standard'
 
   // Put the person's own arrangement on screen when it arrives, else the team's saved dashboard, else the standard one.
   // Only once: after that the person's edits rule.
   useEffect(() => {
     if (list.isLoading || list.isError || mine.isLoading) return
     if (myDoc) {
-      if (shown.current !== 'mine') {
-        shown.current = 'mine'
+      if (shown.current !== mineKey) {
+        shown.current = mineKey
         setDoc(toDoc(myDoc))
       }
       return
@@ -60,7 +62,7 @@ export function useDashboard(campaignId: string) {
       shown.current = 'standard'
       setDoc(standard)
     }
-  }, [list.isLoading, list.isError, mine.isLoading, myDoc, chosen, canvas.data, standard])
+  }, [list.isLoading, list.isError, mine.isLoading, myDoc, mineKey, chosen, canvas.data, standard])
 
   // The standard charts already came with their data: do not ask the server for it again.
   useEffect(() => {
@@ -139,7 +141,7 @@ export function useDashboard(campaignId: string) {
       if (!doc) return Promise.resolve()
       const sent = stableKey(doc)
       return saveMine.mutateAsync(doc as DashboardDoc).then((saved) => {
-        shown.current = 'mine'
+        shown.current = mineKey
         // The server fills in defaults; take its copy so "changed" is false again, unless they edited meanwhile.
         if (saved.doc) setDoc((now) => (now && stableKey(now) === sent ? toDoc(saved.doc) : now))
       })
@@ -153,18 +155,27 @@ export function useDashboard(campaignId: string) {
       }),
   }
 
+  /** Put a canvas the server changed (a restored version) on screen in place of what is shown. */
+  const adopt = useCallback((fresh: Canvas) => {
+    if (usingMine) return // their own arrangement stays; the team's dashboard changed underneath it
+    shown.current = fresh.id
+    setDoc(toDoc(fresh.doc))
+    setCross(null)
+  }, [usingMine])
+
   const retryLoad = useCallback(() => {
     void list.refetch()
     void presets.refetch()
   }, [list, presets])
 
   return {
-    doc, edit, resetLayout, cross, setCross, canManage, standard, retryLoad, mine: mineState,
+    doc, edit, resetLayout, cross, setCross, canManage, standard, retryLoad, adopt, mine: mineState, canvasId: chosen?.id ?? null, canvasName: chosen?.name ?? MAIN,
     effective: Object.fromEntries(specs.map((s) => [s.id, s.spec])),
     results, matrix, presets, facets, loading: list.isLoading || mine.isLoading || (!!chosen && canvas.isLoading) || (!doc && !list.isError),
     loadError: list.isError ? list.error : presets.isError && !chosen ? presets.error : null,
     save: {
       status, problem: autosave.problem ?? (create.isError ? create.error.message : null), conflict: autosave.conflict, keepMine: autosave.keepMine, loadTheirs: autosave.loadTheirs,
+      flush: autosave.flush,
       retry: () => {
         create.reset() // lets the first save be tried again
         void autosave.flush()

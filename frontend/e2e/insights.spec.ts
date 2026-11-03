@@ -1,4 +1,5 @@
 import { goTo } from './helpers/nav.js'
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 // Needs a signed-in owner or PM whose active campaign has been analysed (the demo sandbox is enough).
@@ -30,6 +31,84 @@ test.describe('insights studio', () => {
       return { x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) }
     })
   const saved = (page: Page) => expect(page.getByText('All changes saved')).toBeVisible({ timeout: 15_000 })
+
+  test('dashboards open as tabs, with versions, and a copy goes out as a file and comes back in', async ({ page, isMobile }, testInfo) => {
+    test.skip(isMobile, 'a phone picks the dashboard from a list; the tab bar is covered by its unit tests')
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await openStudio(page)
+    const name = `E2E tabs ${Date.now()}`
+    const dialog = page.getByRole('dialog')
+    const tabs = page.getByRole('tablist', { name: 'Saved dashboards' }) // the charts have Chart / Table tabs of their own
+    const open = () => tabs.getByRole('tab', { selected: true })
+    const aboutOpen = async (item: RegExp) => {
+      await page.getByRole('button', { name: /^About “/ }).click()
+      await page.getByRole('menuitem', { name: item }).click()
+    }
+
+    try {
+    // A new blank dashboard opens as its own tab, kept in the address.
+    await page.getByRole('button', { name: 'Add a dashboard' }).click()
+    await page.getByRole('menuitem', { name: /New blank dashboard/ }).click()
+    await dialog.getByRole('textbox').fill(name)
+    await dialog.getByRole('button', { name: 'Create the dashboard' }).click()
+    await expect(open()).toHaveText(name)
+    await expect(page).toHaveURL(/[?&]canvas=/)
+    await expect(page.getByText('The dashboard is empty')).toBeVisible()
+
+    // A version is kept on purpose, and keeping the same thing again adds nothing.
+    await aboutOpen(/Versions/)
+    const drawer = page.getByRole('dialog', { name: /^Versions of / })
+    await drawer.getByLabel('Label (optional)').fill('Blank start')
+    await drawer.getByRole('button', { name: 'Save this version' }).click()
+    await expect(drawer.getByRole('listitem')).toHaveCount(1)
+    await drawer.getByRole('button', { name: 'Save this version' }).click()
+    await expect(page.getByText(/Nothing has changed since version 1/)).toBeVisible()
+    await expect(drawer.getByRole('listitem')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+
+    // Going back to the standard dashboard keeps the blank one as a version first, and the tab survives a reload.
+    await page.getByRole('button', { name: /Back to the standard dashboard/ }).click()
+    await expect(page.getByRole('region', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
+    await saved(page)
+    await page.reload()
+    await expect(open()).toHaveText(name)
+    await expect(page.getByRole('region', { name: 'Opportunity matrix' })).toBeVisible({ timeout: 30_000 })
+
+    // A copy is its own tab, and it exports as a .synds file.
+    await aboutOpen(/Make a copy/)
+    await dialog.getByRole('button', { name: 'Make the copy' }).click()
+    await expect(open()).toHaveText(`${name} (copy)`)
+    const [download] = await Promise.all([page.waitForEvent('download'), (async () => {
+      await aboutOpen(/Export as a file/)
+    })()])
+    expect(download.suggestedFilename()).toMatch(/\.synds$/)
+    const file = testInfo.outputPath(download.suggestedFilename())
+    await download.saveAs(file)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ format: 'synapsed.dashboard', format_version: 1 })
+
+    // The file comes back in as a new tab, and says what matched.
+    await page.getByRole('button', { name: 'Add a dashboard' }).click()
+    await page.getByRole('menuitem', { name: /Import a file/ }).click()
+    await dialog.locator('input[type=file]').setInputFiles(file)
+    await expect(dialog.getByText(/Step 2 of 3/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Import as a new dashboard' }).click()
+    await expect(dialog.getByText(/Step 3 of 3/)).toBeVisible()
+    await expect(dialog.getByText(/Added as/)).toBeVisible()
+    await dialog.getByRole('button', { name: /^Open / }).click()
+    await expect(open()).toHaveText(`${name} (copy) (2)`)
+
+    expect(errors).toEqual([])
+    } finally {
+      // Clean up whatever this test made, even if a step failed (each delete asks first).
+      for (let left = tabs.getByRole('tab', { name: name }); (await left.count()) > 0; left = tabs.getByRole('tab', { name: name })) {
+        await left.last().click()
+        await aboutOpen(/Delete/)
+        await dialog.getByRole('button', { name: 'Delete the dashboard' }).click()
+        await expect(dialog).toHaveCount(0)
+      }
+    }
+  })
 
   test('the ask bar and filters sit on top, and the charts are really drawn', async ({ page, isMobile }) => {
     const errors: string[] = []
