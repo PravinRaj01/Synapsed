@@ -2,7 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The role is not what these tests are about: they run as an owner. What a viewer sees is tested at the end of the file.
+const role = vi.hoisted(() => ({ contribute: true, manage: true }))
+vi.mock('@/lib/workspaces', async (original) => ({
+  ...(await original<typeof import('@/lib/workspaces')>()),
+  useCanContribute: () => role.contribute,
+  useCanManage: () => role.manage,
+}))
 
 const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/lib/api', () => ({
@@ -185,5 +193,30 @@ describe('persona helpers', () => {
   it('summarises a generation in a sentence', () => {
     expect(generationSummary({ personas: [persona(), persona()], skipped: [], failed: [] })).toBe('Wrote 2 personas.')
     expect(generationSummary({ personas: [], skipped: [{ segment: 'A', reason: 'r' }, { segment: 'B', reason: 'r' }], failed: [] })).toBe('No personas were written. 2 segments were skipped.')
+  })
+})
+
+describe('what each role can do with personas', () => {
+  afterEach(() => { role.contribute = true; role.manage = true })
+
+  it('shows a viewer the personas with nothing to add, write, change or delete', async () => {
+    role.contribute = false
+    role.manage = false
+    setup()
+    expect(await screen.findByText('The Month-End Reporter')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add by hand/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Generate/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Delete / })).not.toBeInTheDocument()
+  })
+
+  it('lets a researcher do all of those', async () => {
+    role.manage = false
+    setup()
+    await screen.findByText('The Month-End Reporter')
+    expect(screen.getByRole('button', { name: /Add by hand/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Generate again/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Edit / })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Delete / })).toBeInTheDocument()
   })
 })

@@ -397,3 +397,44 @@ describe('PRD studio', () => {
     expect(screen.queryByRole('button', { name: 'Reword cards' })).not.toBeInTheDocument()
   })
 })
+
+describe('what each role can do with the board', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Open Fix large report exports' }))
+    return screen.findByRole('dialog')
+  }
+
+  it.each(['researcher', 'viewer'])('lets a %s read cards but not move or edit them', async (role) => {
+    const user = setup({ role })
+    await screen.findByRole('region', { name: /^Now:/ })
+    expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument() // no Move to menu, so no way to change a column
+    const dialog = await open(user)
+    expect(within(dialog).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Only an owner or PM can change cards.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Title')).toBeDisabled()
+  })
+
+  it('lets a researcher write a PRD but not send one on to Jira or Notion', async () => {
+    const user = setup({ role: 'researcher', jira: true, notion: 'connected', versions: [{ id: 'v1', title: 'Reliable report exports', jira_issue_key: null, created_at: '2026-10-25T00:00:00Z' }] })
+    const dialog = await open(user)
+    expect(await within(dialog).findByRole('button', { name: 'Write a new version' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /Create Jira issue/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /Send to Notion/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a viewer a PRD but not the buttons to write or delete one', async () => {
+    const user = setup({ role: 'viewer', versions: [{ id: 'v1', title: 'Reliable report exports', jira_issue_key: null, created_at: '2026-10-25T00:00:00Z' }] })
+    const dialog = await open(user)
+    await within(dialog).findByLabelText('PRD version')
+    expect(within(dialog).queryByRole('button', { name: /Write a/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Delete this version' })).not.toBeInTheDocument()
+  })
+
+  it('shows an owner the move menu and the save button', async () => {
+    const user = setup()
+    await screen.findByRole('region', { name: /^Now:/ })
+    expect(screen.getAllByRole('button', { name: /^Move / }).length).toBeGreaterThan(0)
+    const dialog = await open(user)
+    expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+  })
+})
