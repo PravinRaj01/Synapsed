@@ -25,10 +25,10 @@ test.describe('public pages', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible()
   })
 
-  test('Get started leads to sign-in, and a protected page still asks for it', async ({ page }) => {
+  test('Get started leads to sign-up, and a protected page still asks for it', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('link', { name: /Get started free/ }).first().click()
-    await expect(page).toHaveURL(/\/login$/)
+    await expect(page).toHaveURL(/\/signup$/)
     await page.goto('/dashboard')
     await expect(page).toHaveURL(/\/login$/)
   })
