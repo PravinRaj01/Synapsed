@@ -50,6 +50,7 @@ function setup(over: { themes?: unknown; fail?: boolean } = {}) {
   http.GET.mockImplementation(async (path: string) => {
     if (path === '/api/v1/campaigns') return { data: [campaign] }
     if (path === '/api/v1/campaigns/{campaign_id}/themes') return over.fail ? { error: { detail: 'The server is waking up' } } : { data: over.themes ?? themes }
+    if (path === '/api/v1/campaigns/{campaign_id}/overview') return { data: { insights: 133 } }
     if (path === '/api/v1/themes/{theme_id}') return { data: detail }
     if (path === '/api/v1/themes/{theme_id}/breakdown') return { data: breakdownFixture() }
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: [] }
@@ -122,8 +123,9 @@ describe('the problem space report', () => {
     const user = setup()
     await ready()
     const views = screen.getByRole('navigation', { name: 'Problem space views' })
-    expect(within(views).getByRole('link', { name: 'Themes' })).toHaveAttribute('aria-current', 'page')
-    expect(within(views).getByRole('link', { name: 'All pain points' })).toHaveAttribute('href', '/roadmap/pain-points')
+    expect(within(views).getByRole('link', { name: /^Themes\s*3$/ })).toHaveAttribute('aria-current', 'page')
+    expect(await within(views).findByRole('link', { name: /^All pain points\s*133$/ })).toHaveAttribute('href', '/roadmap/pain-points')
+    expect(screen.getByRole('button', { name: 'CSV' })).toBeInTheDocument() // the export now sits in the themes toolbar
     await user.click(themeButton('Report exports time out'))
     expect(await screen.findByRole('link', { name: 'See all 7 pain points in this theme' })).toHaveAttribute('href', '/roadmap/pain-points?theme=t1')
   })

@@ -70,8 +70,9 @@ describe('the pain-point explorer on the Roadmap page', () => {
   it('is the same page as the themes, with the switch showing which view this is', async () => {
     setup([])
     const views = await screen.findByRole('navigation', { name: 'Problem space views' })
-    expect(within(views).getByRole('link', { name: 'All pain points' })).toHaveAttribute('aria-current', 'page')
-    expect(within(views).getByRole('link', { name: 'Themes' })).not.toHaveAttribute('aria-current')
+    expect(within(views).getByRole('link', { name: /^All pain points/ })).toHaveAttribute('aria-current', 'page')
+    expect(within(views).getByRole('link', { name: /^Themes/ })).not.toHaveAttribute('aria-current')
+    expect(screen.queryByRole('button', { name: 'CSV' })).not.toBeInTheDocument() // export is for the themes
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Problem space')
   })
 

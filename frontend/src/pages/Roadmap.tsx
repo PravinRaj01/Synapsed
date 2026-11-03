@@ -6,7 +6,6 @@ import { lazy, Suspense, useMemo, useState, type ComponentProps } from 'react'
 import { Link, useParams } from 'react-router'
 import { PainPointExplorer } from '@/components/explorer/PainPointExplorer'
 import { ExportBar } from '@/components/report/ExportBar'
-import { ProblemSpaceViews } from '@/components/report/ProblemSpaceViews'
 import { SegmentHeatmap } from '@/components/report/SegmentHeatmap'
 import { ThemesTable } from '@/components/report/ThemesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
@@ -14,12 +13,14 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { ViewTabs } from '@/components/ui/ViewTabs'
 import { useCampaigns } from '@/lib/campaigns'
 import type { Focus } from '@/lib/chat'
 import { cardsByTheme } from '@/lib/explorer'
 import { useRoadmap } from '@/lib/roadmap'
 import { SORT_LABEL, sortThemes, type SortKey } from '@/lib/report'
 import { useSegments, useThemes } from '@/lib/vault'
+import { useOverview } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 import { BoardSkeleton, ChartCardSkeleton, ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 
@@ -50,9 +51,10 @@ function StudioSkeleton() {
 }
 
 type View = 'problem-space' | 'pain-points' | 'insights' | 'board' | 'personas' | 'executive-report'
+const PROBLEM_SPACE = { title: 'Problem space', subtitle: 'What customers struggle with: themes ranked by business impact, and every pain point under them.' }
 const HEADING: Record<View, { title: string; subtitle: string }> = {
-  'problem-space': { title: 'Problem space', subtitle: 'Pain points that say the same thing are grouped into themes. Each is ranked by business impact, with the evidence behind it.' },
-  'pain-points': { title: 'Problem space', subtitle: 'Every pain point and request, one by one, with the customer\u2019s own words. Filter it, search it, and open the source.' }, // the same page as the themes: they are its two views
+  'problem-space': PROBLEM_SPACE,
+  'pain-points': PROBLEM_SPACE, // the same page as the themes: they are its two views
   insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
   board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
   personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },
@@ -66,6 +68,7 @@ export default function Roadmap() {
   const campaign = campaigns.data?.find((c) => c.id === campaignId) ?? campaigns.data?.[0]
   const themes = useThemes(campaign?.id)
   const segments = useSegments(campaign?.id)
+  const overview = useOverview(campaign?.id)
   const [sort, setSort] = useState<SortKey>('impact')
   const [openSource, setOpenSource] = useState<{ id: string; focus: Focus | null } | null>(null)
   const showSource = (id: string, focus?: Focus | null) => setOpenSource({ id, focus: focus ?? null })
@@ -77,7 +80,6 @@ export default function Roadmap() {
       eyebrow="Roadmap"
       title={HEADING[tab].title}
       subtitle={HEADING[tab].subtitle}
-      actions={campaign && sorted.length > 0 && tab === 'problem-space' ? <ExportBar campaign={campaign.name} themes={sorted} /> : undefined}
     />
   )
 
@@ -119,14 +121,17 @@ export default function Roadmap() {
         <p className="text-sm text-muted">{today.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Business impact is customer weight × severity, scaled so the strongest theme is 100.</p>
       </div>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <p className="flex items-center gap-1 text-sm text-muted">{sorted.length} {sorted.length === 1 ? 'theme' : 'themes'}, ranked by <ImpactHelp /></p>
-          <SegmentedControl<SortKey>
-            label="Rank themes by"
-            value={sort}
-            onChange={setSort}
-            options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({ value: k, label: SORT_LABEL[k] }))}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 print:hidden">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="flex items-center gap-1 text-sm text-muted">{sorted.length} {sorted.length === 1 ? 'theme' : 'themes'}, ranked by <ImpactHelp /></p>
+            <SegmentedControl<SortKey>
+              label="Rank themes by"
+              value={sort}
+              onChange={setSort}
+              options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({ value: k, label: SORT_LABEL[k] }))}
+            />
+          </div>
+          <ExportBar campaign={campaign.name} themes={sorted} />
         </div>
         <ThemesTable themes={sorted} onOpenSource={showSource} />
         <SegmentHeatmap themes={sorted} />
@@ -137,7 +142,16 @@ export default function Roadmap() {
   return (
     <>
       {header}
-      {(tab === 'problem-space' || tab === 'pain-points') && <ProblemSpaceViews current={tab} />}
+      {(tab === 'problem-space' || tab === 'pain-points') && (
+        <ViewTabs
+          label="Problem space views"
+          current={`/roadmap/${tab}`}
+          tabs={[
+            { to: '/roadmap/problem-space', label: 'Themes', count: sorted.length },
+            { to: '/roadmap/pain-points', label: 'All pain points', count: overview.data?.insights },
+          ]}
+        />
+      )}
       {tab === 'insights' ? (
         <Suspense fallback={<StudioSkeleton />}>
           <InsightsStudio campaignId={campaign.id} />
@@ -147,12 +161,15 @@ export default function Roadmap() {
           <BoardTab campaignId={campaign.id} />
         </Suspense>
       ) : tab === 'pain-points' ? (
+        <>
+        <p className="mb-4 text-sm text-muted">Every pain point and request, one by one, with the customer&rsquo;s own words. Filter, search, and open the source.</p>
         <PainPoints
           campaignId={campaign.id}
           themes={sorted.map((t) => ({ id: t.id, label: t.label }))}
           segments={(segments.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
           onOpenSource={showSource}
         />
+        </>
       ) : tab === 'executive-report' ? (
         <Suspense fallback={<Loading label="Loading the report"><ListCardSkeleton rows={6} /></Loading>}>
           <ExecutiveReportTab campaignId={campaign.id} />
