@@ -1,0 +1,1438 @@
+{
+ "campaign": "Ledgerly",
+ "overview": {
+  "critical": 53,
+  "feature_requests": 29,
+  "top_segment": {
+   "name": "Mid-Market",
+   "insights": 50
+  },
+  "segment_shares": [
+   {
+    "name": "Mid-Market",
+    "insights": 50
+   },
+   {
+    "name": "Enterprise",
+    "insights": 34
+   },
+   {
+    "name": "Free",
+    "insights": 31
+   },
+   {
+    "name": "No segment",
+    "insights": 18
+   }
+  ],
+  "weekly": [
+   {
+    "week": "2026-09-14",
+    "insights": 18
+   },
+   {
+    "week": "2026-09-21",
+    "insights": 17
+   },
+   {
+    "week": "2026-09-28",
+    "insights": 14
+   },
+   {
+    "week": "2026-10-05",
+    "insights": 15
+   },
+   {
+    "week": "2026-10-12",
+    "insights": 13
+   },
+   {
+    "week": "2026-10-19",
+    "insights": 20
+   },
+   {
+    "week": "2026-10-26",
+    "insights": 21
+   },
+   {
+    "week": "2026-11-02",
+    "insights": 3
+   }
+  ],
+  "anomalies": [
+   {
+    "kind": "new",
+    "theme_id": "4a8bcf53-4c46-41e3-a806-5301806b6521",
+    "label": "Dashboard loads slowly",
+    "current": 3,
+    "usual": 0.0,
+    "message": "Dashboard loads slowly is new: 3 mentions in the last 7 days and none before."
+   },
+   {
+    "kind": "spike",
+    "theme_id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+    "label": "Report exports time out",
+    "current": 7,
+    "usual": 3.8,
+    "message": "Report exports time out is up: 7 mentions in the last 7 days against about 3.8 in a usual week."
+   },
+   {
+    "kind": "spike",
+    "theme_id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+    "label": "Bank matching is unreliable",
+    "current": 6,
+    "usual": 3.8,
+    "message": "Bank matching is unreliable is up: 6 mentions in the last 7 days against about 3.8 in a usual week."
+   }
+  ],
+  "enough_history": true,
+  "resources": {
+   "total": 40,
+   "staged": 0,
+   "approved": 40,
+   "rejected": 0,
+   "waiting_for_analysis": 0
+  },
+  "insights": 133,
+  "themes": 7,
+  "roadmap_items": 6,
+  "segments": 3,
+  "sentiment": {
+   "positive": 11,
+   "neutral": 23,
+   "negative": 99
+  },
+  "trend": {
+   "days": 7,
+   "resources": {
+    "current": 7,
+    "previous": 6
+   },
+   "insights": {
+    "current": 22,
+    "previous": 17
+   },
+   "themes": {
+    "current": 7,
+    "previous": 0
+   }
+  },
+  "top_themes": [
+   {
+    "id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+    "label": "Bank matching is unreliable",
+    "color": "#6366f1",
+    "frequency": 32,
+    "business_impact": 100.0
+   },
+   {
+    "id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+    "label": "Report exports time out",
+    "color": "#ec4899",
+    "frequency": 25,
+    "business_impact": 95.26
+   },
+   {
+    "id": "dc2c2f9d-07e4-4bfe-9bf5-44b71efb8443",
+    "label": "Bank connection drops silently",
+    "color": "#10b981",
+    "frequency": 24,
+    "business_impact": 73.46
+   },
+   {
+    "id": "1bef60d1-8084-468b-874f-3bfaf9663203",
+    "label": "Missing accounting and payroll integrations",
+    "color": "#06b6d4",
+    "frequency": 18,
+    "business_impact": 52.13
+   },
+   {
+    "id": "da93e810-567c-4af8-a9dd-4bd2bb66ed88",
+    "label": "Invoice approvals are opaque",
+    "color": "#f59e0b",
+    "frequency": 18,
+    "business_impact": 50.71
+   }
+  ],
+  "recent_resources": [
+   {
+    "insights_found": 3,
+    "id": "8b4f149f-34a6-4561-be70-6470b984e038",
+    "title": "Support ticket #5028 (Malay)",
+    "source_type": "ticket",
+    "status": "approved",
+    "language": "ms",
+    "created_at": "2026-11-02T10:36:27.039544Z"
+   },
+   {
+    "insights_found": 4,
+    "id": "8578f0c2-14a3-4e5c-b275-d0be54e02bc8",
+    "title": "Survey: NPS comments",
+    "source_type": "survey",
+    "status": "approved",
+    "language": "en",
+    "created_at": "2026-11-01T15:24:27.039544Z"
+   },
+   {
+    "insights_found": 3,
+    "id": "a38b2440-4237-496a-b38b-eab785cc6023",
+    "title": "Survey response: CFO",
+    "source_type": "survey",
+    "status": "approved",
+    "language": "en",
+    "created_at": "2026-10-31T22:36:27.039544Z"
+   },
+   {
+    "insights_found": 3,
+    "id": "5b60c67a-5414-403e-9c33-2efe74ea9709",
+    "title": "Interview: founder, Mid-Market customer",
+    "source_type": "transcript",
+    "status": "approved",
+    "language": "en",
+    "created_at": "2026-10-31T05:48:27.039544Z"
+   },
+   {
+    "insights_found": 3,
+    "id": "36a1063d-25ee-4a4f-a5d6-b70a40a53925",
+    "title": "Interview: freelance designer, free plan",
+    "source_type": "transcript",
+    "status": "approved",
+    "language": "en",
+    "created_at": "2026-10-30T03:24:27.039544Z"
+   }
+  ],
+  "last_run": null,
+  "telemetry": {
+   "calls": 0,
+   "tokens": 0,
+   "fallbacks": 0,
+   "by_model": []
+  }
+ },
+ "themes": [
+  {
+   "id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+   "label": "Bank matching is unreliable",
+   "description": "Suggested matches between bank lines and invoices are often wrong, so month-end reconciliation is mostly manual.",
+   "color": "#6366f1",
+   "frequency": 32,
+   "business_impact": 100.0,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 4,
+    "negative": 28
+   },
+   "sentiment_net": -0.88,
+   "average_severity": 3.5,
+   "kinds": {
+    "pain_point": 26,
+    "feature_request": 6
+   },
+   "sources": 26,
+   "segments": [
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 14
+    },
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 7
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 7
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 4
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Month-end close",
+     "insights": 31
+    },
+    {
+     "use_case": "Matching payments",
+     "insights": 1
+    }
+   ]
+  },
+  {
+   "id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+   "label": "Report exports time out",
+   "description": "Large reports and group ledgers fail or time out, forcing people to split and stitch files by hand.",
+   "color": "#ec4899",
+   "frequency": 25,
+   "business_impact": 95.26,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 2,
+    "negative": 23
+   },
+   "sentiment_net": -0.92,
+   "average_severity": 3.8,
+   "kinds": {
+    "pain_point": 22,
+    "feature_request": 3
+   },
+   "sources": 19,
+   "segments": [
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 11
+    },
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 7
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 5
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 2
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Monthly reporting",
+     "insights": 21
+    },
+    {
+     "use_case": "Tax filing",
+     "insights": 1
+    },
+    {
+     "use_case": "Reporting",
+     "insights": 1
+    },
+    {
+     "use_case": "Group reporting",
+     "insights": 1
+    },
+    {
+     "use_case": "Annual reporting",
+     "insights": 1
+    }
+   ]
+  },
+  {
+   "id": "dc2c2f9d-07e4-4bfe-9bf5-44b71efb8443",
+   "label": "Bank connection drops silently",
+   "description": "Bank feeds stop updating or duplicate transactions without any warning, and reconnecting is awkward.",
+   "color": "#10b981",
+   "frequency": 24,
+   "business_impact": 73.46,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 2,
+    "negative": 22
+   },
+   "sentiment_net": -0.92,
+   "average_severity": 3.8,
+   "kinds": {
+    "pain_point": 22,
+    "feature_request": 2
+   },
+   "sources": 18,
+   "segments": [
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 9
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 7
+    },
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 5
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 3
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Bank feeds",
+     "insights": 19
+    },
+    {
+     "use_case": "Bank connection",
+     "insights": 5
+    }
+   ]
+  },
+  {
+   "id": "1bef60d1-8084-468b-874f-3bfaf9663203",
+   "label": "Missing accounting and payroll integrations",
+   "description": "Customers copy data by hand to and from payroll, ERP and accounting tools.",
+   "color": "#06b6d4",
+   "frequency": 18,
+   "business_impact": 52.13,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 9,
+    "negative": 9
+   },
+   "sentiment_net": -0.5,
+   "average_severity": 3.1,
+   "kinds": {
+    "feature_request": 12,
+    "pain_point": 6
+   },
+   "sources": 17,
+   "segments": [
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 8
+    },
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 4
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 3
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 3
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Payroll and accounting",
+     "insights": 14
+    },
+    {
+     "use_case": "Accounting",
+     "insights": 2
+    },
+    {
+     "use_case": "Payroll",
+     "insights": 1
+    },
+    {
+     "use_case": "Group rollout",
+     "insights": 1
+    }
+   ]
+  },
+  {
+   "id": "da93e810-567c-4af8-a9dd-4bd2bb66ed88",
+   "label": "Invoice approvals are opaque",
+   "description": "Nobody can see who an invoice is waiting on or its approval history, and the mobile approval screen is hard to use.",
+   "color": "#f59e0b",
+   "frequency": 18,
+   "business_impact": 50.71,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 3,
+    "negative": 15
+   },
+   "sentiment_net": -0.83,
+   "average_severity": 3.1,
+   "kinds": {
+    "pain_point": 15,
+    "feature_request": 3
+   },
+   "sources": 17,
+   "segments": [
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 5
+    },
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 5
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 5
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 3
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Invoice approvals",
+     "insights": 12
+    },
+    {
+     "use_case": "Invoice approval",
+     "insights": 5
+    },
+    {
+     "use_case": "Audit",
+     "insights": 1
+    }
+   ]
+  },
+  {
+   "id": "63269ee5-8413-4f3f-b5b8-6dec59962986",
+   "label": "Clean invoice templates",
+   "description": "Customers like how simple and professional invoices look.",
+   "color": "#8b5cf6",
+   "frequency": 13,
+   "business_impact": 10.43,
+   "sentiment": "positive",
+   "sentiment_counts": {
+    "positive": 11,
+    "neutral": 2,
+    "negative": 0
+   },
+   "sentiment_net": 0.85,
+   "average_severity": 1.0,
+   "kinds": {
+    "pain_point": 11,
+    "feature_request": 2
+   },
+   "sources": 13,
+   "segments": [
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 5
+    },
+    {
+     "segment_id": "c2b2912f-dfcb-4d5b-968c-65812bba8586",
+     "name": "Free",
+     "tier": "free",
+     "insights": 4
+    },
+    {
+     "segment_id": "41020494-4497-403e-b5ce-f44877a616b1",
+     "name": "Enterprise",
+     "tier": "enterprise",
+     "insights": 2
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 2
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Sending invoices",
+     "insights": 11
+    },
+    {
+     "use_case": "Choosing a tool",
+     "insights": 1
+    },
+    {
+     "use_case": "Getting started",
+     "insights": 1
+    }
+   ]
+  },
+  {
+   "id": "4a8bcf53-4c46-41e3-a806-5301806b6521",
+   "label": "Dashboard loads slowly",
+   "description": "The dashboard takes many seconds to open for accounts with a lot of history, and charts spin before they appear.",
+   "color": "#f97316",
+   "frequency": 3,
+   "business_impact": 5.21,
+   "sentiment": "negative",
+   "sentiment_counts": {
+    "positive": 0,
+    "neutral": 1,
+    "negative": 2
+   },
+   "sentiment_net": -0.67,
+   "average_severity": 2.3,
+   "kinds": {
+    "pain_point": 2,
+    "feature_request": 1
+   },
+   "sources": 3,
+   "segments": [
+    {
+     "segment_id": "9576c350-533a-4b38-b6dc-a9e5bc1103aa",
+     "name": "Mid-Market",
+     "tier": "mid_market",
+     "insights": 2
+    },
+    {
+     "segment_id": null,
+     "name": "No segment",
+     "tier": null,
+     "insights": 1
+    }
+   ],
+   "use_cases": [
+    {
+     "use_case": "Daily use",
+     "insights": 3
+    }
+   ]
+  }
+ ],
+ "roadmap": [
+  {
+   "id": "c17baa8c-e670-474f-b45d-dc0e123da6b6",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+   "theme": "Report exports time out",
+   "color": "#ec4899",
+   "insight_id": null,
+   "title": "Fix large report exports",
+   "description": "Run big exports in the background and email or notify when ready, with a clear error message when one fails.",
+   "horizon": "now",
+   "impact_score": 10,
+   "confidence_score": 9,
+   "ease_score": 6,
+   "ice_score": 540,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  },
+  {
+   "id": "ec6f1581-9dcd-4c91-9ad8-41d7754bd553",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+   "theme": "Bank matching is unreliable",
+   "color": "#6366f1",
+   "insight_id": null,
+   "title": "Make bank matching suggestions reliable",
+   "description": "Improve the matching rules and show why each match was suggested, so finance teams can trust it and stop reconciling by hand.",
+   "horizon": "now",
+   "impact_score": 10,
+   "confidence_score": 9,
+   "ease_score": 4,
+   "ice_score": 360,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  },
+  {
+   "id": "a49e57b9-a68b-4312-b2d5-2dfed5b54a04",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "dc2c2f9d-07e4-4bfe-9bf5-44b71efb8443",
+   "theme": "Bank connection drops silently",
+   "color": "#10b981",
+   "insight_id": null,
+   "title": "Alert on bank feed failures",
+   "description": "Detect stalled or duplicate feeds, tell the user straight away and make reconnecting a one-step action.",
+   "horizon": "next",
+   "impact_score": 7,
+   "confidence_score": 9,
+   "ease_score": 5,
+   "ice_score": 315,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  },
+  {
+   "id": "066ef94e-d89c-4fa4-b526-679093e74b70",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "da93e810-567c-4af8-a9dd-4bd2bb66ed88",
+   "theme": "Invoice approvals are opaque",
+   "color": "#f59e0b",
+   "insight_id": null,
+   "title": "Show approval status and history",
+   "description": "Add a status view with the current approver, reminders and an exportable approval history for auditors.",
+   "horizon": "next",
+   "impact_score": 5,
+   "confidence_score": 9,
+   "ease_score": 5,
+   "ice_score": 225,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  },
+  {
+   "id": "aef47ea6-cb24-465f-944a-665062a3496b",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "1bef60d1-8084-468b-874f-3bfaf9663203",
+   "theme": "Missing accounting and payroll integrations",
+   "color": "#06b6d4",
+   "insight_id": null,
+   "title": "Ship payroll and accounting integrations",
+   "description": "Start with QuickBooks and the most requested payroll tool, with a scheduled sync instead of weekly manual uploads.",
+   "horizon": "later",
+   "impact_score": 5,
+   "confidence_score": 9,
+   "ease_score": 3,
+   "ice_score": 135,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  },
+  {
+   "id": "7d1f3256-a851-4504-ac90-043ef9d00af9",
+   "campaign_id": "732ccb7e-0da8-4586-b0b3-970a52b20f79",
+   "theme_id": "4a8bcf53-4c46-41e3-a806-5301806b6521",
+   "theme": "Dashboard loads slowly",
+   "color": "#f97316",
+   "insight_id": null,
+   "title": "Speed up the dashboard",
+   "description": "Cache the heavy totals, load charts one by one and show the numbers first, so the dashboard opens at once for large accounts.",
+   "horizon": "later",
+   "impact_score": 1,
+   "confidence_score": 6,
+   "ease_score": 5,
+   "ice_score": 30,
+   "created_at": "2026-11-03T03:24:27.039544Z"
+  }
+ ],
+ "report": {
+  "campaign": "Ledgerly",
+  "generated_at": "2026-11-03T03:24:36.564849Z",
+  "numbers": {
+   "sources": 40,
+   "insights": 133,
+   "themes": 7,
+   "critical": 53,
+   "feature_requests": 29,
+   "segments": 3,
+   "roadmap_items": 6
+  },
+  "health": {
+   "score": 46,
+   "label": "At risk",
+   "insights": 133,
+   "negative": 99,
+   "weighted_negative": 72.0,
+   "formula": "100 minus the severity-weighted share of negative pain points. Every pain point counts once; a negative one counts its severity out of 5 against the score."
+  },
+  "summary": "Customers most frequently complain that \"Bank matching is unreliable,\" with 32 mentions and a 100.0 business impact, followed by \"Report exports time out\" (25 mentions, 95.26 impact) and \"Bank connection drops silently\" (24 mentions, 73.46 impact). The feedback health score is 46, labeled \"At risk,\" indicating a concerning level of dissatisfaction. The first planned actions are to fix large report exports and make bank matching suggestions reliable.",
+  "top_themes": [
+   {
+    "id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+    "label": "Bank matching is unreliable",
+    "color": "#6366f1",
+    "frequency": 32,
+    "business_impact": 100.0,
+    "sources": 26,
+    "quotes": 32,
+    "confidence_score": 9,
+    "recommendation": "Make bank matching suggestions reliable",
+    "detail": "Improve the matching rules and show why each match was suggested, so finance teams can trust it and stop reconciling by hand.",
+    "horizon": "now"
+   },
+   {
+    "id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+    "label": "Report exports time out",
+    "color": "#ec4899",
+    "frequency": 25,
+    "business_impact": 95.26,
+    "sources": 19,
+    "quotes": 25,
+    "confidence_score": 9,
+    "recommendation": "Fix large report exports",
+    "detail": "Run big exports in the background and email or notify when ready, with a clear error message when one fails.",
+    "horizon": "now"
+   },
+   {
+    "id": "dc2c2f9d-07e4-4bfe-9bf5-44b71efb8443",
+    "label": "Bank connection drops silently",
+    "color": "#10b981",
+    "frequency": 24,
+    "business_impact": 73.46,
+    "sources": 18,
+    "quotes": 24,
+    "confidence_score": 9,
+    "recommendation": "Alert on bank feed failures",
+    "detail": "Detect stalled or duplicate feeds, tell the user straight away and make reconnecting a one-step action.",
+    "horizon": "next"
+   },
+   {
+    "id": "1bef60d1-8084-468b-874f-3bfaf9663203",
+    "label": "Missing accounting and payroll integrations",
+    "color": "#06b6d4",
+    "frequency": 18,
+    "business_impact": 52.13,
+    "sources": 17,
+    "quotes": 18,
+    "confidence_score": 9,
+    "recommendation": "Ship payroll and accounting integrations",
+    "detail": "Start with QuickBooks and the most requested payroll tool, with a scheduled sync instead of weekly manual uploads.",
+    "horizon": "later"
+   },
+   {
+    "id": "da93e810-567c-4af8-a9dd-4bd2bb66ed88",
+    "label": "Invoice approvals are opaque",
+    "color": "#f59e0b",
+    "frequency": 18,
+    "business_impact": 50.71,
+    "sources": 17,
+    "quotes": 18,
+    "confidence_score": 9,
+    "recommendation": "Show approval status and history",
+    "detail": "Add a status view with the current approver, reminders and an exportable approval history for auditors.",
+    "horizon": "next"
+   }
+  ],
+  "matrix": [
+   {
+    "id": "c17baa8c-e670-474f-b45d-dc0e123da6b6",
+    "title": "Fix large report exports",
+    "theme": "Report exports time out",
+    "impact_score": 10,
+    "ease_score": 6,
+    "ice_score": 540,
+    "horizon": "now",
+    "quadrant": "quick_win"
+   },
+   {
+    "id": "ec6f1581-9dcd-4c91-9ad8-41d7754bd553",
+    "title": "Make bank matching suggestions reliable",
+    "theme": "Bank matching is unreliable",
+    "impact_score": 10,
+    "ease_score": 4,
+    "ice_score": 360,
+    "horizon": "now",
+    "quadrant": "big_bet"
+   },
+   {
+    "id": "a49e57b9-a68b-4312-b2d5-2dfed5b54a04",
+    "title": "Alert on bank feed failures",
+    "theme": "Bank connection drops silently",
+    "impact_score": 7,
+    "ease_score": 5,
+    "ice_score": 315,
+    "horizon": "next",
+    "quadrant": "big_bet"
+   },
+   {
+    "id": "066ef94e-d89c-4fa4-b526-679093e74b70",
+    "title": "Show approval status and history",
+    "theme": "Invoice approvals are opaque",
+    "impact_score": 5,
+    "ease_score": 5,
+    "ice_score": 225,
+    "horizon": "next",
+    "quadrant": "money_pit"
+   },
+   {
+    "id": "aef47ea6-cb24-465f-944a-665062a3496b",
+    "title": "Ship payroll and accounting integrations",
+    "theme": "Missing accounting and payroll integrations",
+    "impact_score": 5,
+    "ease_score": 3,
+    "ice_score": 135,
+    "horizon": "later",
+    "quadrant": "money_pit"
+   },
+   {
+    "id": "7d1f3256-a851-4504-ac90-043ef9d00af9",
+    "title": "Speed up the dashboard",
+    "theme": "Dashboard loads slowly",
+    "impact_score": 1,
+    "ease_score": 5,
+    "ice_score": 30,
+    "horizon": "later",
+    "quadrant": "money_pit"
+   }
+  ],
+  "quadrants": [
+   {
+    "key": "quick_win",
+    "label": "Quick wins"
+   },
+   {
+    "key": "big_bet",
+    "label": "Big bets"
+   },
+   {
+    "key": "fill_in",
+    "label": "Fill-ins"
+   },
+   {
+    "key": "money_pit",
+    "label": "Money pits"
+   }
+  ],
+  "plan": {
+   "now": [
+    {
+     "id": "c17baa8c-e670-474f-b45d-dc0e123da6b6",
+     "title": "Fix large report exports",
+     "theme": "Report exports time out",
+     "ice_score": 540,
+     "outcome": "Addresses 25 pain points from 19 sources, 19% of everything customers raised."
+    },
+    {
+     "id": "ec6f1581-9dcd-4c91-9ad8-41d7754bd553",
+     "title": "Make bank matching suggestions reliable",
+     "theme": "Bank matching is unreliable",
+     "ice_score": 360,
+     "outcome": "Addresses 32 pain points from 26 sources, 24% of everything customers raised."
+    }
+   ],
+   "next": [
+    {
+     "id": "a49e57b9-a68b-4312-b2d5-2dfed5b54a04",
+     "title": "Alert on bank feed failures",
+     "theme": "Bank connection drops silently",
+     "ice_score": 315,
+     "outcome": "Addresses 24 pain points from 18 sources, 18% of everything customers raised."
+    },
+    {
+     "id": "066ef94e-d89c-4fa4-b526-679093e74b70",
+     "title": "Show approval status and history",
+     "theme": "Invoice approvals are opaque",
+     "ice_score": 225,
+     "outcome": "Addresses 18 pain points from 17 sources, 14% of everything customers raised."
+    }
+   ],
+   "later": [
+    {
+     "id": "aef47ea6-cb24-465f-944a-665062a3496b",
+     "title": "Ship payroll and accounting integrations",
+     "theme": "Missing accounting and payroll integrations",
+     "ice_score": 135,
+     "outcome": "Addresses 18 pain points from 17 sources, 14% of everything customers raised."
+    },
+    {
+     "id": "7d1f3256-a851-4504-ac90-043ef9d00af9",
+     "title": "Speed up the dashboard",
+     "theme": "Dashboard loads slowly",
+     "ice_score": 30,
+     "outcome": "Addresses 3 pain points from 3 sources, 2% of everything customers raised."
+    }
+   ]
+  },
+  "personas": []
+ },
+ "matrix": {
+  "impact_line": 50.0,
+  "frequency_line": 18.0,
+  "points": [
+   {
+    "theme_id": "24d26cd8-b069-448d-9a08-0ecc8533ac5e",
+    "label": "Bank matching is unreliable",
+    "color": "#6366f1",
+    "frequency": 32,
+    "business_impact": 100.0,
+    "ice_score": 360,
+    "horizon": "now",
+    "quadrant": "priority",
+    "quadrant_label": "Frequent and high impact"
+   },
+   {
+    "theme_id": "92b14be9-6e3e-4962-9eca-2e5a844500d6",
+    "label": "Report exports time out",
+    "color": "#ec4899",
+    "frequency": 25,
+    "business_impact": 95.26,
+    "ice_score": 540,
+    "horizon": "now",
+    "quadrant": "priority",
+    "quadrant_label": "Frequent and high impact"
+   },
+   {
+    "theme_id": "da93e810-567c-4af8-a9dd-4bd2bb66ed88",
+    "label": "Invoice approvals are opaque",
+    "color": "#f59e0b",
+    "frequency": 18,
+    "business_impact": 50.71,
+    "ice_score": 225,
+    "horizon": "next",
+    "quadrant": "priority",
+    "quadrant_label": "Frequent and high impact"
+   },
+   {
+    "theme_id": "dc2c2f9d-07e4-4bfe-9bf5-44b71efb8443",
+    "label": "Bank connection drops silently",
+    "color": "#10b981",
+    "frequency": 24,
+    "business_impact": 73.46,
+    "ice_score": 315,
+    "horizon": "next",
+    "quadrant": "priority",
+    "quadrant_label": "Frequent and high impact"
+   },
+   {
+    "theme_id": "1bef60d1-8084-468b-874f-3bfaf9663203",
+    "label": "Missing accounting and payroll integrations",
+    "color": "#06b6d4",
+    "frequency": 18,
+    "business_impact": 52.13,
+    "ice_score": 135,
+    "horizon": "later",
+    "quadrant": "priority",
+    "quadrant_label": "Frequent and high impact"
+   },
+   {
+    "theme_id": "63269ee5-8413-4f3f-b5b8-6dec59962986",
+    "label": "Clean invoice templates",
+    "color": "#8b5cf6",
+    "frequency": 13,
+    "business_impact": 10.43,
+    "ice_score": null,
+    "horizon": null,
+    "quadrant": "monitor",
+    "quadrant_label": "Lower impact, less frequent"
+   },
+   {
+    "theme_id": "4a8bcf53-4c46-41e3-a806-5301806b6521",
+    "label": "Dashboard loads slowly",
+    "color": "#f97316",
+    "frequency": 3,
+    "business_impact": 5.21,
+    "ice_score": 30,
+    "horizon": "later",
+    "quadrant": "monitor",
+    "quadrant_label": "Lower impact, less frequent"
+   }
+  ],
+  "quadrants": [
+   {
+    "key": "priority",
+    "label": "Frequent and high impact"
+   },
+   {
+    "key": "high_stakes",
+    "label": "High impact, mentioned less often"
+   },
+   {
+    "key": "common_annoyance",
+    "label": "Frequent, lower impact"
+   },
+   {
+    "key": "monitor",
+    "label": "Lower impact, less frequent"
+   }
+  ]
+ },
+ "charts": {
+  "byTheme": {
+   "spec": {
+    "type": "bar",
+    "x": "theme",
+    "y": "impact",
+    "split_by": null,
+    "filters": [],
+    "limit": 6,
+    "title": "Themes by weighted pain points",
+    "since": null,
+    "until": null,
+    "resources": []
+   },
+   "result": {
+    "x": [
+     "Bank matching is unreliable",
+     "Report exports time out",
+     "Bank connection drops silently",
+     "Missing accounting and payroll integrations",
+     "Invoice approvals are opaque",
+     "Clean invoice templates"
+    ],
+    "series": [
+     {
+      "name": "Weighted pain points (severity x segment weight)",
+      "values": [
+       211.0,
+       201.0,
+       155.0,
+       110.0,
+       107.0,
+       22.0
+      ]
+     }
+    ],
+    "measure": "Weighted pain points (severity x segment weight)"
+   }
+  },
+  "bySegment": {
+   "": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [],
+     "limit": 12,
+     "title": "Sentiment by customer segment",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Mid-Market",
+      "Enterprise",
+      "Free",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        37.0,
+        27.0,
+        24.0,
+        11.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        8.0,
+        6.0,
+        4.0,
+        5.0
+       ]
+      },
+      {
+       "name": "positive",
+       "values": [
+        5.0,
+        1.0,
+        3.0,
+        2.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Bank matching is unreliable": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "bank matching is unreliable"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Bank matching is unreliable",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Mid-Market",
+      "Enterprise",
+      "Free",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        12.0,
+        6.0,
+        7.0,
+        3.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        2.0,
+        1.0,
+        0.0,
+        1.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Report exports time out": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "report exports time out"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Report exports time out",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Enterprise",
+      "Mid-Market",
+      "Free",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        10.0,
+        7.0,
+        5.0,
+        1.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        1.0,
+        0.0,
+        0.0,
+        1.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Bank connection drops silently": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "bank connection drops silently"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Bank connection drops silently",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Mid-Market",
+      "Free",
+      "Enterprise",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        9.0,
+        7.0,
+        4.0,
+        2.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Missing accounting and payroll integrations": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "missing accounting and payroll integrations"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Missing accounting and payroll integrations",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Mid-Market",
+      "Enterprise",
+      "Free",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        3.0,
+        3.0,
+        1.0,
+        2.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        5.0,
+        1.0,
+        2.0,
+        1.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Invoice approvals are opaque": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "invoice approvals are opaque"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Invoice approvals are opaque",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Enterprise",
+      "Free",
+      "Mid-Market",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "negative",
+       "values": [
+        4.0,
+        4.0,
+        5.0,
+        2.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        1.0,
+        1.0,
+        0.0,
+        1.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   },
+   "Clean invoice templates": {
+    "spec": {
+     "type": "stacked_bar",
+     "x": "segment",
+     "y": "insights",
+     "split_by": "sentiment",
+     "filters": [
+      {
+       "field": "theme",
+       "values": [
+        "clean invoice templates"
+       ]
+      }
+     ],
+     "limit": 12,
+     "title": "Sentiment by customer segment: Clean invoice templates",
+     "since": null,
+     "until": null,
+     "resources": []
+    },
+    "result": {
+     "x": [
+      "Mid-Market",
+      "Free",
+      "Enterprise",
+      "No segment"
+     ],
+     "series": [
+      {
+       "name": "positive",
+       "values": [
+        5.0,
+        3.0,
+        1.0,
+        2.0
+       ]
+      },
+      {
+       "name": "neutral",
+       "values": [
+        0.0,
+        1.0,
+        1.0,
+        0.0
+       ]
+      }
+     ],
+     "measure": "Pain points and requests"
+    }
+   }
+  }
+ }
+}
