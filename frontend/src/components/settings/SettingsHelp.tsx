@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Card } from '@/components/ui/Card'
 
@@ -48,6 +49,15 @@ const HELP: Record<SettingsView, { title: string; points: string[] }> = {
   },
 }
 
+/** The docs page that explains each settings view in full. */
+const DOC: Record<SettingsView, string> = {
+  workspace: 'first-campaign',
+  members: 'roles-and-members',
+  campaign: 'how-scores-work',
+  integrations: 'jira-and-notion',
+  notifications: 'notifications-and-email',
+}
+
 /** A short explanation of the section being edited, in a column beside the form on wide screens (below it on a phone). */
 export function SettingsHelp({ view }: { view: SettingsView }) {
   const { title, points } = HELP[view]
@@ -58,6 +68,7 @@ export function SettingsHelp({ view }: { view: SettingsView }) {
         {points.map((p) => <li key={p}>{p}</li>)}
       </ul>
       {view === 'campaign' && <ImpactHelp />}
+      <Link to={`/docs/${DOC[view]}`} className="inline-block text-sm font-medium text-accent hover:underline">Read more in the docs</Link>
     </Card>
   )
 }

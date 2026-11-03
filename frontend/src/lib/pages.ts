@@ -5,6 +5,7 @@ export const pageLoaders = {
   signup: () => import('@/pages/Signup'),
   forgotPassword: () => import('@/pages/ForgotPassword'),
   legal: () => import('@/pages/Legal'),
+  docs: () => import('@/pages/Docs'),
   shared: () => import('@/pages/Shared'),
   invite: () => import('@/pages/Invite'),
   dashboard: () => import('@/pages/Dashboard'),

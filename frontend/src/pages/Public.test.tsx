@@ -91,6 +91,12 @@ describe('the landing page', () => {
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 
+  it('links the docs from the header and the footer', () => {
+    setup()
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+    expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+  })
+
   it('has the legal links in its footer, which Google looks for', () => {
     setup()
     const footer = screen.getByRole('contentinfo')

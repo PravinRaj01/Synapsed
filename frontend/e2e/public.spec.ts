@@ -66,6 +66,23 @@ test.describe('public pages', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412)
   })
 
+  test('the docs open from the landing page, move on with Next, and fit a phone', async ({ page, isMobile }) => {
+    const violations: string[] = []
+    page.on('pageerror', (e) => violations.push(e.message))
+    await page.goto('/')
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Docs' }).click()
+    await expect(page).toHaveURL(/\/docs$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Documentation' })).toBeVisible()
+    await page.getByRole('link', { name: 'Your first campaign' }).first().click()
+    await expect(page).toHaveURL(/\/docs\/first-campaign$/)
+    await expect(page.getByText('Step 1 of 5')).toBeVisible()
+    await page.getByRole('navigation', { name: 'Previous and next' }).getByRole('link', { name: /Next/ }).click()
+    await expect(page).toHaveURL(/\/docs\/words$/)
+    if (isMobile) await expect(page.getByRole('combobox', { name: 'Browse the docs' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(violations).toEqual([])
+  })
+
   test('privacy and terms are readable without signing in', async ({ page }) => {
     await page.goto('/privacy')
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()

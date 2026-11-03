@@ -16,6 +16,7 @@ export function PublicLayout() {
             <Link to={{ pathname: '/', hash: '#how' }} className="hover:text-ink">How it works</Link>
             <Link to={{ pathname: '/', hash: '#features' }} className="hover:text-ink">Features</Link>
             <Link to={{ pathname: '/', hash: '#trust' }} className="hover:text-ink">Your data</Link>
+            <Link to="/docs" className="hover:text-ink">Docs</Link>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
@@ -37,6 +38,7 @@ export function PublicLayout() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted sm:px-6">
           <Logo showName className="[&>span:first-child]:size-7" />
           <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link to="/docs" className="hover:text-ink">Docs</Link>
             <Link to="/privacy" className="hover:text-ink">Privacy</Link>
             <Link to="/terms" className="hover:text-ink">Terms</Link>
             <a href="https://github.com/PravinRaj01/Synapsed" className="hover:text-ink">GitHub</a>
