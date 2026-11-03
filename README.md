@@ -71,6 +71,7 @@ Open [synapsed-web.vercel.app](https://synapsed-web.vercel.app). What a visitor 
 | `/dashboard` | Your campaign's overview. A new campaign offers the demo sandbox so every screen has data to look at |
 | `/shared/<token>` | A read-only executive report or dashboard shared by a link that expires. No account needed |
 | `/invite/<token>` | An invitation to join a workspace. Signed out, it asks you to sign in and brings you back; signed in, one button joins |
+| `/docs`, `/docs/<page>` | The documentation: six groups of pages with search, an outline of each page, and previous and next links. No account needed |
 | `/privacy`, `/terms` | The privacy policy and terms |
 
 Roughly: add sources in the Vault and approve them, run the analysis, then read the problem space, arrange charts in the Insights Studio, plan on the board, and share the executive report.
@@ -342,7 +343,7 @@ Order for a first deploy:
 - **Browser:** a Content Security Policy and the usual hardening headers are set in `frontend/vercel.json`.
 - **Never:** it does not crawl; web research and community sources are fetched on request, and Hacker News and GitHub usernames are left out.
 
-The privacy policy and terms are part of the app, at `/privacy` and `/terms` (source: `frontend/src/content/legal.tsx`).
+The privacy policy and terms are part of the app, at `/privacy` and `/terms` (source: `frontend/src/content/legal.tsx`). The documentation is at `/docs` (source: `frontend/src/content/docs/`, one file per group of pages).
 
 ---
 
