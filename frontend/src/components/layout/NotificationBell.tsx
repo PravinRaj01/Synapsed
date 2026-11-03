@@ -1,8 +1,9 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { Bell, CheckCheck, ClipboardCheck, TrendingUp } from 'lucide-react'
+import { Bell, CheckCheck, ClipboardCheck, Trash2, TrendingUp, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { relativeDay } from '@/lib/dates'
-import { badgeText, bellLabel, useMarkAllRead, useNotifications } from '@/lib/notifications'
+import { badgeText, bellLabel, useClearAll, useMarkAllRead, useNotifications } from '@/lib/notifications'
 import { cn } from '@/lib/cn'
 import { useCampaign } from '@/stores/campaign'
 
@@ -11,6 +12,7 @@ export function NotificationBell() {
   const { campaignId } = useCampaign()
   const { data } = useNotifications(campaignId)
   const markRead = useMarkAllRead()
+  const clear = useClearAll()
   const navigate = useNavigate()
   if (!campaignId) return null
   const unread = data?.unread ?? 0
@@ -27,15 +29,31 @@ export function NotificationBell() {
         <Menu.Content align="end" sideOffset={8} collisionPadding={12} className="anim-menu z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-card border border-line bg-card p-2 shadow-lift">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <p className="text-sm font-semibold text-ink">Notifications</p>
-            {unread > 0 && (
-              <Menu.Item onSelect={(e) => { e.preventDefault(); markRead.mutate() }} className="flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs text-muted outline-none data-[highlighted]:bg-inner data-[highlighted]:text-ink">
-                <CheckCheck className="size-3.5" aria-hidden /> Mark all read
-              </Menu.Item>
-            )}
+            <Menu.Item aria-label="Close notifications" className="grid size-7 cursor-pointer place-items-center rounded-full text-muted outline-none data-[highlighted]:bg-inner data-[highlighted]:text-ink">
+              <X className="size-4" aria-hidden />
+            </Menu.Item>
           </div>
+          {(unread > 0 || !!data?.items.length) && (
+            <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
+              {unread > 0 && (
+                <Menu.Item onSelect={(e) => { e.preventDefault(); markRead.mutate() }} className="flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs text-muted outline-none data-[highlighted]:bg-inner data-[highlighted]:text-ink">
+                  <CheckCheck className="size-3.5" aria-hidden /> Mark all read
+                </Menu.Item>
+              )}
+              {!!data?.items.length && (
+                <Menu.Item
+                  title="Hides these for you; your teammates still see them"
+                  onSelect={(e) => { e.preventDefault(); clear.mutate(undefined, { onSuccess: () => toast.success('Notifications cleared.'), onError: (err) => toast.error(err.message) }) }}
+                  className="flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs text-muted outline-none data-[highlighted]:bg-inner data-[highlighted]:text-ink"
+                >
+                  <Trash2 className="size-3.5" aria-hidden /> Clear all
+                </Menu.Item>
+              )}
+            </div>
+          )}
           <Menu.Separator className="my-1 h-px bg-line" />
           {!data?.items.length ? (
-            <p className="px-3 py-6 text-center text-sm text-muted">Nothing new. Changes show here after each analysis.</p>
+            <p className="px-3 py-6 text-center text-sm text-muted">You&rsquo;re all caught up. New changes show here after each analysis.</p>
           ) : (
             <div className="max-h-96 overflow-y-auto">
               {data.items.map((n) => {
