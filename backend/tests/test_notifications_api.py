@@ -79,5 +79,33 @@ def test_marking_read_clears_the_count_for_that_person_only(world):
         app.dependency_overrides[current_user] = lambda: AuthUser(id=w.who.id)
 
 
+def test_clearing_hides_everything_for_that_person_only_and_new_news_shows_again(world):
+    w = world.world
+    make_spike(w)
+    clear_staged(w)
+    notify_after_run(w.who.id, w.campaign)
+    first = world.get(f"/api/v1/campaigns/{w.campaign}/notifications").json()
+    assert len(first["items"]) >= 1
+    assert world.post("/api/v1/notifications/clear").status_code == 204
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/notifications").json() == {"unread": 0, "items": []}
+    # a teammate still sees every one of them
+    with psycopg.connect(settings.database_url_admin) as admin:
+        ws = admin.execute("select workspace_id from campaigns where id = %s", (w.campaign,)).fetchone()[0]
+        mate = uuid4()
+        admin.execute("insert into workspace_members (workspace_id, user_id, role) values (%s, %s, 'researcher')", (ws, mate))
+    app.dependency_overrides[current_user] = lambda: AuthUser(id=mate)
+    try:
+        theirs = world.get(f"/api/v1/campaigns/{w.campaign}/notifications").json()
+        assert len(theirs["items"]) == len(first["items"])
+    finally:
+        app.dependency_overrides[current_user] = lambda: AuthUser(id=w.who.id)
+    # something announced afterwards shows again, as unread
+    with database.user_tx(w.who.id) as conn:
+        conn.execute("insert into resources (campaign_id, title, source_type, content, content_hash, status) values (%s, 'Waiting', 'transcript', 'x', %s, 'staged')", (w.campaign, uuid4().hex))
+    assert notify_after_run(w.who.id, w.campaign) >= 1
+    after = world.get(f"/api/v1/campaigns/{w.campaign}/notifications").json()
+    assert after["unread"] >= 1 and [n["title"] for n in after["items"]] == ["1 source is waiting for your review"]
+
+
 def test_a_campaign_you_are_not_in_is_not_found(world):
     assert world.get(f"/api/v1/campaigns/{uuid4()}/notifications").status_code == 404

@@ -23,6 +23,15 @@ export function useMarkAllRead() {
   })
 }
 
+/** Hide what is in the list for this person only; teammates still see it. */
+export function useClearAll() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/notifications/clear')),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
 export function useWeeklyEmail() {
   return useQuery({ queryKey: ['notification-prefs'], queryFn: () => unwrap(api.GET('/api/v1/notification-prefs')) })
 }
