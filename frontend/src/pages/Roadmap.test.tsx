@@ -118,6 +118,16 @@ describe('the problem space report', () => {
     expect(await screen.findByTestId('source-text')).toHaveTextContent('it times out for our biggest entity')
   })
 
+  it('offers the pain points as the other view of this page, and links an open theme to its own pain points', async () => {
+    const user = setup()
+    await ready()
+    const views = screen.getByRole('navigation', { name: 'Problem space views' })
+    expect(within(views).getByRole('link', { name: 'Themes' })).toHaveAttribute('aria-current', 'page')
+    expect(within(views).getByRole('link', { name: 'All pain points' })).toHaveAttribute('href', '/roadmap/pain-points')
+    await user.click(themeButton('Report exports time out'))
+    expect(await screen.findByRole('link', { name: 'See all 7 pain points in this theme' })).toHaveAttribute('href', '/roadmap/pain-points?theme=t1')
+  })
+
   it('says why a theme ranks where it does, with numbers that add up', async () => {
     const user = setup()
     await ready()

@@ -6,6 +6,7 @@ import { lazy, Suspense, useMemo, useState, type ComponentProps } from 'react'
 import { Link, useParams } from 'react-router'
 import { PainPointExplorer } from '@/components/explorer/PainPointExplorer'
 import { ExportBar } from '@/components/report/ExportBar'
+import { ProblemSpaceViews } from '@/components/report/ProblemSpaceViews'
 import { SegmentHeatmap } from '@/components/report/SegmentHeatmap'
 import { ThemesTable } from '@/components/report/ThemesTable'
 import { SourceViewer } from '@/components/vault/SourceViewer'
@@ -51,7 +52,7 @@ function StudioSkeleton() {
 type View = 'problem-space' | 'pain-points' | 'insights' | 'board' | 'personas' | 'executive-report'
 const HEADING: Record<View, { title: string; subtitle: string }> = {
   'problem-space': { title: 'Problem space', subtitle: 'Pain points that say the same thing are grouped into themes. Each is ranked by business impact, with the evidence behind it.' },
-  'pain-points': { title: 'Pain points', subtitle: 'Everything customers raised, one by one, with their own words. Filter it, search it, and open the source.' },
+  'pain-points': { title: 'Problem space', subtitle: 'Every pain point and request, one by one, with the customer\u2019s own words. Filter it, search it, and open the source.' }, // the same page as the themes: they are its two views
   insights: { title: 'Insights Studio', subtitle: 'Charts of what customers said. Ask for one in plain words.' },
   board: { title: 'Roadmap board', subtitle: 'A Now / Next / Later board you can drag, and turn into PRDs.' },
   personas: { title: 'Personas', subtitle: 'Who your customers are, written from the evidence.' },
@@ -136,6 +137,7 @@ export default function Roadmap() {
   return (
     <>
       {header}
+      {(tab === 'problem-space' || tab === 'pain-points') && <ProblemSpaceViews current={tab} />}
       {tab === 'insights' ? (
         <Suspense fallback={<StudioSkeleton />}>
           <InsightsStudio campaignId={campaign.id} />
