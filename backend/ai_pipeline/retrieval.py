@@ -2,8 +2,9 @@
 
 Embeddings blur feature names, error codes and short Malay words ("SSO", "eksport"), so the same
 query also runs as a keyword search (Postgres full text, the `simple` configuration so no English
-stemming gets in the way). The two ranked lists are merged with Reciprocal Rank Fusion, which
-needs no score calibration between them.
+stemming gets in the way). The source title is searched too, weighted above the passage text, and
+numbers such as ticket 5130 count as search words. The two ranked lists are merged with Reciprocal
+Rank Fusion, which needs no score calibration between them.
 """
 
 import re
@@ -40,12 +41,14 @@ VECTOR_SQL = """
 
 KEYWORD_SQL = """
     select c.id as chunk_id, c.resource_id, r.title as resource_title, c.content, c.start_offset, c.end_offset,
-           ts_rank(to_tsvector('simple', c.content), q) as rank
-    from resource_chunks c join resources r on r.id = c.resource_id, to_tsquery('simple', %(query)s) q
+           ts_rank(t.tv, q) as rank
+    from resource_chunks c join resources r on r.id = c.resource_id,
+         lateral (select setweight(to_tsvector('simple', r.title), 'A') || setweight(to_tsvector('simple', c.content), 'B') as tv) t,
+         to_tsquery('simple', %(query)s) q
     where r.campaign_id = %(campaign)s and r.status = 'approved'
       and (%(only)s::uuid[] is null or r.id = any(%(only)s::uuid[]))
-      and to_tsvector('simple', c.content) @@ q
-    order by rank desc
+      and t.tv @@ q
+    order by rank desc, c.id
     limit %(n)s
 """
 
@@ -71,7 +74,7 @@ def keyword_query(text: str) -> str | None:
     """
     seen: dict[str, None] = {}
     for word in _WORD.findall(text.lower()):
-        if len(word) >= 3 and word not in STOPWORDS and not word.isdigit() and len(word) <= MAX_KEYWORD_CHARS and "_" not in word:
+        if len(word) >= 3 and word not in STOPWORDS and len(word) <= MAX_KEYWORD_CHARS and "_" not in word:
             seen.setdefault(word)
     terms = list(seen)[:MAX_KEYWORDS]
     return " | ".join(terms) if terms else None
@@ -90,7 +93,7 @@ def fuse(vector_hits: list[Hit], keyword_hits: list[Hit], limit: int) -> list[Hi
             merged[hit.chunk_id] = existing = hit
         existing.keyword_rank = rank
         existing.score += 1 / (RRF_K + rank)
-    return sorted(merged.values(), key=lambda h: (-h.score, h.vector_rank or 999, h.keyword_rank or 999))[:limit]
+    return sorted(merged.values(), key=lambda h: (-h.score, h.vector_rank or 999, h.keyword_rank or 999, h.chunk_id))[:limit]
 
 
 def _hit(row: dict, similarity: float | None = None) -> Hit:

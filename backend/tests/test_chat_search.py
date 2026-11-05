@@ -43,7 +43,9 @@ def hit(n, text="passage", start=100, **kw):
     ("Why does SSO login fail?", "sso | login | fail"),
     ("What are the main problems with exports", "main | problems | exports"),
     ("kenapa eksport laporan gagal", "kenapa | eksport | laporan | gagal"),
-    ("x ab 12 345", None),
+    ("x ab 12", None),
+    ("What did support ticket 5130 say?", "support | ticket | 5130 | say"),
+    ("error 404 and 12 and 345", "error | 404 | 345"),
     ("", None),
     ("it's a drop; table users -- (injected) | & ! :*", "drop | table | users | injected"),
     ("SSO sso Sso", "sso"),
@@ -221,6 +223,47 @@ def test_hybrid_search_finds_by_meaning_by_exact_words_and_by_both(world):
         assert sso.keyword_rank == 1
         both = rt.hybrid_search(conn, w.campaign, "SSO login", vec(3), limit=5)
         assert both[0].resource_title == "Login ticket" and both[0].vector_rank == 1 and both[0].keyword_rank == 1
+
+
+def add_source(conn, campaign, title, text, vector):
+    rid = conn.execute(
+        "insert into resources (campaign_id, title, source_type, content, content_hash, status) "
+        "values (%s, %s, 'ticket', %s, %s, 'approved') returning id", (campaign, title, text, uuid4().hex)).fetchone()["id"]
+    cid = conn.execute(
+        "insert into resource_chunks (resource_id, chunk_index, content, start_offset, end_offset, embedding) "
+        "values (%s, 0, %s, 0, %s, %s) returning id", (rid, text, len(text), Vector(vector))).fetchone()["id"]
+    return rid, cid
+
+
+@needs_db
+def test_a_ticket_number_in_the_question_finds_that_ticket_by_keyword(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        add_source(conn, w.campaign, "Support ticket", "Ticket 4821: bank sync failed since the weekend and reconnect loops back.", vec(40, axis=8))
+        _, wanted = add_source(conn, w.campaign, "Support ticket", "Ticket 5130: export to PDF fails on any report over a month.", vec(41, axis=8))
+        add_source(conn, w.campaign, "Support ticket", "Ticket 6002: the approval screen on mobile is hard to use.", vec(42, axis=8))
+        # the number sits in the passage only (all three titles are the same), and the vector points away from all of them
+        hits = rt.hybrid_search(conn, w.campaign, "what did ticket 5130 say", vec(0, axis=12), limit=10)
+        assert next(h for h in hits if h.chunk_id == wanted).keyword_rank == 1  # vector ranks are arbitrary here: every similarity is 0
+
+
+@needs_db
+def test_a_word_that_only_appears_in_the_title_is_found_by_keyword(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        hits = rt.hybrid_search(conn, w.campaign, "interview", vec(0, axis=12), limit=5)
+        top = next(h for h in hits if h.keyword_rank == 1)
+        assert top.resource_title == "Export interview"  # "interview" is in no passage, only in this title
+
+
+@needs_db
+def test_keyword_ties_are_broken_the_same_way_every_time(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        ids = sorted(add_source(conn, w.campaign, "Duplicate note", "Invoices are approved too slowly.", vec(50 + i, axis=8))[1] for i in range(4))
+        params = {"campaign": w.campaign, "only": None, "n": 12, "query": "invoices | approved"}
+        runs = [[r["chunk_id"] for r in conn.execute(rt.KEYWORD_SQL, params).fetchall()] for _ in range(3)]
+        assert runs[0] == runs[1] == runs[2] and runs[0] == ids
 
 
 @needs_db
