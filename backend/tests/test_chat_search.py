@@ -257,6 +257,22 @@ def test_a_word_that_only_appears_in_the_title_is_found_by_keyword(world):
 
 
 @needs_db
+def test_the_stored_search_columns_follow_edits_to_a_title_and_a_passage(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        rid, cid = add_source(conn, w.campaign, "Old title", "Reconciliation takes three days.", vec(60, axis=8))
+        match = "select count(*) as n from resource_chunks c join resources r on r.id = c.resource_id where c.id = %s and ({}) @@ to_tsquery('simple', %s)"
+        assert conn.execute(match.format("c.search_tsv"), (cid, "reconciliation")).fetchone()["n"] == 1
+        assert conn.execute(match.format("r.title_tsv"), (cid, "old")).fetchone()["n"] == 1
+        conn.execute("update resources set title = 'Renamed interview' where id = %s", (rid,))
+        conn.execute("update resource_chunks set content = 'Payroll import fails every Friday.' where id = %s", (cid,))
+        assert conn.execute(match.format("r.title_tsv"), (cid, "renamed")).fetchone()["n"] == 1
+        assert conn.execute(match.format("r.title_tsv"), (cid, "old")).fetchone()["n"] == 0
+        assert conn.execute(match.format("c.search_tsv"), (cid, "payroll")).fetchone()["n"] == 1
+        assert conn.execute(match.format("c.search_tsv"), (cid, "reconciliation")).fetchone()["n"] == 0
+
+
+@needs_db
 def test_keyword_ties_are_broken_the_same_way_every_time(world):
     w = world.world
     with database.user_tx(w.who.id) as conn:

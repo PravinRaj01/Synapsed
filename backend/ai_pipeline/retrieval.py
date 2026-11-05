@@ -39,15 +39,16 @@ VECTOR_SQL = """
     limit %(n)s
 """
 
+# The terms are OR-ed, so a source matches when its title or its passage does. The text-search data is stored
+# (schema.sql section 31), and the search starts from the campaign's own sources, so its cost follows the size of the
+# campaign, not of the whole database. The title is weighted above the passage text.
 KEYWORD_SQL = """
     select c.id as chunk_id, c.resource_id, r.title as resource_title, c.content, c.start_offset, c.end_offset,
-           ts_rank(t.tv, q) as rank
-    from resource_chunks c join resources r on r.id = c.resource_id,
-         lateral (select setweight(to_tsvector('simple', r.title), 'A') || setweight(to_tsvector('simple', c.content), 'B') as tv) t,
-         to_tsquery('simple', %(query)s) q
+           ts_rank(setweight(r.title_tsv, 'A') || setweight(c.search_tsv, 'B'), q) as rank
+    from resource_chunks c join resources r on r.id = c.resource_id, to_tsquery('simple', %(query)s) q
     where r.campaign_id = %(campaign)s and r.status = 'approved'
       and (%(only)s::uuid[] is null or r.id = any(%(only)s::uuid[]))
-      and t.tv @@ q
+      and (c.search_tsv @@ q or r.title_tsv @@ q)
     order by rank desc, c.id
     limit %(n)s
 """
