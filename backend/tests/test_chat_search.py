@@ -432,16 +432,31 @@ def test_chat_language_follows_the_question(world, fakes):
 
 
 @needs_db
-def test_chat_reports_provider_and_embedding_failures_as_502(world, fakes, monkeypatch):
+def test_chat_reports_an_answer_model_failure_as_502(world, fakes):
     fakes.reply = AllProvidersFailed(["gemini: HTTP 429"])
     r = ask(world, "Why does login fail?")
     assert r.status_code == 502 and "unavailable" in r.json()["detail"]
+
+
+@needs_db
+def test_without_an_embedding_chat_and_search_fall_back_to_keywords(world, fakes, monkeypatch):
+    w = world.world
 
     def broken(text):
         raise RuntimeError("quota")
 
     monkeypatch.setattr(api, "embed_query", broken)
-    assert ask(world, "Why does login fail?").status_code == 502
+    fakes.reply = json.dumps({"answer": None, "sources": []})
+    r = ask(world, "Why does login fail?")
+    assert r.status_code == 200 and r.json()["retrieved"][0]["resource_title"] == "Login ticket"
+    rows = world.get("/api/v1/search", params={"campaign_id": w.campaign, "q": "SSO", "limit": 5}).json()
+    assert rows and rows[0]["resource_title"] == "Login ticket"
+    assert all(r["similarity"] is None and r["matched_by"] == ["keywords"] for r in rows)
+    with database.user_tx(w.who.id) as conn:
+        # no vector: every question word is searched, even ones that are common in the campaign
+        hits = rt.hybrid_search(conn, w.campaign, "login", None, limit=5)
+        assert hits and all(h.vector_rank is None and h.similarity is None for h in hits)
+        assert rt.hybrid_search(conn, w.campaign, "zzzqqq", None, limit=5) == []
 
 
 @needs_db
