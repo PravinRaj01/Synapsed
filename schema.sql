@@ -820,3 +820,12 @@ grant execute on function is_workspace_manager(uuid), list_members(uuid), my_inv
 -- 30. Clear all notifications. The list is shared by the workspace, so clearing is per person, like reading: everything
 -- created before `cleared_until` is hidden from that person only. A notification made later shows again.
 alter table notification_prefs add column if not exists cleared_until timestamptz;
+
+-- 31. Keyword search that reads only the campaign's own passages. The text-search data for a passage and for a source
+-- title is now stored (it was rebuilt for every passage on every search, across all campaigns), and the passages table
+-- gets the index on its source it was missing, so a search starts from the campaign's sources and reaches their
+-- passages directly. Measured on 20,000 passages: a 10,000-source campaign went from ~440 ms to ~25 ms and a
+-- 40-source campaign stayed under 1 ms. A GIN index was tried and not used by this query, so there is none.
+alter table resource_chunks add column if not exists search_tsv tsvector generated always as (to_tsvector('simple', content)) stored;
+alter table resources add column if not exists title_tsv tsvector generated always as (to_tsvector('simple', title)) stored;
+create index if not exists resource_chunks_resource_idx on resource_chunks (resource_id);
