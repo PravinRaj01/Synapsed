@@ -2,7 +2,7 @@ import { Eraser, Send, ShieldAlert, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
-import { matchStrength, seconds, sessionTotals, splitFootnotes, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
+import { foundBy, seconds, sessionTotals, splitFootnotes, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
 
 export type OpenSource = (resourceId: string, focus: Focus | null) => void
 
@@ -71,7 +71,7 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
                 <p className="font-medium text-ink">Passages read</p>
                 <ol className="mt-0.5 space-y-0.5">
                   {m.retrieved.map((p) => (
-                    <li key={p.n}>[{p.n}] {p.resource_title} <span className="text-muted">· {matchStrength(p.similarity)}</span></li>
+                    <li key={p.n}>[{p.n}] {p.resource_title} <span className="text-muted">· {foundBy(p.vector_rank, p.keyword_rank)}</span></li>
                   ))}
                 </ol>
               </div>

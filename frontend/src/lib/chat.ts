@@ -17,11 +17,13 @@ export type ChatMessage =
 
 // ---------------------------------------------------------------- how an answer was made
 
-/** How closely a passage matched the question, in words. Null similarity means it was found by keyword only. */
-export function matchStrength(similarity: number | null | undefined): string {
-  if (similarity == null) return 'Keyword match'
-  const percent = Math.round(similarity * 100)
-  return `${similarity >= 0.75 ? 'Close' : similarity >= 0.6 ? 'Likely' : 'Loose'} match (${percent}%)`
+/**
+ * How a passage was found, in words. A similarity score is not shown: on real campaigns right and wrong passages score
+ * almost alike, so a strength word would suggest more than the search knows. A passage found both ways is the strongest sign.
+ */
+export function foundBy(vectorRank: number | null | undefined, keywordRank: number | null | undefined): string {
+  if (vectorRank != null && keywordRank != null) return 'Meaning and keyword match'
+  return keywordRank != null ? 'Keyword match' : 'Meaning match'
 }
 
 /** A model time as people read it: "0.8 s", "12 s". */
