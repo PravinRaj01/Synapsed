@@ -250,6 +250,31 @@ def test_vector_search_keeps_looking_past_other_campaigns_and_lists_nearest_firs
 
 
 @needs_db
+def test_only_words_that_are_rare_in_the_campaign_are_searched_by_keyword(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        params = {"campaign": w.campaign, "only": None}
+        ids = [add_source(conn, w.campaign, f"Readme {i}", f"Install it with pip install package{i} on any machine.", vec(70 + i, axis=9))[0] for i in range(20)]
+        add_source(conn, w.campaign, "Readme zebra", "The zebrafish option turns on tracing.", vec(95, axis=9))
+        # "install" is in 20 of the campaign's 25 passages: over the 5% share and over the floor of 5
+        assert rt.rare_terms(conn, params, "install | zebrafish") == "zebrafish"
+        assert rt.rare_terms(conn, params, "install | pip") is None  # nothing specific left: the vector list decides alone
+        assert rt.rare_terms(conn, params, "zebrafish | package3") == "zebrafish | package3"
+        # judged on the chosen sources only: inside two of them "install" is rare, so it is kept
+        assert rt.rare_terms(conn, {"campaign": w.campaign, "only": [str(ids[0]), str(ids[1])]}, "install") == "install"
+
+
+@needs_db
+def test_a_question_of_only_common_words_gets_no_keyword_hits(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        for i in range(20):
+            add_source(conn, w.campaign, f"Readme {i}", f"Install it with pip install package{i} on any machine.", vec(70 + i, axis=9))
+        hits = rt.hybrid_search(conn, w.campaign, "how do I install with pip", vec(70, axis=9), limit=8)
+        assert hits and all(h.keyword_rank is None for h in hits)
+
+
+@needs_db
 def test_a_ticket_number_in_the_question_finds_that_ticket_by_keyword(world):
     w = world.world
     with database.user_tx(w.who.id) as conn:
