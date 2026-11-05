@@ -151,7 +151,11 @@ describe('asking', () => {
     http.POST.mockResolvedValue({
       data: answer({
         latency_ms: 2400, fallbacks: ['groq-fast: HTTP 429'], retried: true,
-        retrieved: [{ n: 1, resource_title: 'Source a', similarity: 0.82 }, { n: 2, resource_title: 'Source b', similarity: 0.64 }, { n: 3, resource_title: 'Source c', similarity: null }],
+        retrieved: [
+          { n: 1, resource_title: 'Source a', similarity: 0.82, vector_rank: 1, keyword_rank: 2 },
+          { n: 2, resource_title: 'Source b', similarity: 0.64, vector_rank: 3, keyword_rank: null },
+          { n: 3, resource_title: 'Source c', similarity: null, vector_rank: null, keyword_rank: 1 },
+        ],
       }),
     })
     const { user } = setup()
@@ -160,8 +164,9 @@ describe('asking', () => {
     const panel = screen.getByRole('group', { name: 'How this answer was made' })
     expect(within(panel).getByText('2.4 s, including a second try to quote exactly')).toBeInTheDocument()
     expect(within(panel).getByText('groq-fast: HTTP 429')).toBeInTheDocument()
-    expect(within(panel).getByText(/Source a/).textContent).toContain('Close match (82%)')
-    expect(within(panel).getByText(/Source b/).textContent).toContain('Likely match (64%)')
+    expect(within(panel).getByText(/Source a/).textContent).toContain('Meaning and keyword match')
+    expect(within(panel).getByText(/Source b/).textContent).toContain('Meaning match')
+    expect(within(panel).getByText(/Source b/).textContent).not.toContain('%')
     expect(within(panel).getByText(/Source c/).textContent).toContain('Keyword match')
     expect(within(panel).getByText('This conversation: 1 answer · 412 tokens · 2.4 s on average')).toBeInTheDocument()
   })
