@@ -143,15 +143,21 @@ def hybrid_search(
     conn: psycopg.Connection, campaign_id: UUID | str, text: str, vector, *, limit: int = 8,
     resource_ids: list[UUID | str] | None = None,
 ) -> list[Hit]:
-    """Approved chunks of the campaign (optionally only from some resources), best first."""
+    """Approved chunks of the campaign (optionally only from some resources), best first.
+
+    With vector=None (the question could not be embedded) only the keyword list runs, over every question word.
+    """
     params = {"campaign": campaign_id, "only": [str(r) for r in resource_ids] if resource_ids else None, "n": CANDIDATES}
-    # The index picks its nearest passages before the campaign filter is applied; without this a campaign that is a small
-    # share of the table gets back far fewer than CANDIDATES rows. Local to the transaction.
-    conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
-    vector_hits = [_hit(r, float(r["similarity"])) for r in conn.execute(VECTOR_SQL, {**params, "vector": Vector(vector)}).fetchall()]
-    # relaxed_order can return rows slightly out of order
-    vector_hits.sort(key=lambda h: (-h.similarity, h.chunk_id))
+    vector_hits: list[Hit] = []
+    if vector is not None:
+        # The index picks its nearest passages before the campaign filter is applied; without this a campaign that is a small
+        # share of the table gets back far fewer than CANDIDATES rows. Local to the transaction.
+        conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+        vector_hits = [_hit(r, float(r["similarity"])) for r in conn.execute(VECTOR_SQL, {**params, "vector": Vector(vector)}).fetchall()]
+        # relaxed_order can return rows slightly out of order
+        vector_hits.sort(key=lambda h: (-h.similarity, h.chunk_id))
     query = keyword_query(text)
-    query = rare_terms(conn, params, query) if query else None
+    # Without a vector list there is nothing to decide when no word is rare, so every word is searched
+    query = rare_terms(conn, params, query) if query and vector is not None else query
     keyword_hits = [_hit(r) for r in conn.execute(KEYWORD_SQL, {**params, "query": query}).fetchall()] if query else []
     return fuse(vector_hits, keyword_hits, limit)

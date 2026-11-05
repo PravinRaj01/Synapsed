@@ -60,8 +60,9 @@ def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: in
     try:
         vector = embed_query(text)
     except Exception as exc:
-        logger.warning("Query embedding failed: %s", exc)
-        raise HTTPException(502, "Search is unavailable right now. Try again shortly.") from exc
+        # Keyword search needs no embedding: answer from exact-word matches instead of failing
+        logger.warning("Query embedding failed, searching by keyword only: %s", exc)
+        vector = None
     with user_tx(user_id) as conn:
         return hybrid_search(conn, campaign_id, text, vector, limit=limit, resource_ids=source_ids)
 
