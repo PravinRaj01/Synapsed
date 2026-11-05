@@ -236,6 +236,20 @@ def add_source(conn, campaign, title, text, vector):
 
 
 @needs_db
+def test_vector_search_keeps_looking_past_other_campaigns_and_lists_nearest_first(world):
+    w = world.world
+    with database.user_tx(w.who.id) as conn:
+        assert conn.execute("show hnsw.iterative_scan").fetchone()["hnsw.iterative_scan"] == "off"
+        hits = rt.hybrid_search(conn, w.campaign, "nothing searchable here", vec(3), limit=8)
+        # on for this transaction only (user_tx opens a new one each time)
+        assert conn.execute("show hnsw.iterative_scan").fetchone()["hnsw.iterative_scan"] == "relaxed_order"
+        by_vector = sorted((h for h in hits if h.vector_rank), key=lambda h: h.vector_rank)
+        assert [h.similarity for h in by_vector] == sorted((h.similarity for h in by_vector), reverse=True)
+    with database.user_tx(w.who.id) as conn:
+        assert conn.execute("show hnsw.iterative_scan").fetchone()["hnsw.iterative_scan"] == "off"
+
+
+@needs_db
 def test_a_ticket_number_in_the_question_finds_that_ticket_by_keyword(world):
     w = world.world
     with database.user_tx(w.who.id) as conn:
