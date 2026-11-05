@@ -18,6 +18,12 @@ RRF_K = 60
 CANDIDATES = 12  # taken from each list before fusing
 MAX_KEYWORDS = 12
 MAX_KEYWORD_CHARS = 40
+# A query word is only searched by keyword when it is rare in the campaign: found in at most RARE_SHARE of its passages
+# or in at most RARE_FLOOR of them (so a small campaign keeps its product terms). Judged on a sample of TERM_SAMPLE
+# passages, which is exact for small campaigns and keeps the cost flat for large ones.
+RARE_SHARE = 0.05
+RARE_FLOOR = 5
+TERM_SAMPLE = 300
 
 # Words that match nearly every chunk: dropped from the keyword query so real terms decide the ranking.
 STOPWORDS = {
@@ -53,6 +59,24 @@ KEYWORD_SQL = """
     limit %(n)s
 """
 
+# How many sampled passages (title or text) contain each query word. Ordering by a hash of the id gives an unbiased sample
+# and, unlike "order by c.id", makes the planner start from the campaign instead of walking the whole table's id index.
+TERM_COUNT_SQL = """
+    with sample as (
+        select c.search_tsv as tv, r.title_tsv as tt
+        from resource_chunks c join resources r on r.id = c.resource_id
+        where r.campaign_id = %(campaign)s and r.status = 'approved'
+          and (%(only)s::uuid[] is null or r.id = any(%(only)s::uuid[]))
+        order by hashtext(c.id::text)
+        limit %(sample)s
+    )
+    select t.term, count(*) filter (where s.tv @@ q.q or s.tt @@ q.q) as found, count(*) as sampled
+    from unnest(%(terms)s::text[]) as t(term)
+    cross join lateral (select to_tsquery('simple', t.term) as q) q
+    cross join sample s
+    group by t.term
+"""
+
 
 @dataclass
 class Hit:
@@ -79,6 +103,19 @@ def keyword_query(text: str) -> str | None:
             seen.setdefault(word)
     terms = list(seen)[:MAX_KEYWORDS]
     return " | ".join(terms) if terms else None
+
+
+def rare_terms(conn: psycopg.Connection, params: dict, query: str) -> str | None:
+    """The words of a keyword_query that are rare in the campaign (see RARE_SHARE), or None when none are.
+
+    Common words ("install", "using") match most passages and add noise to the fusion, so the vector list decides alone
+    when nothing in the question is specific.
+    """
+    terms = query.split(" | ")
+    rows = conn.execute(TERM_COUNT_SQL, {"campaign": params["campaign"], "only": params["only"], "sample": TERM_SAMPLE, "terms": terms}).fetchall()
+    keep = {r["term"] for r in rows if r["found"] <= max(RARE_SHARE * r["sampled"], RARE_FLOOR)}
+    kept = [t for t in terms if t in keep]
+    return " | ".join(kept) if kept else None
 
 
 def fuse(vector_hits: list[Hit], keyword_hits: list[Hit], limit: int) -> list[Hit]:
@@ -115,5 +152,6 @@ def hybrid_search(
     # relaxed_order can return rows slightly out of order
     vector_hits.sort(key=lambda h: (-h.similarity, h.chunk_id))
     query = keyword_query(text)
+    query = rare_terms(conn, params, query) if query else None
     keyword_hits = [_hit(r) for r in conn.execute(KEYWORD_SQL, {**params, "query": query}).fetchall()] if query else []
     return fuse(vector_hits, keyword_hits, limit)
