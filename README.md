@@ -48,7 +48,7 @@
 | **Analysis** | An agent pipeline reads each approved source, extracts pain points and feature requests, checks every quote against the stored text, groups them into themes and ranks them. The run streams its steps as they happen. |
 | **Business Impact and ICE** | A theme's impact is segment weight times severity, so the customer groups you value count more. Roadmap items are scored Impact x Confidence x Ease. |
 | **Roadmap board** | A Now / Next / Later board you can drag, with a PRD that can be drafted for any card. A PRD's evidence section is built from the stored quotes, not written by the model. |
-| **Chat with your data** | Ask a question and get an answer with numbered citations that open the source passage. Retrieval combines vector search and keyword search. |
+| **Chat with your data** | Ask a question and get an answer with numbered citations that open the source passage. Retrieval combines vector search and keyword search, and each passage read is labelled by how it was found. |
 | **Personas (optional)** | One persona per customer segment, written from that segment's own evidence. You can talk to one in chat, and personas show up in PRDs, roadmap cards and the executive report. Nothing depends on them. |
 | **Insights Studio** | Charts built from a validated spec (the model picks from fixed lists and never writes SQL). Up to 20 dashboards per campaign as tabs, each with its last 20 saved versions, and your own arrangement on top. Export one as a `.synds` file and import it into another campaign or workspace. |
 | **Scenario** | A weekly trend forecast and a what-if on segment weights, labelled as estimates, plus a list of themes that changed lately. |
@@ -153,7 +153,7 @@ The model is used where language is the job, and kept out of the numbers.
 | Business Impact, ICE, health score, forecast, anomalies | Plain code | The same data always gives the same numbers |
 | Summaries and forecast narrative | Model, then checked | Text that states a figure not in the data is dropped |
 | Persona quotes and PRD evidence | Real stored quotes attached in code | The model only picks evidence numbers |
-| Search | Vectors plus Postgres full text, merged with Reciprocal Rank Fusion | Embeddings blur feature names and short Malay words, keywords catch them |
+| Search | Vectors plus Postgres full text over passage text and source titles, merged with Reciprocal Rank Fusion. Keywords are used only for words that are rare in the campaign, the vector search keeps looking past other campaigns' passages, and if the question can't be embedded it falls back to keywords alone | Embeddings blur feature names and short Malay words, keywords catch them; common words ("install", "using") match everything and would push the right source down |
 
 A request goes down a provider chain (`groq-fast, gemini, sealion` for English, `gemini, sealion, groq-fast` otherwise). A provider is skipped when it is not configured, cooling down after a rate limit, or would have to wait too long, and is abandoned for the next one on errors or an empty reply.
 
