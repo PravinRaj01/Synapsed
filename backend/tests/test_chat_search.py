@@ -388,7 +388,7 @@ def test_models_that_failed_first_are_reported(world, fakes):
 @needs_db
 def test_no_matching_sources_reports_no_model_time(world, fakes):
     body = ask(world, "Anything?", source_ids=[world.world.ids.foreign]).json()
-    assert (body["latency_ms"], body["fallbacks"], body["retried"]) == (0, [], False)
+    assert (body["latency_ms"], body["fallbacks"], body["retried"], body["keyword_only"]) == (0, [], False, False)
 
 
 @needs_db
@@ -458,6 +458,7 @@ def test_without_an_embedding_chat_and_search_fall_back_to_keywords(world, fakes
     fakes.reply = json.dumps({"answer": None, "sources": []})
     r = ask(world, "Why does login fail?")
     assert r.status_code == 200 and r.json()["retrieved"][0]["resource_title"] == "Login ticket"
+    assert r.json()["keyword_only"] is True
     rows = world.get("/api/v1/search", params={"campaign_id": w.campaign, "q": "SSO", "limit": 5}).json()
     assert rows and rows[0]["resource_title"] == "Login ticket"
     assert all(r["similarity"] is None and r["matched_by"] == ["keywords"] for r in rows)

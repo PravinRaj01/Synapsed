@@ -12,7 +12,7 @@ export type Passage = components['schemas']['RetrievedOut']
 
 export type ChatMessage =
   | { id: string; role: 'user'; content: string }
-  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean; asked: AskedGroup | null }
+  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean; keywordOnly: boolean; asked: AskedGroup | null }
   | { id: string; role: 'error'; content: string }
 
 // ---------------------------------------------------------------- how an answer was made
@@ -107,7 +107,7 @@ export function useDeepChat(campaignId: string | null | undefined, sourceIds: st
       const r = await mutation.mutateAsync({ text: question, history })
       add(campaignId, {
         id: nextId(), role: 'assistant', refused: r.refused, citations: r.citations, model: r.model, tokens: r.tokens, passages: r.retrieved.length,
-        retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false, asked: r.asked ?? null,
+        retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false, keywordOnly: r.keyword_only ?? false, asked: r.asked ?? null,
         content: r.refused ? (r.message ?? 'I could not find this in your approved sources.') : (r.answer ?? ''),
       })
     } catch (e) {
