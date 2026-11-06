@@ -8,6 +8,7 @@ import pytest
 
 from app.api import digest
 from app.core.config import Settings, get_settings
+from app.core.database import get_pool
 from app.mailer import MailNotConfigured, render_digest, unsubscribe_token, valid_unsubscribe
 from app.main import app
 
@@ -31,6 +32,9 @@ def mailbox(world, monkeypatch):  # noqa: F811
             (w.who.id, f"dana-{w.who.id}@example.com"))
     sent = []
     monkeypatch.setattr(digest, "send_mail", lambda settings, to, subject, html, text: sent.append((to, subject, html, text)))
+    # send_digests runs for everyone who opted in, and the database is shared: real people get nothing and keep their data
+    real_build = digest.build_digest
+    monkeypatch.setattr(digest, "build_digest", lambda user_id: real_build(user_id) if user_id == w.who.id else [])
     app.dependency_overrides[get_settings] = lambda: SETTINGS
     yield sent
     app.dependency_overrides.pop(get_settings, None)
@@ -41,6 +45,12 @@ def mailbox(world, monkeypatch):  # noqa: F811
 
 def turn_on(world, on=True):
     return world.put("/api/v1/notification-prefs", json={"weekly_email": on})
+
+
+def other_recipients(world):
+    """People other than the test user who opted in on this database (their digests are not built, see the fixture)."""
+    with get_pool().connection() as conn:
+        return sum(1 for p in conn.execute("select user_id from digest_recipients()").fetchall() if p["user_id"] != world.world.who.id)
 
 
 def test_the_setting_is_off_until_turned_on(world):
@@ -68,7 +78,7 @@ def test_no_email_when_there_is_nothing_to_say(world, mailbox):
         admin.execute("delete from insights where campaign_id = %s", (w.campaign,))
         admin.execute("delete from resources where campaign_id = %s and status = 'staged'", (w.campaign,))
     result = digest.send_digests(SETTINGS)
-    assert (result["sent"], result["skipped"]) == (0, 1) and mailbox == []
+    assert (result["sent"], result["skipped"]) == (0, 1 + other_recipients(world)) and mailbox == []
 
 
 def test_the_unsubscribe_link_turns_it_off_and_a_forged_one_does_not(world, mailbox):
@@ -86,7 +96,7 @@ def test_the_scheduled_call_needs_the_secret(world, mailbox):
     assert world.post("/api/v1/cron/weekly-digest").status_code == 401
     assert world.post("/api/v1/cron/weekly-digest", headers={"Authorization": "Bearer wrong"}).status_code == 401
     ok = world.post("/api/v1/cron/weekly-digest", headers={"Authorization": f"Bearer {SETTINGS.cron_secret}"})
-    assert ok.status_code == 200 and ok.json()["recipients"] == 0
+    assert ok.status_code == 200 and ok.json()["recipients"] == other_recipients(world) and mailbox == []
 
 
 def test_without_a_cron_secret_the_call_is_always_refused(world):
