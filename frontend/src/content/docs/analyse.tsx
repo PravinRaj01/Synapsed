@@ -73,7 +73,7 @@ export const ANALYSE: DocGroup = {
         {
           id: 'search',
           title: 'Search and matching',
-          body: <p>Meaning is compared with embeddings, which blur feature names and short Malay words. Search therefore also uses keyword matching and merges the two lists.</p>,
+          body: <p>Meaning is compared with embeddings, which blur feature names and short Malay words. Search therefore also matches keywords, in the passage text and in the source title, and merges the two lists. Only words that are rare in your campaign are matched by keyword: a common word such as &ldquo;install&rdquo; would match almost every passage and push the right source down, so when nothing in the question is specific, meaning decides alone. If the question can&rsquo;t be embedded (for example the embedding service is down), search falls back to keywords only instead of failing. Chat shows how each passage it read was found: by meaning, by keywords, or both.</p>,
         },
       ],
     },
