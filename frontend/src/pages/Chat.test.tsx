@@ -171,6 +171,17 @@ describe('asking', () => {
     expect(within(panel).getByText('This conversation: 1 answer · 412 tokens · 2.4 s on average')).toBeInTheDocument()
   })
 
+  it('says so when search could only use exact words, and not otherwise', async () => {
+    http.POST.mockResolvedValueOnce({ data: answer() })
+    const { user } = setup()
+    await ask(user, 'What breaks for big accounts?')
+    await screen.findByTestId('telemetry')
+    expect(screen.queryByText(/Search by meaning was unavailable/)).not.toBeInTheDocument()
+    http.POST.mockResolvedValueOnce({ data: answer({ keyword_only: true }) })
+    await ask(user, 'And for small accounts?')
+    expect(await screen.findByText(/Search by meaning was unavailable, so the passages were found by exact words only/)).toBeInTheDocument()
+  })
+
   it('uses only the ticked sources, and asks for one to be ticked when none are', async () => {
     http.POST.mockResolvedValue({ data: answer() })
     const { user } = setup()

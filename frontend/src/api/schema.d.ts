@@ -2399,6 +2399,11 @@ export interface components {
             fallbacks: string[];
             /** Retried */
             retried: boolean;
+            /**
+             * Keyword Only
+             * @default false
+             */
+            keyword_only: boolean;
         };
         /** ChatRequest */
         ChatRequest: {

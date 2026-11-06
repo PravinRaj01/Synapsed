@@ -56,7 +56,8 @@ def call_llm(messages: list[dict], language: str | None) -> Completion:
     return complete(messages, chain_for(language), max_tokens=900)
 
 
-def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: int) -> list[Hit]:
+def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: int) -> tuple[list[Hit], bool]:
+    """The best passages, and whether the search had to run on keywords only (the question could not be embedded)."""
     try:
         vector = embed_query(text)
     except Exception as exc:
@@ -64,7 +65,7 @@ def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: in
         logger.warning("Query embedding failed, searching by keyword only: %s", exc)
         vector = None
     with user_tx(user_id) as conn:
-        return hybrid_search(conn, campaign_id, text, vector, limit=limit, resource_ids=source_ids)
+        return hybrid_search(conn, campaign_id, text, vector, limit=limit, resource_ids=source_ids), vector is None
 
 
 def _persona_sources(user_id: UUID, campaign_id: UUID, persona_id: UUID, checklist: list[UUID] | None) -> tuple[dict, list[UUID]]:
@@ -129,6 +130,7 @@ class ChatOut(BaseModel):
     latency_ms: int  # the model calls behind this answer, added up (0 when none was made)
     fallbacks: list[str]  # models that failed before the one that answered, e.g. "groq-fast: HTTP 429"
     retried: bool  # the first reply could not be grounded, so the model was asked once more
+    keyword_only: bool = False  # the question could not be embedded, so passages were found by exact words only
 
 
 class SearchHitOut(BaseModel):
@@ -160,8 +162,8 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
         persona, source_ids = _persona_sources(user.id, req.campaign_id, req.persona_id, req.source_ids)
     refusal = chat_logic.persona_refusal(persona["segment"]) if persona else chat_logic.REFUSAL
     asked = {"persona": persona["name"], "segment": persona["segment"]} if persona else None
-    hits = _retrieve(user.id, req.campaign_id, req.question, source_ids, CONTEXT_CHUNKS) if not (persona and not source_ids) else []
-    base = {"asked": asked, "retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0, "latency_ms": 0, "fallbacks": [], "retried": False}
+    hits, keyword_only = _retrieve(user.id, req.campaign_id, req.question, source_ids, CONTEXT_CHUNKS) if not (persona and not source_ids) else ([], False)
+    base = {"asked": asked, "keyword_only": keyword_only, "retrieved": [_describe(n, h) for n, h in enumerate(hits, start=1)], "model": None, "tokens": 0, "latency_ms": 0, "fallbacks": [], "retried": False}
     if not hits:
         return {**base, "answer": None, "refused": True, "reason": "no_sources", "message": refusal, "citations": []}
 
@@ -204,7 +206,7 @@ def search(
 ):
     """Hybrid search over approved sources: passages that match by meaning or by exact words."""
     require_campaign(user.id, campaign_id)
-    hits = _retrieve(user.id, campaign_id, q, source_ids, limit)
+    hits, _ = _retrieve(user.id, campaign_id, q, source_ids, limit)
     return [{
         "chunk_id": h.chunk_id, "resource_id": h.resource_id, "resource_title": h.resource_title,
         "snippet": h.content[:SNIPPET_CHARS], "start_offset": h.start_offset, "end_offset": h.end_offset,

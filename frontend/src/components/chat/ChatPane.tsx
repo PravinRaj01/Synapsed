@@ -1,4 +1,4 @@
-import { Eraser, Send, ShieldAlert, Users } from 'lucide-react'
+import { Eraser, Send, SearchX, ShieldAlert, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
@@ -35,6 +35,11 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
       {m.asked && (
         <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
           <Users className="size-3.5" aria-hidden /> Answering from {m.asked.segment} customers' feedback
+        </p>
+      )}
+      {m.keywordOnly && (
+        <p className="mb-1 flex items-start gap-1.5 text-xs font-medium text-warning">
+          <SearchX className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Search by meaning was unavailable, so the passages were found by exact words only. Try again in a moment for a fuller answer.
         </p>
       )}
       <p className="whitespace-pre-wrap">
