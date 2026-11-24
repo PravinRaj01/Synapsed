@@ -32,6 +32,7 @@ from app.api.sources import router as sources_router
 from app.api.workspaces import router as workspaces_router
 from app.core import database, name_models
 from app.core.config import get_settings
+from app.core.cpu_timing import CpuTiming
 
 logger = logging.getLogger("synapsed")
 
@@ -57,6 +58,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(CpuTiming)  # outermost, so CORS preflights are measured too
 
 
 app.include_router(canvases_router)
