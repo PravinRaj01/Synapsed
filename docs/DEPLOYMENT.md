@@ -78,16 +78,15 @@ If sign-in is ever locked out by it, remove `TURNSTILE_SECRET_KEY` and redeploy:
 
 ## Testing without using Vercel's CPU
 
-Vercel Hobby includes 4 hours of Active CPU a month for the whole team, and browser tests against the deployed API used it up once. Run the API on your own machine and point the tests at it:
+Vercel Hobby includes 4 hours of Active CPU a month for the whole team, and development and browser tests against the deployed API used it up twice. Both now use an API on your own machine by default: `frontend/.env.example` sets `VITE_API_URL=http://localhost:8000`, and Playwright starts its dev server with that address unless `E2E_API_URL` names another.
 
 ```
 cd backend
 .venv\Scripts\python -m uvicorn app.main:app --port 8000        # needs backend/.env
 cd ../frontend
-$env:E2E_API_URL = 'http://localhost:8000'                        # PowerShell; bash: export E2E_API_URL=...
 npx playwright test e2e/vault.spec.ts --project=desktop
 ```
-The tests still sign in through Neon Auth and use the Neon database, so nothing differs but where the API's code runs. Keep runs against the deployed site (`E2E_BASE_URL=https://synapsed-web.vercel.app`) to one short check after a merge. The API itself is trimmed for the allowance: the name models are not loaded at startup, PyTorch runs on one thread and the Malay model is compressed to int8 (`PII_MALAY_INT8=false` turns that off).
+Playwright reuses a dev server that is already running on port 5173, with whatever API that server was started with; stop it first if your `.env.local` still points at the deployed API. The tests still sign in through Neon Auth and use the Neon database, so nothing differs but where the API's code runs. Keep runs against the deployed site (`E2E_BASE_URL=https://synapsed-web.vercel.app`) to one short check after a merge. The API itself is trimmed for the allowance: the name models are not loaded at startup, PyTorch runs on one thread and the Malay model is compressed to int8 (`PII_MALAY_INT8=false` turns that off).
 
 ## Limits to know about (Vercel Hobby)
 
