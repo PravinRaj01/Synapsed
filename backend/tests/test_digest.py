@@ -124,4 +124,4 @@ def test_the_email_lists_changes_themes_and_waiting_sources_and_escapes_names():
 def test_sending_without_a_mailbox_login_is_reported():
     from app.mailer import send_mail
     with pytest.raises(MailNotConfigured):
-        send_mail(Settings(), "a@b.c", "s", "<p>h</p>", "h")
+        send_mail(Settings(smtp_username="", smtp_password=""), "a@b.c", "s", "<p>h</p>", "h")

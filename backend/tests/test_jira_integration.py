@@ -111,7 +111,7 @@ def test_state_is_signed_and_expires():
 # ---------------------------------------------------------------- Atlassian client (pure)
 
 def test_server_needs_every_atlassian_setting():
-    assert jira.available(SETTINGS) and not jira.available(Settings()) and not jira.available(SETTINGS.model_copy(update={"integrations_secret_key": ""}))
+    assert jira.available(SETTINGS) and not jira.available(Settings(atlassian_client_id="")) and not jira.available(SETTINGS.model_copy(update={"integrations_secret_key": ""}))
 
 
 def test_the_sign_in_link_asks_for_offline_access_and_carries_the_state():
@@ -439,7 +439,7 @@ def test_deleting_a_workspace_removes_its_connection(world):
 @needs_db
 def test_a_server_without_the_atlassian_app_says_so(world, monkeypatch):
     w = world.world
-    monkeypatch.setattr(api, "get_settings", lambda: Settings())
+    monkeypatch.setattr(api, "get_settings", lambda: Settings(atlassian_client_id=""))
     status = world.get(w.base).json()["jira"]
     assert status["available"] is False and status["status"] == "not_connected"
     assert world.post(f"{w.base}/jira/connect", json={"origin": ORIGIN}).status_code == 503
