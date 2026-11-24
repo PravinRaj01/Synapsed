@@ -85,7 +85,7 @@ def fake(monkeypatch):
 # ---------------------------------------------------------------- the client (pure)
 
 def test_server_needs_every_notion_setting():
-    assert notion.available(SETTINGS) and not notion.available(Settings()) and not notion.available(SETTINGS.model_copy(update={"integrations_secret_key": ""}))
+    assert notion.available(SETTINGS) and not notion.available(Settings(notion_client_id="")) and not notion.available(SETTINGS.model_copy(update={"integrations_secret_key": ""}))
     assert not notion.available(SETTINGS.model_copy(update={"notion_client_secret": ""}))
 
 
@@ -428,7 +428,7 @@ def test_disconnecting_forgets_the_connection(world):
 @needs_db
 def test_an_unconfigured_server_says_so(world, monkeypatch):
     w = world.world
-    monkeypatch.setattr(api, "get_settings", lambda: Settings())
+    monkeypatch.setattr(api, "get_settings", lambda: Settings(notion_client_id=""))
     assert status_of(world)["available"] is False
     assert world.post(f"{w.base}/notion/connect", json={"origin": ORIGIN}).status_code == 503
 
