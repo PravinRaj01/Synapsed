@@ -222,10 +222,10 @@ cp .env.example .env                                           # then fill in th
 cd frontend
 npm install
 cp .env.example .env.local
-VITE_API_URL=http://localhost:8000 npm run dev    # PowerShell: $env:VITE_API_URL = 'http://localhost:8000'; npm run dev
+npm run dev
 ```
 
-The app opens at `http://localhost:5173`. `.env.example` points at the deployed API, so set `VITE_API_URL` to use your own. `npm run api:types` regenerates `src/api/schema.d.ts` from a running API's OpenAPI document.
+The app opens at `http://localhost:5173` and talks to the API on `http://localhost:8000`, as `.env.example` sets. Keep it that way: the deployed API's CPU allowance is small and shared. `npm run api:types` regenerates `src/api/schema.d.ts` from a running API's OpenAPI document.
 
 ### Environment variables
 
@@ -269,8 +269,8 @@ cd backend && .venv/Scripts/python -m pytest
 # Frontend: type check, lint, unit tests
 cd frontend && npm run typecheck && npm run lint && npm test
 
-# End to end, against an API on your own machine
-cd frontend && E2E_API_URL=http://localhost:8000 npx playwright test --project=desktop
+# End to end, against the API on your own machine (http://localhost:8000 unless E2E_API_URL says otherwise)
+cd frontend && npx playwright test --project=desktop
 ```
 
 Endpoint tests create their own workspace on the database and delete it afterwards, and they skip themselves when the database variables are not set. Signed-in end-to-end journeys also need `E2E_EMAIL` and `E2E_PASSWORD`; without them those tests are skipped.
