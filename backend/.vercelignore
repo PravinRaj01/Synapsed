@@ -8,4 +8,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 tests/
-.git/
+# Not .git/: the build's skip check (git diff) needs it, and the image is built from backend/ alone, so it never
+# reaches the image.
