@@ -57,6 +57,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=86_400,  # browsers may reuse a preflight answer for a day (Chrome caps it at 2 h); each one costs CPU
 )
 app.add_middleware(CpuTiming)  # outermost, so CORS preflights are measured too
 
