@@ -9,6 +9,9 @@ It detects names only; the callers keep a review notice on its results. Tamil is
 """
 
 import re
+import sys
+import threading
+from contextlib import contextmanager
 from functools import lru_cache
 from typing import Callable, Iterator
 
@@ -24,13 +27,36 @@ Span = tuple[int, int]
 _WORD = re.compile(r"\S+")
 _EDGE_PUNCT = ".,;:!?()[]{}\"'“”‘’…"
 
+_TORCH_MODULES = ("torch", "transformers")
+_import_lock = threading.Lock()  # held while torch is hidden, and while this module imports it
+
+
+@contextmanager
+def without_torch():
+    """Make `import torch` and `import transformers` fail inside the block, unless they are already loaded.
+
+    Presidio imports both for optional recognizers we never use (about 3.5 s of CPU on every new instance) and copes
+    when they are missing. The lock keeps a Malay model that loads at the same moment from seeing them hidden.
+    """
+    with _import_lock:
+        hidden = [name for name in _TORCH_MODULES if name not in sys.modules]
+        for name in hidden:
+            sys.modules[name] = None  # type: ignore[assignment]  # None makes the import raise ImportError
+        try:
+            yield
+        finally:
+            for name in hidden:
+                if name in sys.modules and sys.modules[name] is None:
+                    del sys.modules[name]
+
 
 @lru_cache
 def _malay():
     import warnings
 
-    import torch
-    from transformers import AutoModelForTokenClassification, AutoTokenizer
+    with _import_lock:
+        import torch
+        from transformers import AutoModelForTokenClassification, AutoTokenizer
 
     # One thread: the server has one vCPU, and the host bills the CPU time of every thread, so spreading a small
     # model over many cores multiplies the bill (measured: 2.4 s vs 0.25 s of CPU for the same 4 KB of text).
@@ -75,9 +101,9 @@ def redact_spans(text: str, spans: list[Span], token: str = "<PERSON>") -> tuple
 
 
 def malay_person_spans(text: str) -> list[Span]:
-    import torch
-
     tokenizer, model = _malay()
+    import torch  # after _malay(), which imports it under the lock
+
     words = [(m.start(), m.end()) for m in _WORD.finditer(text)]
     flagged: list[Span] = []
     for first in range(0, len(words), MALAY_WINDOW_WORDS):
