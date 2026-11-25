@@ -49,3 +49,17 @@ def test_detector_routing_and_the_off_switch(monkeypatch):
 
 def test_malay_label_id_is_person():
     assert nm.MALAY_PERSON_LABEL_ID == 4
+
+
+def test_without_torch_hides_unloaded_modules_only_inside_the_block(monkeypatch):
+    import importlib
+    import sys
+
+    monkeypatch.setattr(nm, "_TORCH_MODULES", ("tabnanny", "json"))  # stand-ins: one not loaded yet, one loaded
+    sys.modules.pop("tabnanny", None)
+    import json
+    with nm.without_torch():
+        with pytest.raises(ImportError):
+            importlib.import_module("tabnanny")
+        assert importlib.import_module("json") is json  # already loaded: left alone
+    assert importlib.import_module("tabnanny")  # importable again afterwards

@@ -151,3 +151,15 @@ def test_languages_without_a_model_still_get_the_review_notice(monkeypatch):
     thai = "ฉันต้องการข้อมูลเพิ่มเติมเกี่ยวกับการจัดการขยะในร้านอาหารของเรา กรุณาติดต่อ test@example.com"
     result = scrub_pii(thai)
     assert result.engine == "regex" and "English and Malay" in result.notice
+
+
+def test_english_scrubbing_never_loads_torch():
+    """Presidio imports torch for recognizers we do not use; loading it cost about 5 s of CPU per new instance."""
+    import subprocess
+    import sys
+
+    code = ("import sys; from app.core.pii_shield import scrub_pii; "
+            "r = scrub_pii('Ask Sarah Connor about the export, she owns it.'); "
+            "print('<PERSON>' in r.text, r.engine, 'torch' in sys.modules, 'transformers' in sys.modules)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["True", "presidio", "False", "False"]
