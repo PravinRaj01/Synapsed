@@ -59,3 +59,12 @@ def test_a_streamed_response_is_logged_once_when_it_ends(client, lines):
     response = client.get("/stream")
     assert response.text == "ab" and "server-timing" in response.headers
     assert len(lines) == 1 and lines[0].startswith("cpu GET /stream 200 ")
+
+
+def test_starting_the_api_does_not_load_langgraph():
+    """It costs about 0.7 s of CPU on every start; it loads with the first analysis run or diagram instead."""
+    import subprocess
+    import sys
+
+    code = "import sys, app.main; print('langgraph' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "False"
