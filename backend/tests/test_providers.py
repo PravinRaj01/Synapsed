@@ -255,3 +255,35 @@ def test_tool_conversation_messages_can_be_estimated(net):
     ]
     net({"groq": [reply("done")]})
     assert p.complete(history, ["groq-fast"], settings=settings(), tools=TOOLS).text == "done"
+
+
+# ---------------------------------------------------------------- the HTTP client behind _post
+
+class FakeClient:
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), 0
+
+    def post(self, url, json, headers):
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def test_model_calls_share_one_client():
+    assert p._http() is p._http()  # one client, so its connections are reused
+
+
+def test_a_stale_connection_is_tried_once_more(monkeypatch):
+    client = FakeClient(httpx.RemoteProtocolError("Server disconnected"), reply("ok"))
+    monkeypatch.setattr(p, "_http", lambda: client)
+    assert p._post("https://api.groq.com/x", {}, "k").status_code == 200 and client.calls == 2
+
+
+def test_a_timeout_is_not_retried(monkeypatch):
+    client = FakeClient(httpx.ReadTimeout("slow"), reply("ok"))  # the provider may be working on it: move on instead
+    monkeypatch.setattr(p, "_http", lambda: client)
+    with pytest.raises(httpx.ReadTimeout):
+        p._post("https://api.groq.com/x", {}, "k")
+    assert client.calls == 1

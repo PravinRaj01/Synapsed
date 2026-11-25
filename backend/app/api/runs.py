@@ -19,7 +19,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ai_pipeline.analysis.graph import default_deps, run_analysis
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from app.api.common import CONTRIBUTOR_ROLES, require_campaign, require_campaign_role
@@ -52,8 +51,17 @@ class AnalyzeRequest(BaseModel):
     origin: AnalysisOrigin | None = None
 
 
+# The graph module imports langgraph (about 0.7 s of CPU), so it loads on the first run, not on every API start.
+def run_analysis(*args, **kwargs):
+    from ai_pipeline.analysis.graph import run_analysis as run
+
+    return run(*args, **kwargs)
+
+
 def make_deps(user_id: str, campaign_id: str, run_id: str) -> Deps:
     """The real model and embedding calls; tests replace this."""
+    from ai_pipeline.analysis.graph import default_deps
+
     return default_deps(user_id, campaign_id, run_id)
 
 

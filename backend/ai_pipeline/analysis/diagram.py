@@ -7,8 +7,6 @@ it is added as a virtual node with a loop to and from `cluster`.
 
 from functools import lru_cache
 
-from ai_pipeline.analysis.graph import build_graph
-
 # kind: how the step works. code = plain code, llm = one model call, agent = a tool-calling loop, store = database
 NODE_INFO: dict[str, dict] = {
     "source": {"label": "Data source", "kind": "code", "description": "Approved interviews, tickets, surveys and scraped pages."},
@@ -30,6 +28,8 @@ ALIASES = {START: "source", END: "dashboard"}
 @lru_cache
 def describe() -> dict:
     """{"nodes": [...], "edges": [...]} in pipeline order, plus the Mermaid text."""
+    from ai_pipeline.analysis.graph import build_graph  # imports langgraph: only when the diagram is asked for
+
     graph = build_graph().get_graph()
     names = [ALIASES.get(n, n) for n in graph.nodes]
     edges = [{"source": ALIASES.get(e.source, e.source), "target": ALIASES.get(e.target, e.target),
