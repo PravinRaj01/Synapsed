@@ -67,28 +67,32 @@ export function useRefreshVault() {
     )
 }
 
+/** Just the source list: what a bulk action or an analysis batch refreshes as it goes, before one full refresh at the end. */
+export function useRefreshSources() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: ['sources'] })
+}
+
+/** One source at a time with no refresh; the hooks below add it, and bulk runs refresh once at the end instead. */
+export const sourceActions = {
+  approve: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/approve', { params: { path: { resource_id: id } } })),
+  reject: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reject', { params: { path: { resource_id: id } } })),
+  reanalyse: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reanalyse', { params: { path: { resource_id: id } } })),
+}
+
 export function useApprove() {
   const refresh = useRefreshVault()
-  return useMutation({
-    mutationFn: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/approve', { params: { path: { resource_id: id } } })),
-    onSettled: () => refresh(),
-  })
+  return useMutation({ mutationFn: sourceActions.approve, onSettled: () => refresh() })
 }
 
 export function useReject() {
   const refresh = useRefreshVault()
-  return useMutation({
-    mutationFn: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reject', { params: { path: { resource_id: id } } })),
-    onSettled: () => refresh(),
-  })
+  return useMutation({ mutationFn: sourceActions.reject, onSettled: () => refresh() })
 }
 
 export function useReanalyse() {
   const refresh = useRefreshVault()
-  return useMutation({
-    mutationFn: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reanalyse', { params: { path: { resource_id: id } } })),
-    onSettled: () => refresh(),
-  })
+  return useMutation({ mutationFn: sourceActions.reanalyse, onSettled: () => refresh() })
 }
 
 export function useUpdateSource() {
@@ -147,4 +151,20 @@ export async function runForEach(ids: string[], action: (id: string) => Promise<
     onProgress?.(i + 1, ids.length)
   }
   return result
+}
+
+/**
+ * runForEach for the Vault: the source list refreshes after each source, so its status changes as you watch, and the
+ * rest (themes, overview, notifications...) once at the end instead of after every source.
+ */
+export function useBulkSources() {
+  const refresh = useRefreshVault()
+  const refreshSources = useRefreshSources()
+  return async (ids: string[], action: (id: string) => Promise<unknown>, onProgress?: (done: number, total: number) => void) => {
+    try {
+      return await runForEach(ids, async (id) => { await action(id); void refreshSources() }, onProgress)
+    } finally {
+      await refresh()
+    }
+  }
 }

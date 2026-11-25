@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { runAnalysis, type AnalysisOutcome } from './analysis'
-import { useRefreshVault } from './vault'
+import { useRefreshSources, useRefreshVault } from './vault'
 import { applyTrace, type Step } from './vaultLogic'
 
 /**
@@ -10,6 +10,7 @@ import { applyTrace, type Step } from './vaultLogic'
  */
 export function useAnalysisRun(campaignId: string) {
   const refresh = useRefreshVault()
+  const refreshSources = useRefreshSources()
   const [running, setRunning] = useState(false)
   const [scoped, setScoped] = useState(false)
   const [steps, setSteps] = useState<Step[]>([])
@@ -45,7 +46,8 @@ export function useAnalysisRun(campaignId: string) {
           },
           onBatch: (summary) => {
             setRemaining(summary.remaining)
-            void refresh()
+            void refreshSources() // which sources were read; everything else refreshes once the run ends
+
           },
         },
         controller.current.signal,

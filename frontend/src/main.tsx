@@ -13,6 +13,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
+      // Reuse what was fetched in the last 30 s when a page opens again: every call costs the API's CPU allowance.
+      // A change still refreshes what it touches at once (the mutations invalidate their keys).
+      staleTime: 30_000,
       // A 4xx will not get better by asking again; a 5xx or a dropped connection might.
       retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,
     },

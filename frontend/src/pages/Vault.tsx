@@ -16,7 +16,7 @@ import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
 import { useAnalysisRun } from '@/lib/useAnalysisRun'
-import { runForEach, useApprove, useBulkSegment, useReanalyse, useReject, useSegments, useSources } from '@/lib/vault'
+import { sourceActions, useApprove, useBulkSegment, useBulkSources, useReject, useSegments, useSources } from '@/lib/vault'
 import { useCanContribute, useCanManage } from '@/lib/workspaces'
 import { awaitingAnalysis, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
@@ -37,7 +37,7 @@ export default function Vault() {
   const approve = useApprove()
   const reject = useReject()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
-  const reanalyse = useReanalyse()
+  const forEachSource = useBulkSources()
   const run = useAnalysisRun(campaign?.id ?? '')
   const [confirmAgain, setConfirmAgain] = useState(false)
 
@@ -78,9 +78,9 @@ export default function Vault() {
 
   async function bulk(verb: 'Approve' | 'Reject') {
     const ids = chosenStaged.map((s) => s.id)
-    const action = verb === 'Approve' ? approve.mutateAsync : reject.mutateAsync
+    const action = verb === 'Approve' ? sourceActions.approve : sourceActions.reject
     setProgress(`${verb === 'Approve' ? 'Approving' : 'Rejecting'} 0 of ${ids.length}…`)
-    const result = await runForEach(ids, action, (done, total) => setProgress(`${verb === 'Approve' ? 'Approving' : 'Rejecting'} ${done} of ${total}…`))
+    const result = await forEachSource(ids, action,(done, total) => setProgress(`${verb === 'Approve' ? 'Approving' : 'Rejecting'} ${done} of ${total}…`))
     setProgress(null)
     setSelected(new Set())
     if (result.done.length) toast.success(`${verb === 'Approve' ? 'Approved' : 'Rejected'} ${plural(result.done.length, 'source')}.`)
@@ -97,7 +97,7 @@ export default function Vault() {
     const ids = chosenAnalysed.map((s) => s.id)
     setConfirmAgain(false)
     setProgress(`Clearing 0 of ${ids.length}…`)
-    const result = await runForEach(ids, reanalyse.mutateAsync, (done, total) => setProgress(`Clearing ${done} of ${total}…`))
+    const result = await forEachSource(ids, sourceActions.reanalyse, (done, total) => setProgress(`Clearing ${done} of ${total}…`))
     setProgress(null)
     setSelected(new Set())
     if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be cleared: ${result.failed[0].message}`)
