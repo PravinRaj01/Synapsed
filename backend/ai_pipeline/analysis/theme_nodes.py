@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from pgvector import Vector
 
 from ai_pipeline.analysis import scoring
-from ai_pipeline.analysis.clustering import Candidate, decide
+from ai_pipeline.analysis.clustering import Candidate, Decision, decide
 from ai_pipeline.analysis.nodes import traced
 from ai_pipeline.analysis.state import Deps, RunState
 from ai_pipeline.context import context_lines, product_context
@@ -107,47 +107,94 @@ def _new_theme(conn, campaign_id: str, label: str | None) -> str:
 
 @traced("cluster")
 def cluster_node(state: RunState, deps: Deps) -> dict:
-    """Place each new insight in a theme: by similarity in code, by the agent in the grey zone."""
+    """Place each new insight in a theme: by similarity in code, by the agent in the grey zone.
+
+    Every transaction is a few round trips to the database, which add up over a batch, so the insights are read in
+    one go and each placement is saved in the same transaction that looks up the next insight's neighbours.
+    """
     settings = get_settings()
     options = state.get("options") or {}  # this run's own settings; the server's defaults for anything not given
     join = options.get("join_similarity", settings.cluster_join_similarity)
     new = options.get("new_similarity", settings.cluster_new_similarity)
     max_steps = options.get("agent_max_steps", settings.cluster_agent_max_steps)
     campaign_id, user_id = state["campaign_id"], state["user_id"]
+    insight_ids = state.get("insight_ids", [])
     on_completion = _record(state, "clustering")
     new_themes: list[dict] = []
     methods: Counter = Counter()
     errors: list[dict] = []
     placed = 0
+    pending: tuple[str, Decision] | None = None  # decided, not yet saved
 
     def search(query: str) -> list[Candidate]:
         vector = Vector(deps.embed([query])[0])
         with user_tx(user_id) as conn:
             return _nearest(conn, campaign_id, vector, None)
 
-    for insight_id in state.get("insight_ids", []):
+    def fail(insight_id: str, exc: Exception) -> None:
+        logger.warning("Could not place insight %s: %s", insight_id, exc)
+        errors.append({"resource_id": None, "stage": "cluster", "error": f"insight {insight_id}: {str(exc)[:250]}"})
+
+    def save(conn, insight_id: str, decision: Decision) -> dict | None:
+        """Store one placement; returns the theme it started, if any, to be counted once the transaction commits."""
+        theme = None
+        if decision.action == "join":
+            theme_id = decision.theme_id
+        else:
+            theme_id = _new_theme(conn, campaign_id, decision.label)
+            theme = {"id": theme_id, "label": decision.label}
+        conn.execute("update insights set theme_id = %s where id = %s", (theme_id, insight_id))
+        return theme
+
+    def saved(decision: Decision, theme: dict | None) -> None:
+        nonlocal placed
+        if theme:
+            new_themes.append(theme)
+        methods[decision.method] += 1
+        placed += 1
+
+    if not insight_ids:
+        return {"new_themes": [], "themed_insights": 0, "cluster_methods": {}, "errors": []}
+    with user_tx(user_id) as conn:
+        rows = {str(r["id"]): r for r in conn.execute(
+            "select id, summary_text, embedding from insights where id = any(%s::uuid[])", (list(insight_ids),)
+        ).fetchall()}
+
+    for insight_id in insight_ids:
+        row = rows.get(str(insight_id))
         try:
             with user_tx(user_id) as conn:
-                row = conn.execute(
-                    "select summary_text, embedding from insights where id = %s", (insight_id,)
-                ).fetchone()
-                candidates = _nearest(conn, campaign_id, row["embedding"], insight_id)
+                theme = save(conn, *pending) if pending else None
+                candidates = _nearest(conn, campaign_id, row["embedding"], insight_id) if row else []
+        except Exception as exc:
+            if pending:
+                fail(pending[0], exc)
+                pending = None
+            fail(insight_id, exc)
+            continue
+        if pending:
+            saved(pending[1], theme)
+            pending = None
+        if row is None:
+            fail(insight_id, LookupError("the insight was not found"))
+            continue
+        try:
             decision = decide(
                 row["summary_text"], candidates, join=join, new=new, max_steps=max_steps,
                 llm=deps.llm_tools, search=search, trace=deps.trace, on_completion=on_completion,
             )
-            with user_tx(user_id) as conn:
-                if decision.action == "join":
-                    theme_id = decision.theme_id
-                else:
-                    theme_id = _new_theme(conn, campaign_id, decision.label)
-                    new_themes.append({"id": theme_id, "label": decision.label})
-                conn.execute("update insights set theme_id = %s where id = %s", (theme_id, insight_id))
-            methods[decision.method] += 1
-            placed += 1
         except Exception as exc:
-            logger.warning("Could not place insight %s: %s", insight_id, exc)
-            errors.append({"resource_id": None, "stage": "cluster", "error": f"insight {insight_id}: {str(exc)[:250]}"})
+            fail(insight_id, exc)
+            continue
+        pending = (insight_id, decision)
+
+    if pending:
+        try:
+            with user_tx(user_id) as conn:
+                theme = save(conn, *pending)
+            saved(pending[1], theme)
+        except Exception as exc:
+            fail(pending[0], exc)
     return {"new_themes": new_themes, "themed_insights": placed, "cluster_methods": dict(methods), "errors": errors}
 
 

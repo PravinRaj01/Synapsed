@@ -383,6 +383,30 @@ def test_grey_zone_goes_to_the_agent_and_unrelated_pain_goes_to_a_new_theme(worl
     assert impacts[-1] == 100.0 and impacts[0] < 100.0  # the enterprise-weighted theme outranks the other
 
 
+def test_grouping_opens_about_one_transaction_per_pain_point(world, monkeypatch):
+    """Each transaction costs round trips to the database; three per pain point pushed Lab 2's batches past 300 s."""
+    import sys
+
+    from ai_pipeline.analysis import theme_nodes
+
+    real, opened = theme_nodes.user_tx, []
+
+    def counting(user_id):
+        opened.append(sys._getframe(1).f_code.co_name)
+        return real(user_id)
+
+    monkeypatch.setattr(theme_nodes, "user_tx", counting)
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    state = run_analysis(world.user, world.campaign, deps=deps(embed=embed_by_text, llm_tools=join_first_candidate)[0])
+
+    assert state["errors"] == [] and state["themed_insights"] == 4
+    assert opened.count("cluster_node") == 4 + 2  # one read of all four, one per pain point, one to save the last
+    theme_of = themes_of(world)  # the same placements as before
+    assert theme_of["Export fails on large accounts"] == theme_of["Export times out on large accounts"]
+    assert len(q(world.user, "select id from themes")) == 2
+
+
 def test_when_no_provider_answers_the_grey_zone_still_gets_a_decision(world):
     world.resource(INTERVIEW, segment=world.segment)
     world.resource(MALAY, language="id")
