@@ -1,10 +1,11 @@
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ISSUES_URL } from '@/content/legal'
 import { DOC_GROUPS, groupOf, neighbours, pageBySlug, searchDocs } from '@/content/docs'
 import type { DocPage } from '@/content/docs/types'
 import { cn } from '@/lib/cn'
+import { useScrollToHash } from '@/lib/useScrollToHash'
 
 function useTitle(title: string) {
   useEffect(() => {
@@ -153,7 +154,10 @@ function Article({ page }: { page: DocPage }) {
   useTitle(page.title)
   const group = groupOf(page)
   const { previous, next } = neighbours(page)
-  useEffect(() => { window.scrollTo?.(0, 0) }, [page.slug])
+  const { hash } = useLocation()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new page opens, not when the hash changes
+  useEffect(() => { if (!hash) window.scrollTo?.(0, 0) }, [page.slug])
+  useScrollToHash(true, page.slug) // a link to one section (#impact) lands on it
   return (
     <article>
       <p className="text-xs font-medium tracking-wide text-accent uppercase">{group.title}</p>

@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import type { Campaign } from '@/lib/campaigns'
 import { campaignSchema, MAX_SEGMENTS, MAX_WEIGHT, segmentSchema, TIER_WEIGHT, TIERS, weightText } from '@/lib/onboarding'
 import { campaignPatch, useCreateSegment, useDeleteSegment, useUpdateCampaign, useUpdateSegment } from '@/lib/settings'
+import { useScrollToHash } from '@/lib/useScrollToHash'
 import { useSegments, type Segment } from '@/lib/vault'
 import { zodResolver } from '@/lib/zodResolver'
 import { z } from 'zod'
@@ -132,6 +133,7 @@ function AddSegment({ campaignId }: { campaignId: string }) {
 /** The campaign from setup: its name and goal, and the customer segments that weight how problems are ranked. */
 export function CampaignForm({ campaign, canManage }: { campaign: Campaign; canManage: boolean }) {
   const segments = useSegments(campaign.id)
+  useScrollToHash(!segments.isLoading) // /settings/campaign#segments, from the scoring explainer, lands on the weights
   return (
     <div className="space-y-4">
       <Card>
@@ -139,7 +141,7 @@ export function CampaignForm({ campaign, canManage }: { campaign: Campaign; canM
         <p className="mt-1 mb-4 text-sm text-muted">Settings for <strong className="text-ink">{campaign.name}</strong>, the campaign you are looking at.</p>
         <CampaignDetails campaign={campaign} canManage={canManage} />
       </Card>
-      <Card>
+      <Card id="segments" className="scroll-mt-20">
         <h2 className="text-base font-semibold text-ink">Customer segments</h2>
         <p className="mt-1 mb-4 text-sm text-muted">
           A weight says how much a customer group counts when problems are ranked. A problem raised by an Enterprise customer (weight 3) counts three times as much as the same problem from a Free user (weight 1). Changing a weight recalculates every score straight away.

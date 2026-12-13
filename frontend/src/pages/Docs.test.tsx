@@ -97,4 +97,16 @@ describe('finding your way', () => {
     await user.selectOptions(select, 'personas')
     expect(screen.getByTestId('where')).toHaveTextContent('/docs/personas')
   })
+
+  it('lands on the section a link names, instead of the top of the page', () => {
+    const seen: string[] = []
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.id) }
+    try {
+      show('/docs/how-scores-work#impact')
+      expect(seen).toEqual(['impact'])
+      expect(screen.getByRole('heading', { name: 'Business impact' })).toBeInTheDocument()
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
 })
