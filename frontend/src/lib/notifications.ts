@@ -15,21 +15,31 @@ export function useNotifications(campaignId: string | null | undefined) {
   })
 }
 
-export function useMarkAllRead() {
+type List = { unread: number; items: Notice[] }
+
+/** Show the change at once, put the lists back if the server refuses, and re-check with the server either way. */
+function useInstant(path: '/api/v1/notifications/read' | '/api/v1/notifications/clear', change: (list: List) => List) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => unwrap(api.POST('/api/v1/notifications/read')),
+    mutationFn: () => unwrap(api.POST(path)),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ['notifications'] })
+      const before = queryClient.getQueriesData<List>({ queryKey: ['notifications'] })
+      queryClient.setQueriesData<List>({ queryKey: ['notifications'] }, (list) => list && change(list))
+      return { before }
+    },
+    onError: (_err, _vars, context) => context?.before.forEach(([key, list]) => queryClient.setQueryData(key, list)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   })
 }
 
+export function useMarkAllRead() {
+  return useInstant('/api/v1/notifications/read', (list) => ({ unread: 0, items: list.items.map((n) => ({ ...n, unread: false })) }))
+}
+
 /** Hide what is in the list for this person only; teammates still see it. */
 export function useClearAll() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => unwrap(api.POST('/api/v1/notifications/clear')),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-  })
+  return useInstant('/api/v1/notifications/clear', () => ({ unread: 0, items: [] }))
 }
 
 export function useWeeklyEmail() {
