@@ -103,7 +103,7 @@ function Studio({ campaignId, canvasId, onSwitch }: { campaignId: string; canvas
     const keep = board.canvasId && board.canManage && !mine.has
     if (keep) await save.flush().catch(() => undefined)
     board.resetLayout()
-    if (keep) void keepVersion(board.canvasId!, 'Before going back to the standard dashboard').catch(() => undefined)
+    if (keep) void keepVersion(board.canvasId!, 'Before going back to the standard dashboard', true).catch(() => undefined)
   }
 
   const addChart = (chart: PromptChart, prompt: string) => {

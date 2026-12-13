@@ -67,7 +67,7 @@ describe('the versions drawer', () => {
     await user.click(screen.getByRole('button', { name: 'Save this version' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Version 3 saved.'))
     expect(flush).toHaveBeenCalledBefore(http.POST)
-    expect(http.POST).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/versions', { params: { path: { canvas_id: 'a' } }, body: { label: 'Before the review' } })
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/versions', { params: { path: { canvas_id: 'a' } }, body: { label: 'Before the review', automatic: false } })
   })
 
   it('says nothing was added when the dashboard has not changed since the last version', async () => {
@@ -77,22 +77,23 @@ describe('the versions drawer', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Nothing has changed since version 2, so no new version was added.'))
   })
 
-  it('asks before restoring, then shows the restored dashboard and says what was kept', async () => {
+  it('asks before restoring, naming the version by its label, then shows the restored dashboard and says what was kept', async () => {
     http.POST.mockResolvedValue({ data: restored })
     const { user, onRestored } = show()
-    await user.click(await screen.findByRole('button', { name: 'Restore version 1' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Restore version 1?' })
+    await user.click(await screen.findByRole('button', { name: 'Restore version 1, “Before the review”' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Restore version 1, “Before the review”?' })
     expect(dialog).toHaveTextContent('Before restoring v1')
     expect(http.POST).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Restore version 1' }))
     await waitFor(() => expect(onRestored).toHaveBeenCalledWith(restored))
     expect(http.POST).toHaveBeenCalledWith('/api/v1/canvases/{canvas_id}/versions/{number}/restore', { params: { path: { canvas_id: 'a', number: 1 } } })
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Before restoring v1'))
+    expect(toast.success).toHaveBeenCalledWith('Back to version 1, “Before the review”. What was here is in Versions, so you can come back to it.')
   })
 
   it('changes nothing when the restore is cancelled', async () => {
     const { user, onRestored } = show()
-    await user.click(await screen.findByRole('button', { name: 'Restore version 2' }))
+    await user.click(await screen.findByRole('button', { name: 'Restore version 2' })) // no label, so the number alone
+    expect(await screen.findByRole('dialog', { name: 'Restore version 2?' })).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(http.POST).not.toHaveBeenCalled()
     expect(onRestored).not.toHaveBeenCalled()

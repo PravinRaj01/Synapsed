@@ -99,7 +99,8 @@ export interface paths {
         put?: never;
         /**
          * Restore Version
-         * @description Make an earlier version the current document. What is there now is kept first, as "Before restoring vN".
+         * @description Make an earlier version the current document. What is there now is kept first, as "Before restoring vN",
+         *     unless it already equals a kept version.
          */
         post: operations["restore_version_api_v1_canvases__canvas_id__versions__number__restore_post"];
         delete?: never;
@@ -4922,6 +4923,11 @@ export interface components {
              * @default
              */
             label: string;
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic: boolean;
         };
         /** VersionOut */
         VersionOut: {
