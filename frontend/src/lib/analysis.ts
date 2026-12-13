@@ -1,4 +1,6 @@
 import type { components } from '@/api/schema'
+import { api, unwrap } from './api'
+import { ApiError } from './errors'
 import { postStream, type SseEvent } from './sse'
 import { MAX_BATCHES, shouldContinue, totalSummaries, type RunSummary, type TraceEvent } from './vaultLogic'
 
@@ -7,6 +9,8 @@ export type AnalysisHandlers = {
   onTrace?: (event: TraceEvent, batch: number) => void
   /** A batch finished. */
   onBatch?: (summary: RunSummary, batch: number) => void
+  /** The connection dropped while the server kept working: the batch is now followed by asking for the run's record. */
+  onFollow?: (batch: number) => void
 }
 
 export type AnalysisOptions = components['schemas']['AnalysisOptions']
@@ -17,11 +21,70 @@ export type AnalysisScope = { resourceIds?: string[]; options?: AnalysisOptions;
 
 export type AnalysisOutcome = { summary: RunSummary; batches: number; stopped: 'finished' | 'stuck' | 'limit' | 'cancelled' }
 
+type RunDetail = components['schemas']['RunDetailOut']
+
+/** How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for how long at most. */
+export type Follow = { fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>; pollMs: number; maxMs: number }
+
+const fetchRun: Follow['fetchRun'] = (runId, after, signal) =>
+  unwrap(api.GET('/api/v1/runs/{run_id}', { params: { path: { run_id: runId }, query: { after } }, signal }))
+const endOf = (events: RunDetail['events']) => [...events].reverse().find((e) => e.node === RUN_NODE && e.status === 'done')
+
+/** Every few seconds; the server calls a run dead after six silent minutes, which ends the wait before maxMs does. */
+export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000 }
+
+const RUN_NODE = 'run' // the server's start and end marker for a run
+const FAILED = 'The analysis failed. Resources that were not finished will be picked up by the next run.'
+const DROPPED = 'The connection closed before the analysis finished. Run it again; finished sources are kept.'
+const STOPPED = 'The analysis stopped before it finished. Run it again; finished sources are kept.'
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason) }, { once: true })
+  })
+}
+
+/**
+ * A request can be cut off (Vercel ends it at 300 s) while the server goes on with the batch and writes every step
+ * down. Read that record until the run ends: replay the steps not seen yet, then hand back its summary.
+ */
+async function followRun(runId: string, seen: number, batch: number, handlers: AnalysisHandlers, follow: Follow, signal?: AbortSignal): Promise<RunSummary> {
+  handlers.onFollow?.(batch)
+  const until = Date.now() + follow.maxMs
+  let misses = 0
+  while (Date.now() < until) {
+    await wait(follow.pollMs, signal)
+    let detail: RunDetail
+    try {
+      detail = await follow.fetchRun(runId, seen, signal) // only what is new: stored events carry their prompts
+      misses = 0
+    } catch (e) {
+      if (signal?.aborted || ++misses >= 3) throw e // a blip is retried; three in a row is not a blip
+      continue
+    }
+    for (const e of detail.events) {
+      handlers.onTrace?.({ node: e.node, status: e.status, model_used: e.model_used ?? undefined, tokens: e.tokens ?? undefined, latency_ms: e.latency_ms ?? undefined, output: e.output }, batch)
+    }
+    seen += detail.events.length
+    if (detail.status === 'done') {
+      const end = endOf(detail.events) ?? endOf((await follow.fetchRun(runId, 0, signal)).events) // the stream may have brought the end marker already
+      if (end?.output) return end.output as RunSummary
+      throw new Error(DROPPED)
+    }
+    if (detail.status === 'error') throw new Error(FAILED)
+    if (detail.status === 'stale' || detail.status === 'unknown') throw new Error(STOPPED)
+  }
+  throw new Error(STOPPED)
+}
+
 /**
  * Analyse a campaign's approved sources. The server takes one batch per request, so ask again while sources remain.
  * Stops early, without looping forever, if a batch makes no progress. A refused request (409 already running, 429
  * rate limit) throws the ApiError from the stream; a failed run throws an Error with the server's message.
  * With a scope, "remaining" counts only the named sources, so the loop ends when those are done.
+ * If the connection drops once the server has started the batch, the batch is followed through its stored record.
  */
 export async function runAnalysis(
   campaignId: string,
@@ -29,6 +92,7 @@ export async function runAnalysis(
   signal?: AbortSignal,
   stream: (path: string, body: unknown, signal?: AbortSignal) => AsyncGenerator<SseEvent> = postStream,
   scope: AnalysisScope = {},
+  follow: Follow = FOLLOW,
 ): Promise<AnalysisOutcome> {
   const body = {
     campaign_id: campaignId,
@@ -40,12 +104,27 @@ export async function runAnalysis(
   for (let batch = 1; batch <= MAX_BATCHES; batch++) {
     if (signal?.aborted) return { summary: totalSummaries(summaries), batches: summaries.length, stopped: 'cancelled' }
     let summary: RunSummary | null = null
-    for await (const { event, data } of stream('/api/v1/analyze', body, signal)) {
-      if (event === 'trace') handlers.onTrace?.(data as TraceEvent, batch)
-      else if (event === 'summary') summary = data as RunSummary
-      else if (event === 'error') throw new Error((data as { message?: string }).message ?? 'The analysis failed.')
+    let failed: string | null = null
+    let runId: string | null = null
+    let seen = 0 // trace events received, which are the run's stored events in the same order
+    try {
+      for await (const { event, data } of stream('/api/v1/analyze', body, signal)) {
+        if (event === 'run') runId = (data as { run_id?: string }).run_id ?? null
+        else if (event === 'trace') {
+          seen++
+          handlers.onTrace?.(data as TraceEvent, batch)
+        } else if (event === 'summary') summary = data as RunSummary
+        else if (event === 'error') {
+          failed = (data as { message?: string }).message ?? 'The analysis failed.'
+          break
+        }
+      }
+    } catch (e) {
+      if (!runId || signal?.aborted || e instanceof ApiError) throw e // refused, stopped, or cut off before the run began
     }
-    if (!summary) throw new Error('The connection closed before the analysis finished. Run it again; finished sources are kept.')
+    if (failed) throw new Error(failed)
+    if (!summary && runId) summary = await followRun(runId, seen, batch, handlers, follow, signal)
+    if (!summary) throw new Error(DROPPED)
     summaries.push(summary)
     handlers.onBatch?.(summary, batch)
     if (!shouldContinue(summary, batch)) {

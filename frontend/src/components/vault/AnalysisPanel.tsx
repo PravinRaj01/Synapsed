@@ -21,7 +21,7 @@ function Pop({ i = 0, children }: { i?: number; children: ReactNode }) {
 /** The analysis run, shown happening: each step, the batch, then what was found. The run itself lives on the page so a bulk action can start it too. */
 export function AnalysisPanel({ run, waiting }: { run: AnalysisRun; waiting: number }) {
   const reduced = useReducedMotion()
-  const { running, scoped, steps, batch, total, remaining, outcome, error } = run
+  const { running, following, scoped, steps, batch, total, remaining, outcome, error } = run
   const summary = outcome?.summary
   const percent = analysisProgress(total, running ? remaining : (summary?.remaining ?? remaining))
   return (
@@ -34,7 +34,9 @@ export function AnalysisPanel({ run, waiting }: { run: AnalysisRun; waiting: num
           <div>
             <h2 className="text-base font-semibold text-ink">Analysis</h2>
             <p className="text-sm text-muted">
-              {running
+              {running && following
+                ? 'The connection dropped, but the analysis carries on. Checking on it every few seconds…'
+                : running
                 ? `${scoped ? 'Reading the sources you selected' : 'Working through your approved sources'}${batch > 1 ? ` (batch ${batch})` : ''}…`
                 : waiting > 0
                   ? `${waiting} approved ${waiting === 1 ? 'source is' : 'sources are'} ready to be analysed.`

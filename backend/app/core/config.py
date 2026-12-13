@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     rate_limits: str = ""
 
     # An analysis run lives inside one request (300 s on Vercel), so it takes a batch of resources.
-    analyze_batch_size: int = 10
+    analyze_batch_size: int = 4  # ten sources took about 300 s in Lab 2 when grouping called the agent; four leave room
     analyze_stale_minutes: int = 6  # a run with no end event after this long is treated as dead
     llm_max_wait_seconds: float = 20.0  # longest we wait for a provider's budget before skipping it
 
