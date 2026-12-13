@@ -105,7 +105,7 @@ export const DECIDE: DocGroup = {
         {
           id: 'share',
           title: 'Sharing',
-          body: <p>A dashboard can be shared as a read-only link that expires (7, 30 or 90 days). Forecast tiles are not included, because forecasts are written on demand.</p>,
+          body: <p>A dashboard can be shared as a read-only link that expires (1, 7, 30 or 90 days). Forecast tiles are not included, because forecasts are written on demand.</p>,
         },
       ],
     },
@@ -166,7 +166,7 @@ export const DECIDE: DocGroup = {
           title: 'Saving and sharing',
           body: (
             <>
-              <p>Download it as a PDF, print it, or send it to Notion. A share link gives anyone a read-only copy without an account. You choose how long it lasts (7, 30 or 90 days, 30 by default), and you can revoke it. Only the link&rsquo;s fingerprint is stored.</p>
+              <p>Download it as a PDF, print it, or send it to Notion. A share link gives anyone a read-only copy without an account. You choose how long it lasts (1, 7, 30 or 90 days, 30 by default), and you can revoke it. Only the link&rsquo;s fingerprint is stored.</p>
               <Note title="Who can share">Owners and PMs can share and refresh. Everyone in the workspace can read.</Note>
             </>
           ),

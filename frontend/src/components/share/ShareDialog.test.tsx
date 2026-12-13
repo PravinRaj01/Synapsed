@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -55,6 +55,18 @@ describe('sharing the report', () => {
     expect(await screen.findByLabelText('Share link')).toHaveValue('https://app.test/shared/abc123')
     expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' } }, body: { days: 7, kind: 'report' } })
     expect(screen.getByText(/not shown again/)).toBeInTheDocument()
+  })
+
+  it('offers a one-day link, worded in the singular, with 30 days chosen first', async () => {
+    http.POST.mockResolvedValue({ data: { ...LINK, id: 'l3', url: 'https://app.test/shared/one' } })
+    const user = await setup()
+    const lasts = screen.getByLabelText('Works for')
+    expect(lasts).toHaveValue('30')
+    expect(within(lasts).getAllByRole('option').map((o) => o.textContent)).toEqual(['1 day', '7 days', '30 days', '90 days'])
+    await user.selectOptions(lasts, '1')
+    await user.click(screen.getByRole('button', { name: 'Create link' }))
+    await screen.findByLabelText('Share link')
+    expect(http.POST).toHaveBeenCalledWith('/api/v1/campaigns/{campaign_id}/share-links', { params: { path: { campaign_id: 'c1' } }, body: { days: 1, kind: 'report' } })
   })
 
   it('says so when the link could not be made', async () => {

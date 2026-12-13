@@ -81,7 +81,7 @@ function ShareContent({ campaignId, kind, getDashboard }: Props) {
           Works for
           <select className="h-9 rounded-full border border-line bg-inner px-3 text-sm text-ink" value={days} onChange={(e) => setDays(Number(e.target.value))}>
             {LIFETIMES.map((d) => (
-              <option key={d} value={d}>{d} days</option>
+              <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>
             ))}
           </select>
         </label>
