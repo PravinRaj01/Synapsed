@@ -111,6 +111,39 @@ describe('the notification bell', () => {
     expect(screen.queryByText('Title a')).not.toBeInTheDocument()
   })
 
+  it('empties the list and the count at once, before the server answers', async () => {
+    payload = { unread: 2, items: [notice('a'), notice('b')] }
+    const user = setup()
+    const bell = await screen.findByRole('button', { name: 'Notifications, 2 unread' })
+    http.POST.mockImplementation(() => new Promise(() => {})) // the server never answers
+    await user.click(bell)
+    await user.click(await screen.findByRole('menuitem', { name: /Clear all/ }))
+    expect(await screen.findByText(/all caught up/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications', hidden: true })).toBeInTheDocument() // the open menu hides the rest of the page
+  })
+
+  it('drops the count and the new marks at once when marking read, before the server answers', async () => {
+    payload = { unread: 1, items: [notice('a')] }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    expect(await screen.findByText(/· new/)).toBeInTheDocument()
+    http.POST.mockImplementation(() => new Promise(() => {}))
+    await user.click(screen.getByRole('menuitem', { name: /Mark all read/ }))
+    await waitFor(() => expect(screen.queryByText(/· new/)).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Notifications', hidden: true })).toBeInTheDocument() // the open menu hides the rest of the page
+    expect(screen.getByText('Title a')).toBeInTheDocument()
+  })
+
+  it('puts the list back when the server refuses to clear', async () => {
+    payload = { unread: 1, items: [notice('a')] }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: /Notifications/ }))
+    http.POST.mockResolvedValue({ error: { detail: 'Could not clear' } })
+    await user.click(await screen.findByRole('menuitem', { name: /Clear all/ }))
+    expect(await screen.findByText('Title a')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications, 1 unread', hidden: true })).toBeInTheDocument()
+  })
+
   it('offers Clear all even when everything has been read', async () => {
     payload = { unread: 0, items: [notice('a', { unread: false })] }
     const user = setup()
