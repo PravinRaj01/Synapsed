@@ -39,7 +39,7 @@ function SegmentSelect({ segments, value, onChange }: { segments: Segment[]; val
 
 function TypeSelect({ value, onChange }: { value: ChosenType; onChange: (v: ChosenType) => void }) {
   return (
-    <Field label="What kind of source is it?" hint="Text files are read as interviews unless you say otherwise.">
+    <Field label="What kind of source is it?" hint="Text files are read as interviews. Spreadsheets are surveys, or tickets if they have a ticket ID column.">
       <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value as ChosenType)}>
         {CHOSEN_TYPES.map((t) => (
           <option key={t.value} value={t.value}>
