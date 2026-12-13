@@ -11,6 +11,7 @@ import {
   useInsights, type Filters, type InsightRow,
 } from '@/lib/explorer'
 import { useWide } from '@/lib/useWide'
+import { ExportPainPoints } from './ExportPainPoints'
 
 type Option = { id: string; label: string }
 
@@ -63,7 +64,7 @@ function Source({ row, onOpen }: { row: InsightRow; onOpen: (id: string, focus?:
 }
 
 /** Every individual pain point in the campaign, with the customer's own words, filterable and searchable. */
-export function PainPointExplorer({ campaignId, themes, segments, cards = {}, onOpenSource }: { campaignId: string; themes: Option[]; segments: Option[]; /** Theme id to the roadmap card to open for it. */ cards?: Record<string, string>; onOpenSource: (resourceId: string, focus?: { start: number; end: number }) => void }) {
+export function PainPointExplorer({ campaignId, campaign = 'campaign', themes, segments, cards = {}, onOpenSource }: { campaignId: string; /** The campaign's name, for the downloaded file's name. */ campaign?: string; themes: Option[]; segments: Option[]; /** Theme id to the roadmap card to open for it. */ cards?: Record<string, string>; onOpenSource: (resourceId: string, focus?: { start: number; end: number }) => void }) {
   const wide = useWide()
   const [params, setParams] = useSearchParams()
   const filters = filtersFromParams(params)
@@ -120,6 +121,7 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
           <select aria-label="Sort by" className={cn(selectClass, 'sm:ml-auto')} value={filters.sort} onChange={(e) => change({ sort: e.target.value as Filters['sort'] })}>
             {SORTS.map((s) => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
           </select>
+          <ExportPainPoints campaignId={campaignId} campaign={campaign} filters={filters} total={data?.total ?? 0} />
         </div>
       </Card>
 
