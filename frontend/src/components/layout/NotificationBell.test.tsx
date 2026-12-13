@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,7 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
-import { badgeText, bellLabel } from '@/lib/notifications'
+import { badgeText, bellLabel, CHECK_ON_RETURN_AFTER_MS } from '@/lib/notifications'
 import { useCampaign } from '@/stores/campaign'
 import { NotificationBell } from './NotificationBell'
 
@@ -150,6 +150,33 @@ describe('the notification bell', () => {
     await user.click(await screen.findByRole('button', { name: 'Notifications' }))
     expect(await screen.findByRole('menuitem', { name: /Clear all/ })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /Mark all read/ })).not.toBeInTheDocument()
+  })
+
+  it('looks again when you come back to the window, but not more than every 30 seconds', async () => {
+    payload = { unread: 1, items: [notice('a')] }
+    setup()
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' }) // the first list has arrived
+    payload = { unread: 2, items: [notice('s', { kind: 'info', title: 'Your shared report was opened' }), notice('a')] } // written while you were away
+    const calls = http.GET.mock.calls.length
+    fireEvent.focus(window) // straight back: too soon to ask again
+    expect(http.GET.mock.calls.length).toBe(calls)
+    const later = Date.now() + CHECK_ON_RETURN_AFTER_MS
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      fireEvent.focus(window)
+      expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('looks again when the bell is opened', async () => {
+    payload = { unread: 0, items: [] }
+    const user = setup()
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    payload = { unread: 1, items: [notice('s', { kind: 'info', title: 'Your shared report was opened' })] }
+    await user.click(bell)
+    expect(await screen.findByText('Your shared report was opened')).toBeInTheDocument()
   })
 
   it('has no bell before a campaign is chosen', () => {
