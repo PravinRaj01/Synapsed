@@ -16,22 +16,33 @@ export type AnalysisHandlers = {
 export type AnalysisOptions = components['schemas']['AnalysisOptions']
 export type AnalysisOrigin = components['schemas']['AnalysisOrigin']
 
-/** What to analyse and how: only these sources, with this run's own settings, started by this workflow node. All optional. */
-export type AnalysisScope = { resourceIds?: string[]; options?: AnalysisOptions; origin?: AnalysisOrigin }
+/**
+ * What to analyse and how: only these sources, with this run's own settings, started by this workflow node. All optional.
+ * `resume` is a run the server already has going: its batch is followed instead of starting one, then the rest follow.
+ */
+export type AnalysisScope = { resourceIds?: string[]; options?: AnalysisOptions; origin?: AnalysisOrigin; resume?: string }
 
 export type AnalysisOutcome = { summary: RunSummary; batches: number; stopped: 'finished' | 'stuck' | 'limit' | 'cancelled' }
 
 type RunDetail = components['schemas']['RunDetailOut']
 
-/** How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for how long at most. */
-export type Follow = { fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>; pollMs: number; maxMs: number }
+/**
+ * How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for
+ * how long at most. `findLive` finds the run another page started, for a page that is only following.
+ */
+export type Follow = {
+  fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>
+  pollMs: number
+  maxMs: number
+  findLive?: (campaignId: string) => Promise<LiveRun | null>
+}
 
 const fetchRun: Follow['fetchRun'] = (runId, after, signal) =>
   unwrap(api.GET('/api/v1/runs/{run_id}', { params: { path: { run_id: runId }, query: { after } }, signal }))
 const endOf = (events: RunDetail['events']) => [...events].reverse().find((e) => e.node === RUN_NODE && e.status === 'done')
 
 /** Every few seconds; the server calls a run dead after six silent minutes, which ends the wait before maxMs does. */
-export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000 }
+export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000, findLive: (campaignId) => findLiveRun(campaignId) }
 
 const RUN_NODE = 'run' // the server's start and end marker for a run
 const FAILED = 'The analysis failed. Resources that were not finished will be picked up by the next run.'
@@ -50,8 +61,8 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
  * A request can be cut off (Vercel ends it at 300 s) while the server goes on with the batch and writes every step
  * down. Read that record until the run ends: replay the steps not seen yet, then hand back its summary.
  */
-async function followRun(runId: string, seen: number, batch: number, handlers: AnalysisHandlers, follow: Follow, signal?: AbortSignal): Promise<RunSummary> {
-  handlers.onFollow?.(batch)
+async function followRun(runId: string, seen: number, batch: number, handlers: AnalysisHandlers, follow: Follow, signal?: AbortSignal, dropped = true): Promise<RunSummary> {
+  if (dropped) handlers.onFollow?.(batch)
   const until = Date.now() + follow.maxMs
   let misses = 0
   while (Date.now() < until) {
@@ -104,6 +115,13 @@ export async function runAnalysis(
   for (let batch = 1; batch <= MAX_BATCHES; batch++) {
     if (signal?.aborted) return { summary: totalSummaries(summaries), batches: summaries.length, stopped: 'cancelled' }
     let summary: RunSummary | null = null
+    if (batch === 1 && scope.resume) {
+      summary = await followRun(scope.resume, 0, batch, handlers, follow, signal, false) // already going: replay it from the start
+      summaries.push(summary)
+      handlers.onBatch?.(summary, batch)
+      if (!shouldContinue(summary, batch)) return { summary: totalSummaries(summaries), batches: batch, stopped: summary.remaining === 0 ? 'finished' : 'stuck' }
+      continue
+    }
     let failed: string | null = null
     let runId: string | null = null
     let seen = 0 // trace events received, which are the run's stored events in the same order
@@ -120,7 +138,12 @@ export async function runAnalysis(
         }
       }
     } catch (e) {
-      if (!runId || signal?.aborted || e instanceof ApiError) throw e // refused, stopped, or cut off before the run began
+      // A page that is only following a run another page started (scope.resume) can be beaten to the next batch by that
+      // page: the server refuses the second request as already running. Follow the batch that page started instead.
+      const beaten = scope.resume && !runId && e instanceof ApiError && e.status === 409
+      const live = beaten ? await follow.findLive?.(campaignId) : null
+      if (live) summary = await followRun(live.runId, 0, batch, handlers, follow, signal, false)
+      else if (!runId || signal?.aborted || e instanceof ApiError) throw e // refused, stopped, or cut off before the run began
     }
     if (failed) throw new Error(failed)
     if (!summary && runId) summary = await followRun(runId, seen, batch, handlers, follow, signal)
@@ -133,4 +156,23 @@ export async function runAnalysis(
     }
   }
   return { summary: totalSummaries(summaries), batches: summaries.length, stopped: 'limit' }
+}
+
+/** A Vault run the server is still working on for this campaign (started before a reload, or in another tab). */
+export type LiveRun = { runId: string; resourceIds?: string[]; total: number }
+
+/**
+ * Ask the server whether an analysis is under way for this campaign, so a page that did not start it can follow it.
+ * Runs a Laboratory workflow started are left to the workflow. `total` is what the run set out to read: its own sources
+ * when it was limited to some, otherwise every approved source not analysed yet (the batch under way included).
+ */
+export async function findLiveRun(campaignId: string): Promise<LiveRun | null> {
+  const runs = await unwrap(api.GET('/api/v1/runs', { params: { query: { campaign_id: campaignId } } }))
+  const live = runs.find((r) => r.status === 'running' && !r.workflow_id)
+  if (!live) return null
+  const start = (await fetchRun(live.run_id, 0)).events.find((e) => e.node === RUN_NODE && e.status === 'running')
+  const resourceIds = ((start?.input ?? {}) as { resource_ids?: string[] | null }).resource_ids ?? undefined
+  if (resourceIds) return { runId: live.run_id, resourceIds, total: resourceIds.length }
+  const sources = await unwrap(api.GET('/api/v1/resources', { params: { query: { campaign_id: campaignId, status: 'approved' } } }))
+  return { runId: live.run_id, total: sources.filter((s) => s.status === 'approved' && !s.analyzed_at).length }
 }

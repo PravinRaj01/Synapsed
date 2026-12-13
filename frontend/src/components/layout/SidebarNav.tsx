@@ -1,10 +1,11 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { cn } from '@/lib/cn'
 import { childIsCurrent, defaultPath, NAV_SECTIONS, sectionFor, SETTINGS_SECTION, type NavSection } from '@/lib/nav'
 import { preloadPage } from '@/lib/pages'
+import { useAnalysing } from '@/stores/analysisRun'
 
 const row = 'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors'
 const rest = 'text-muted hover:bg-inner hover:text-ink'
@@ -21,6 +22,7 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
   const [chosen, setChosen] = useState<boolean | null>(null) // null: open while this section is the current one
   useEffect(() => setChosen(null), [active])
   const open = chosen ?? active
+  const analysing = useAnalysing() && section.id === 'vault' // analysis lives on the Vault: show it is still going from any page
   const tour = `nav-${section.id}`
   const warm = { onPointerEnter: () => preloadPage(section.id), onFocus: () => preloadPage(section.id) } // fetch the page's code as the pointer or focus arrives
 
@@ -31,13 +33,15 @@ function Item({ section, collapsed, drawer, onNavigate }: Props & { section: Nav
           to={section.to}
           data-tour={tour}
           {...warm}
-          title={collapsed ? section.label : undefined}
-          aria-label={collapsed ? section.label : undefined}
+          title={analysing ? `${section.label}: an analysis is running` : collapsed ? section.label : undefined}
+          aria-label={analysing ? `${section.label}, an analysis is running` : collapsed ? section.label : undefined}
           onClick={onNavigate}
-          className={({ isActive }) => cn(collapsed ? iconButton : row, isActive ? 'bg-ink text-ink-contrast' : rest)}
+          className={({ isActive }) => cn(collapsed ? iconButton : row, 'relative', isActive ? 'bg-ink text-ink-contrast' : rest)}
         >
           <Icon className="size-5 shrink-0" aria-hidden />
           {!collapsed && <span>{section.label}</span>}
+          {analysing && !collapsed && <Loader2 className="ml-auto size-4 shrink-0 animate-spin text-accent" aria-hidden />}
+          {analysing && collapsed && <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-canvas bg-accent motion-safe:animate-pulse" aria-hidden />}
         </NavLink>
       </li>
     )

@@ -138,6 +138,48 @@ describe('runAnalysis', () => {
       expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[])[1])).toEqual([3, 0])
     })
 
+    it('can follow a run the server already has going, then carry on with the next batches itself', async () => {
+      const follow = follower(record('done', [ev('run', 'running'), ev('extract', 'running'), ev('extract', 'done'), ev('run', 'done', summary({ remaining: 2 }))]))
+      const stream = scripted([{ event: 'summary', data: summary({ analysed: 2, remaining: 0 }) }])
+      const steps: string[] = []
+      const followed = vi.fn()
+      const out = await runAnalysis('c1', { onTrace: (e) => steps.push(`${e.node}:${e.status}`), onFollow: followed }, undefined, stream, { resourceIds: ['a', 'b'], resume: 'r' }, follow)
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([['r', 0]]) // replayed from the start
+      expect(steps).toEqual(['run:running', 'extract:running', 'extract:done', 'run:done'])
+      expect(followed).not.toHaveBeenCalled() // nothing dropped: it was simply already going
+      expect(stream).toHaveBeenCalledTimes(1)
+      expect((stream.mock.calls[0] as unknown[])[1]).toEqual({ campaign_id: 'c1', resource_ids: ['a', 'b'] }) // resume is not sent
+      expect(out).toMatchObject({ batches: 2, stopped: 'finished', summary: { analysed: 7 } })
+    })
+
+    it('follows the next batch too when the page that started the run asked for it first', async () => {
+      const follow = {
+        ...follower(
+          record('done', [ev('run', 'running'), ev('run', 'done', summary({ remaining: 2 }))]),
+          record('done', [ev('run', 'running'), ev('run', 'done', summary({ analysed: 2, remaining: 0 }))]),
+        ),
+        findLive: vi.fn(async () => ({ runId: 'r2', total: 2 })),
+      }
+      const refused = vi.fn(async function* (): AsyncGenerator<SseEvent> {
+        yield* []
+        throw new ApiError(409, 'An analysis is already running for this campaign')
+      })
+      const out = await runAnalysis('c1', {}, undefined, refused, { resume: 'r1' }, follow)
+      expect(follow.findLive).toHaveBeenCalledWith('c1')
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['r1', 'r2'])
+      expect(out).toMatchObject({ batches: 2, stopped: 'finished', summary: { analysed: 7 } })
+    })
+
+    it('still reports "already running" to a page that started its own run', async () => {
+      const follow = { ...follower(), findLive: vi.fn() }
+      const refused = vi.fn(async function* (): AsyncGenerator<SseEvent> {
+        yield* []
+        throw new ApiError(409, 'An analysis is already running for this campaign')
+      })
+      await expect(runAnalysis('c1', {}, undefined, refused, {}, follow)).rejects.toThrow('already running')
+      expect(follow.findLive).not.toHaveBeenCalled()
+    })
+
     it('rides out a failed poll or two', async () => {
       const follow = follower(new TypeError('offline'), record('done', [ev('run', 'done', summary())]))
       await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).resolves.toMatchObject({ stopped: 'finished' })

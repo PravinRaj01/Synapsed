@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, useLocation } from 'react-router'
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const auth = vi.hoisted(() => ({ getSession: vi.fn(), signOut: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ authClient: auth, getAccessToken: vi.fn(), clearAccessToken: vi.fn() }))
 
+import { IDLE, useAnalysisRuns } from '@/stores/analysisRun'
 import { useLayout } from '@/stores/layout'
 import { MobileNav } from './MobileNav'
 import { Sidebar } from './Sidebar'
@@ -35,6 +36,7 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 beforeEach(() => {
   localStorage.clear()
   useLayout.setState({ sidebarCollapsed: false })
+  useAnalysisRuns.setState({ runs: {} })
   auth.signOut.mockReset()
 })
 
@@ -184,5 +186,30 @@ describe('MobileNav', () => {
     await user.click(screen.getByRole('button', { name: 'Open menu' }))
     await user.click(await screen.findByRole('button', { name: 'Close menu' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('an analysis running while another page is open', () => {
+  const running = () => useAnalysisRuns.setState({ runs: { c1: { ...IDLE, running: true, batch: 1, total: 8, remaining: 8 } } })
+
+  it('marks Vault in the sidebar, and only while the run lasts', () => {
+    running()
+    show(<SidebarNav collapsed={false} />)
+    expect(within(nav()).getByRole('link', { name: 'Vault, an analysis is running' })).toHaveAttribute('href', '/vault')
+    expect(within(nav()).getAllByRole('link').filter((l) => /analysis is running/.test(l.getAttribute('aria-label') ?? ''))).toHaveLength(1) // only Vault
+    act(() => useAnalysisRuns.setState({ runs: { c1: { ...IDLE } } })) // the run ends
+    expect(within(nav()).queryByRole('link', { name: /analysis is running/ })).not.toBeInTheDocument()
+  })
+
+  it('marks the Vault icon on the collapsed rail', () => {
+    running()
+    show(<SidebarNav collapsed />)
+    expect(within(nav()).getByRole('link', { name: 'Vault, an analysis is running' })).toBeInTheDocument()
+  })
+
+  it('marks the phone menu button, so it shows with the drawer closed', () => {
+    running()
+    show(<MobileNav />)
+    expect(screen.getByRole('button', { name: 'Open menu (an analysis is running)' })).toBeInTheDocument()
   })
 })
