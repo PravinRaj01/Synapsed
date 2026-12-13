@@ -111,6 +111,28 @@ def parse_image(data: bytes, filename: str) -> str:
 class TableGroup:
     segment: str | None  # value of the segment column, if one was chosen
     text: str  # "Row N: ..." lines
+    ticket_like: bool = False  # the file's columns look like a support ticket export
+
+
+# Column names that only a helpdesk export has, and ones that are common there but could turn up elsewhere.
+TICKET_COLUMNS = {"ticket", "ticket id", "ticket no", "ticket number", "ticket ref", "case id", "case number", "issue id"}
+HELPDESK_COLUMNS = {"subject", "priority", "agent", "assignee", "assigned to", "requester", "channel", "resolution", "resolved at", "sla"}
+
+
+def _words(header: str) -> str:
+    return " ".join("".join(c if c.isalnum() else " " for c in header.lower()).split())
+
+
+def looks_like_tickets(headers: list[str]) -> bool:
+    """True when the header row reads like a support ticket export rather than survey answers.
+
+    One ticket column (`ticket_id`, `Case number`...) is enough; otherwise it takes two helpdesk columns
+    (`subject` and `priority`, say), because one of those alone also turns up in other exports.
+    """
+    names = {_words(h) for h in headers}
+    if names & TICKET_COLUMNS:
+        return True
+    return len(names & HELPDESK_COLUMNS) >= 2
 
 
 def _read_rows(data: bytes, filename: str) -> list[list[str]]:
@@ -163,4 +185,5 @@ def parse_table(
         groups.setdefault(segment, []).append(f"Row {number}: {text}")
     if not groups:
         raise IngestError(f"Column '{headers[text_idx]}' has no text")
-    return [TableGroup(segment, "\n".join(lines)) for segment, lines in groups.items()]
+    tickets = looks_like_tickets(headers)
+    return [TableGroup(segment, "\n".join(lines), tickets) for segment, lines in groups.items()]

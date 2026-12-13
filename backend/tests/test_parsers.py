@@ -214,6 +214,31 @@ def test_source_type_relabelling_rules():
         resolve_source_type("table", "transcript")
 
 
+@pytest.mark.parametrize("headers, tickets", [
+    (["ticket_id", "segment", "created", "subject", "message"], True),  # a ticket column is enough
+    (["Case Number", "Description"], True),
+    (["Subject", "Priority", "Body"], True),  # two helpdesk columns
+    (["respondent", "segment", "score", "what_should_we_fix_first"], False),
+    (["subject", "comment"], False),  # one helpdesk column alone could be anything
+    (["how was your ticket handled?", "score"], False),  # a question that mentions tickets is still a survey
+])
+def test_ticket_exports_are_told_apart_from_surveys(headers, tickets):
+    assert parsers.looks_like_tickets(headers) is tickets
+
+
+TICKETS_CSV = b"ticket_id,segment,subject,message\nT-1,Free,Login,The login page times out\nT-2,Pro,Export,Export fails on big files\n"
+
+
+def test_a_ticket_spreadsheet_left_on_detect_is_a_ticket():
+    from app.ingestion.pipeline import parse_upload
+    items = parse_upload(TICKETS_CSV, "t.csv", "table", None, "segment")
+    assert len(items) == 2 and all(i.ticket_like for i in items)
+    assert resolve_source_type("table", None, items) == "ticket"
+    assert resolve_source_type("table", "survey", items) == "survey"  # a type chosen by hand wins
+    survey = parse_upload(CSV, "survey.csv", "table", "comment")
+    assert resolve_source_type("table", None, survey) == "survey"
+
+
 def fake_groq(monkeypatch, reply="hello there", key="k"):
     from app.ingestion import transcribe as tr
 

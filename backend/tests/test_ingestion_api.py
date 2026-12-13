@@ -115,6 +115,15 @@ def test_csv_is_split_by_segment_and_matched_to_segments(client, campaign, who):
     assert rows["survey.csv — Enterprise"]["source_type"] == "survey"
 
 
+def test_a_ticket_export_is_stored_as_tickets_unless_told_otherwise(client, campaign, who):
+    tickets = b"ticket_id,subject,message\nT-1,Export,The monthly export times out on big accounts\n"
+    r = post_file(client, campaign.id, "tickets.csv", tickets)
+    assert r.status_code == 200, r.text
+    assert fetch(who, "select source_type from resources")[0]["source_type"] == "ticket"
+    chosen = post_file(client, campaign.id, "other.csv", tickets.replace(b"times out", b"is slow"), source_type="survey")
+    assert fetch(who, "select source_type from resources where id = %s", chosen.json()["resources"][0]["id"])[0]["source_type"] == "survey"
+
+
 def test_another_users_campaign_is_not_found(client, campaign, who):
     who.id = uuid4()  # a different signed-in user
     r = post_file(client, campaign.id, "x.txt", NOTE.encode())
