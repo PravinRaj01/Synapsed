@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
 import { usePersonas } from '@/lib/personas'
-import { useDeepChat, type Focus } from '@/lib/chat'
+import { useChatStore, useDeepChat, type Focus } from '@/lib/chat'
 import { useExtraWide } from '@/lib/useWide'
 import { useSources } from '@/lib/vault'
 import { useCampaign } from '@/stores/campaign'
@@ -37,13 +37,13 @@ export default function Chat() {
     () => (Array.isArray(personas.data) ? personas.data : []).filter((p) => p.segment_id).map((p) => ({ id: p.id, label: `${p.name} (${p.segment})`, segment: p.segment ?? '' })),
     [personas.data],
   )
-  const [groupId, setGroupId] = useState<string | null>(null)
+  const groupId = useChatStore((s) => (campaign ? s.groupByCampaign[campaign.id] : undefined)) ?? null
+  const setGroup = useChatStore((s) => s.setGroup)
   const group = groups.find((g) => g.id === groupId) ?? null // a persona deleted meanwhile just means everyone again
+  // Each group has its own conversation, so switching shows that one and never mixes contexts; only Clear empties one.
   const chat = useDeepChat(campaign?.id, sourceIds, group?.id ?? null)
   const chooseGroup = (id: string | null) => {
-    if (id === (group?.id ?? null)) return
-    setGroupId(id)
-    chat.clear() // the two contexts must not mix in one conversation
+    if (campaign) setGroup(campaign.id, id)
   }
   const blocked = approved.length > 0 && ticked.length === 0 ? 'Tick at least one source to ask a question.' : null
 

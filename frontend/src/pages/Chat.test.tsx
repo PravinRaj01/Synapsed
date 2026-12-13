@@ -79,7 +79,7 @@ beforeEach(() => {
   http.GET.mockReset()
   http.POST.mockReset()
   useCampaign.setState({ campaignId: 'c1' })
-  useChatStore.setState({ byCampaign: {} })
+  useChatStore.setState({ byConversation: {}, groupByCampaign: {} })
   personas = []
 })
 
@@ -264,19 +264,50 @@ describe('talking to a customer group', () => {
     expect(chatCalls()[0][1].body.persona_id).toBe('p1')
   })
 
-  it('starts a new conversation when the group changes, so the two never mix', async () => {
+  it('keeps a conversation for each group: switching away and back loses nothing, and the two never mix', async () => {
     personas = [persona('p1', 'The Finance Admin', 'Enterprise')]
     http.POST.mockResolvedValue({ data: answer() })
     const { user } = setup()
     await ask(user, 'What breaks for big accounts?')
     await screen.findByRole('button', { name: 'Show source 1: Source a' })
-    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1')
-    expect(screen.queryByRole('button', { name: 'Show source 1: Source a' })).not.toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Talk to'), '')
-    await ask(user, 'And for small ones?')
+
+    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1') // a quick look at one group
+    expect(screen.queryByText('What breaks for big accounts?')).not.toBeInTheDocument()
+    await ask(user, 'What do you struggle with?')
     await waitFor(() => expect(chatCalls()).toHaveLength(2))
-    expect(chatCalls()[1][1].body.history).toEqual([]) // nothing carried over from the other conversation
-    expect(chatCalls()[1][1].body.persona_id).toBeNull()
+    expect(chatCalls()[1][1].body).toMatchObject({ persona_id: 'p1', history: [] }) // nothing carried over from everyone's conversation
+
+    await user.selectOptions(screen.getByLabelText('Talk to'), '') // and back: the first conversation is still there
+    expect(screen.getByText('What breaks for big accounts?')).toBeInTheDocument()
+    expect(screen.queryByText('What do you struggle with?')).not.toBeInTheDocument()
+    await ask(user, 'And for small ones?')
+    await waitFor(() => expect(chatCalls()).toHaveLength(3))
+    expect(chatCalls()[2][1].body.persona_id).toBeNull()
+    expect(chatCalls()[2][1].body.history.map((t: { content: string }) => t.content)[0]).toBe('What breaks for big accounts?') // only its own turns
+
+    await user.selectOptions(screen.getByLabelText('Talk to'), 'p1')
+    expect(screen.getByText('What do you struggle with?')).toBeInTheDocument()
+  })
+
+  it('remembers the group across pages, and Clear empties only the conversation on screen', async () => {
+    personas = [persona('p1', 'The Finance Admin', 'Enterprise')]
+    http.POST.mockResolvedValue({ data: answer() })
+    const { user, view, ui } = setup()
+    await ask(user, 'What breaks for big accounts?')
+    await screen.findByRole('button', { name: 'Show source 1: Source a' })
+    await user.selectOptions(await screen.findByLabelText('Talk to'), 'p1')
+    await ask(user, 'What do you struggle with?')
+    await waitFor(() => expect(chatCalls()).toHaveLength(2))
+
+    view.unmount() // another page, then back
+    render(ui)
+    expect(await screen.findByLabelText('Talk to')).toHaveValue('p1')
+    expect(await screen.findByText('What do you struggle with?')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Clear/ }))
+    expect(screen.queryByText('What do you struggle with?')).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Talk to'), '')
+    expect(screen.getByText('What breaks for big accounts?')).toBeInTheDocument() // everyone's conversation was not touched
   })
 
   it('shows the group refusal as the answer when that group never raised the topic', async () => {
