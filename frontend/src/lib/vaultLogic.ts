@@ -104,6 +104,9 @@ export function countByStatus(sources: Source[]): Record<SourceStatus | 'all', n
 /** Approved sources that have not been analysed yet. */
 export const awaitingAnalysis = (sources: Source[]) => sources.filter((s) => s.status === 'approved' && !s.analyzed_at)
 
+/** Nothing has been read from it yet, so it can be deleted (and its file uploaded again). An analysed source has pain points quoting it. */
+export const canDelete = (s: Pick<Source, 'analyzed_at'>) => !s.analyzed_at
+
 export const SOURCE_TYPE_LABEL: Record<string, string> = {
   transcript: 'Interview',
   ticket: 'Ticket',

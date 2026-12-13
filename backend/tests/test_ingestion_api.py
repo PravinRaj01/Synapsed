@@ -173,6 +173,44 @@ def test_reject(client, campaign, who):
     assert client.post(f"/api/v1/resources/{rid}/reject").status_code == 404  # no longer staged
 
 
+def test_a_rejected_source_can_be_restored(client, campaign, who):
+    rid = post_file(client, campaign.id, "n.txt", NOTE.encode()).json()["resources"][0]["id"]
+    assert client.post(f"/api/v1/resources/{rid}/restore").status_code == 404  # only a rejected source
+    client.post(f"/api/v1/resources/{rid}/reject")
+    assert client.post(f"/api/v1/resources/{rid}/restore").json()["status"] == "staged"
+    assert fetch(who, "select status from resources where id = %s", rid)[0]["status"] == "staged"
+
+
+def test_deleting_a_rejected_source_lets_the_same_file_in_again(client, campaign, who):
+    first = post_file(client, campaign.id, "n.txt", NOTE.encode()).json()["resources"][0]["id"]
+    client.post(f"/api/v1/resources/{first}/reject")
+    stored = fetch(who, "select storage_path from resources where id = %s", first)[0]["storage_path"]
+    assert client.delete(f"/api/v1/resources/{first}").status_code == 204
+    assert stored in client.deletes
+    assert fetch(who, "select count(*) as n from resources")[0]["n"] == 0
+    again = post_file(client, campaign.id, "n.txt", NOTE.encode()).json()
+    assert again["duplicates"] == 0 and again["resources"][0]["status"] == "staged"
+
+
+def test_a_split_spreadsheet_keeps_its_file_until_its_last_source_goes(client, campaign, who):
+    csv_bytes = "tier,comment\nEnterprise,Reports time out on big accounts\nFree,Onboarding was confusing\n".encode()
+    ids = [x["id"] for x in post_file(client, campaign.id, "s.csv", csv_bytes, segment_column="tier", text_column="comment").json()["resources"]]
+    client.deletes.clear()
+    assert client.delete(f"/api/v1/resources/{ids[0]}").status_code == 204
+    assert client.deletes == []  # the other segment's source still points at the file
+    assert client.delete(f"/api/v1/resources/{ids[1]}").status_code == 204
+    assert len(client.deletes) == 1
+
+
+def test_an_analysed_source_cannot_be_deleted(client, campaign, who):
+    rid = post_file(client, campaign.id, "n.txt", NOTE.encode()).json()["resources"][0]["id"]
+    with psycopg.connect(settings.database_url_admin) as admin:
+        admin.execute("update resources set status = 'approved', analyzed_at = now() where id = %s", (rid,))
+    r = client.delete(f"/api/v1/resources/{rid}")
+    assert r.status_code == 409 and "analysed" in r.json()["detail"]
+    assert fetch(who, "select count(*) as n from resources")[0]["n"] == 1
+
+
 def test_research_stages_readable_pages(client, campaign, who, monkeypatch):
     hits = [web.SearchHit("Good page", "https://example.org/a", "s"), web.SearchHit("Dead", "https://example.org/b", "s")]
     monkeypatch.setattr(web, "search_web", lambda q, n: hits)

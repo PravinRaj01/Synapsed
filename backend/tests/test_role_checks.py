@@ -46,6 +46,8 @@ def act_as(world, role):
 ROUTES = [
     ("approve a source", CONTRIBUTORS, "POST", "/api/v1/resources/{source}/approve", {}),
     ("reject a source", CONTRIBUTORS, "POST", "/api/v1/resources/{source}/reject", {}),
+    ("restore a source", CONTRIBUTORS, "POST", "/api/v1/resources/{source}/restore", {}),
+    ("delete a source", CONTRIBUTORS, "DELETE", "/api/v1/resources/{source}", {}),
     ("rename a source", CONTRIBUTORS, "PATCH", "/api/v1/resources/{source}", {"json": {"title": "Renamed"}}),
     ("set sources' segment", CONTRIBUTORS, "POST", "/api/v1/campaigns/{campaign}/resources/segment", {"json": {"resource_ids": ["{source}"], "segment_id": None}}),
     ("upload a file", CONTRIBUTORS, "POST", "/api/v1/ingest", {"data": {"campaign_id": "{campaign}", "source_type": "transcript"}, "files": {"file": ("a.txt", b"A note about a bin that smells.", "text/plain")}}),
@@ -65,7 +67,7 @@ ROUTES = [
     ("load the demo", MANAGERS, "POST", "/api/v1/campaigns/{campaign}/demo", {}),
 ]
 # Only the ones that change a row cheaply, with no model or network call, are run for the roles that are allowed.
-SAFE = {"reject a source", "rename a source", "set sources' segment", "add a persona", "change a persona", "delete a persona", "delete a PRD", "move a roadmap card"}
+SAFE = {"reject a source", "delete a source", "rename a source", "set sources' segment", "add a persona", "change a persona", "delete a persona", "delete a PRD", "move a roadmap card"}
 
 
 def fill(value, ids):

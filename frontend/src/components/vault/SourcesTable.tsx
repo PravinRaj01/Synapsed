@@ -1,4 +1,4 @@
-import { Check, Eye, X } from 'lucide-react'
+import { Check, Eye, RotateCcw, Trash2, X } from 'lucide-react'
 import { Chip, type Tone } from '@/components/ui/Chip'
 import { relativeDay } from '@/lib/dates'
 import { useWide } from '@/lib/useWide'
@@ -18,12 +18,16 @@ type Props = {
   onOpen: (id: string) => void
   onApprove: (id: string) => void
   onReject: (id: string) => void
-  /** A viewer only looks: no selecting, approving or rejecting. */
+  /** Put a rejected source back to awaiting approval. */
+  onRestore: (id: string) => void
+  /** Ask to delete a rejected source (the page confirms first). */
+  onDelete: (id: string) => void
+  /** A viewer only looks: no selecting, approving, rejecting, restoring or deleting. */
   readOnly?: boolean
 }
 
-/** The sources as a table: tick rows for bulk actions, open one to read it, or approve and reject in place. */
-export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject, readOnly = false }: Props) {
+/** The sources as a table: tick rows for bulk actions, open one to read it, approve and reject in place, or restore or delete a rejected one. */
+export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject, onRestore, onDelete, readOnly = false }: Props) {
   const wide = useWide()
   const allSelected = sources.length > 0 && sources.every((s) => selected.has(s.id))
   const toggle = (id: string) => {
@@ -65,6 +69,16 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                       </button>
                       <button type="button" aria-label={`Reject ${s.title}`} disabled={busy.has(s.id)} onClick={() => onReject(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
                         <X className="size-3.5" aria-hidden /> Reject
+                      </button>
+                    </>
+                  )}
+                  {s.status === 'rejected' && !readOnly && (
+                    <>
+                      <button type="button" aria-label={`Put ${s.title} back for review`} disabled={busy.has(s.id)} onClick={() => onRestore(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-inner px-3 text-xs font-medium text-ink disabled:opacity-50">
+                        <RotateCcw className="size-3.5" aria-hidden /> Put back
+                      </button>
+                      <button type="button" aria-label={`Delete ${s.title}`} disabled={busy.has(s.id)} onClick={() => onDelete(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
+                        <Trash2 className="size-3.5" aria-hidden /> Delete
                       </button>
                     </>
                   )}
@@ -130,6 +144,16 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                         </button>
                         <button type="button" aria-label={`Reject ${s.title}`} disabled={working} onClick={() => onReject(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
                           <X className="size-4" aria-hidden />
+                        </button>
+                      </>
+                    )}
+                    {s.status === 'rejected' && !readOnly && (
+                      <>
+                        <button type="button" aria-label={`Put ${s.title} back for review`} title="Put back for review" disabled={working} onClick={() => onRestore(s.id)} className="grid size-8 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink disabled:opacity-50">
+                          <RotateCcw className="size-4" aria-hidden />
+                        </button>
+                        <button type="button" aria-label={`Delete ${s.title}`} title="Delete" disabled={working} onClick={() => onDelete(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
+                          <Trash2 className="size-4" aria-hidden />
                         </button>
                       </>
                     )}

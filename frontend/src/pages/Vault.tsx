@@ -1,4 +1,4 @@
-import { BookOpenCheck, Check, Play, RotateCcw, Search, X } from 'lucide-react'
+import { BookOpenCheck, Check, Play, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
@@ -16,9 +16,9 @@ import { inputClass } from '@/components/ui/Field'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { useCampaigns } from '@/lib/campaigns'
 import { useAnalysisRun } from '@/lib/useAnalysisRun'
-import { sourceActions, useApprove, useBulkSegment, useBulkSources, useReject, useSegments, useSources } from '@/lib/vault'
+import { sourceActions, useApprove, useBulkSegment, useBulkSources, useReject, useRestore, useSegments, useSources } from '@/lib/vault'
 import { useCanContribute, useCanManage } from '@/lib/workspaces'
-import { awaitingAnalysis, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
+import { awaitingAnalysis, canDelete, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 
@@ -36,10 +36,12 @@ export default function Vault() {
   const canManage = useCanManage() // analyse a source again
   const approve = useApprove()
   const reject = useReject()
+  const restore = useRestore()
   const bulkSegment = useBulkSegment(campaign?.id ?? '')
   const forEachSource = useBulkSources()
   const run = useAnalysisRun(campaign?.id ?? '')
   const [confirmAgain, setConfirmAgain] = useState(false)
+  const [toDelete, setToDelete] = useState<string[] | null>(null) // sources waiting for "are you sure?"
 
   const [filter, setFilter] = useState<SourceFilter>(NO_FILTER)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -55,6 +57,8 @@ export default function Vault() {
   const chosenStaged = chosen.filter((s) => s.status === 'staged')
   const chosenToRead = chosen.filter((s) => s.status === 'approved' && !s.analyzed_at)
   const chosenAnalysed = chosen.filter((s) => s.status === 'approved' && s.analyzed_at)
+  const chosenRejected = chosen.filter((s) => s.status === 'rejected')
+  const chosenDeletable = chosen.filter(canDelete)
 
   const markBusy = (id: string, on: boolean) =>
     setBusy((prev) => {
@@ -85,6 +89,28 @@ export default function Vault() {
     setSelected(new Set())
     if (result.done.length) toast.success(`${verb === 'Approve' ? 'Approved' : 'Rejected'} ${plural(result.done.length, 'source')}.`)
     if (result.failed.length) toast.error(result.stoppedEarly ? `${result.failed[0].message} ${plural(result.failed.length, 'source was', 'sources were')} not done.` : `${plural(result.failed.length, 'source')} could not be ${verb === 'Approve' ? 'approved' : 'rejected'}: ${result.failed[0].message}`)
+  }
+
+  async function restoreChosen() {
+    const ids = chosenRejected.map((s) => s.id)
+    setProgress(`Putting back 0 of ${ids.length}…`)
+    const result = await forEachSource(ids, sourceActions.restore, (done, total) => setProgress(`Putting back ${done} of ${total}…`))
+    setProgress(null)
+    setSelected(new Set())
+    if (result.done.length) toast.success(`${plural(result.done.length, 'source')} back in To review.`)
+    if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be put back: ${result.failed[0].message}`)
+  }
+
+  async function deleteConfirmed() {
+    const ids = toDelete ?? []
+    setToDelete(null)
+    setProgress(`Deleting 0 of ${ids.length}…`)
+    const result = await forEachSource(ids, sourceActions.remove, (done, total) => setProgress(`Deleting ${done} of ${total}…`))
+    setProgress(null)
+    setSelected((prev) => new Set([...prev].filter((id) => !result.done.includes(id))))
+    if (openId && result.done.includes(openId)) setOpenId(null)
+    if (result.done.length) toast.success(`Deleted ${plural(result.done.length, 'source')}.`)
+    if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be deleted: ${result.failed[0].message}`)
   }
 
   /** Read these sources now: only them, however many other sources are waiting. */
@@ -185,6 +211,9 @@ export default function Vault() {
                     <Button size="sm" variant="secondary" disabled={!!progress} onClick={() => bulk('Reject')}><X className="size-3.5" aria-hidden /> Reject {chosenStaged.length}</Button>
                   </>
                 )}
+                {chosenRejected.length > 0 && (
+                  <Button size="sm" variant="secondary" disabled={!!progress} onClick={restoreChosen}><RotateCcw className="size-3.5" aria-hidden /> Put {chosenRejected.length} back for review</Button>
+                )}
                 {chosenToRead.length > 0 && (
                   <Button size="sm" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => { analyse(chosenToRead.map((s) => s.id)); setSelected(new Set()) }}>
                     <Play className="size-3.5" aria-hidden /> Analyse {chosenToRead.length}
@@ -193,6 +222,11 @@ export default function Vault() {
                 {canManage && chosenAnalysed.length > 0 && (
                   <Button size="sm" variant="secondary" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => setConfirmAgain(true)}>
                     <RotateCcw className="size-3.5" aria-hidden /> Analyse {chosenAnalysed.length} again
+                  </Button>
+                )}
+                {chosenDeletable.length > 0 && (
+                  <Button size="sm" variant="secondary" className="text-negative" disabled={!!progress || run.running} title={run.running ? 'An analysis is running' : 'Only sources that have not been analysed can be deleted'} onClick={() => setToDelete(chosenDeletable.map((s) => s.id))}>
+                    <Trash2 className="size-3.5" aria-hidden /> Delete {chosenDeletable.length}
                   </Button>
                 )}
                 <select aria-label="Set segment for selected" className="h-8 rounded-full border border-line bg-card px-3 text-xs" value="" disabled={!!progress || bulkSegment.isPending} onChange={(e) => e.target.value && setSegment(e.target.value)}>
@@ -220,6 +254,8 @@ export default function Vault() {
                   onOpen={setOpenId}
                   onApprove={(id) => single(id, () => approve.mutateAsync(id), 'Approved and ready to analyse.')}
                   onReject={(id) => single(id, () => reject.mutateAsync(id), 'Rejected.')}
+                  onRestore={(id) => single(id, () => restore.mutateAsync(id), 'Back in To review.')}
+                  onDelete={(id) => setToDelete([id])}
                 />
               </div>
             )}
@@ -230,7 +266,10 @@ export default function Vault() {
       <ConfirmDialog open={confirmAgain} onOpenChange={setConfirmAgain} title={`Analyse ${plural(chosenAnalysed.length, 'source')} again?`} confirmLabel="Remove and analyse again" onConfirm={analyseChosenAgain}>
         This removes the pain points found in {chosenAnalysed.length === 1 ? 'this source' : 'these sources'} and reads {chosenAnalysed.length === 1 ? 'it' : 'them'} again. It uses AI model time.
       </ConfirmDialog>
-      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} busyRunning={run.running} onAnalyse={(id) => analyse([id])} onClose={() => setOpenId(null)} />
+      <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)} tone="danger" title={toDelete?.length === 1 ? `Delete ${all.find((s) => s.id === toDelete[0])?.title ?? 'this source'}?` : `Delete ${plural(toDelete?.length ?? 0, 'source')}?`} confirmLabel={toDelete?.length === 1 ? 'Delete source' : `Delete ${plural(toDelete?.length ?? 0, 'source')}`} onConfirm={deleteConfirmed}>
+        {toDelete?.length === 1 ? 'The source and its uploaded file are removed for good.' : 'These sources and their uploaded files are removed for good.'} Nothing has been analysed from {toDelete?.length === 1 ? 'it' : 'them'}, so no pain points change. You can upload the same file again afterwards.
+      </ConfirmDialog>
+      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} busyRunning={run.running} onAnalyse={(id) => analyse([id])} onDelete={(id) => setToDelete([id])} onClose={() => setOpenId(null)} />
     </>
   )
 }

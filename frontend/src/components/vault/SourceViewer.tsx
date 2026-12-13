@@ -1,23 +1,24 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Check, RotateCcw, X } from 'lucide-react'
+import { Check, RotateCcw, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { inputClass } from '@/components/ui/Field'
-import { useApprove, useReanalyse, useReject, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
+import { useApprove, useReanalyse, useReject, useRestore, useSourceDetail, useUpdateSource, type Segment } from '@/lib/vault'
 import { useCanContribute, useCanManage } from '@/lib/workspaces'
 import type { Focus } from '@/lib/chat'
-import { SOURCE_TYPE_LABEL, type Source } from '@/lib/vaultLogic'
+import { canDelete, SOURCE_TYPE_LABEL, type Source } from '@/lib/vaultLogic'
 import { HighlightedText } from './HighlightedText'
 import { DocumentSkeleton, Loading } from '@/components/ui/Skeleton'
 
 /** A source's text with every quote that backs a pain point highlighted in its theme's colour, plus the actions for it. */
-export function SourceViewer({ id, listed, segments, focus = null, busyRunning = false, onAnalyse, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; /** An analysis is already running, so reading again has to wait. */ busyRunning?: boolean; /** Read this one source now (after it was cleared). */ onAnalyse?: (id: string) => void; onClose: () => void }) {
+export function SourceViewer({ id, listed, segments, focus = null, busyRunning = false, onAnalyse, onDelete, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; /** An analysis is already running, so reading again has to wait. */ busyRunning?: boolean; /** Read this one source now (after it was cleared). */ onAnalyse?: (id: string) => void; /** Ask to delete a source nothing has been read from; the caller confirms. Without it, no Delete button. */ onDelete?: (id: string) => void; onClose: () => void }) {
   const { data: source, isLoading, isError, error } = useSourceDetail(id)
   const approve = useApprove()
   const reject = useReject()
+  const restore = useRestore()
   const update = useUpdateSource()
   const canContribute = useCanContribute() // rename, set the segment, approve, reject
   const canManage = useCanManage() // read it again
@@ -121,8 +122,32 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
               </Button>
             </div>
           )}
+          {source && source.status !== 'staged' && canDelete(source) && canContribute && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4">
+              <p className="text-xs text-muted">
+                {source.status === 'rejected' ? 'Rejected, so it is left out of analysis. Put it back to review it again, or delete it.' : 'Approved, not analysed yet. Delete it if it was added by mistake.'}
+              </p>
+              <div className="flex gap-2">
+                {onDelete && (
+                  <Button variant="secondary" className="text-negative" disabled={restore.isPending || (source.status === 'approved' && busyRunning)} title={source.status === 'approved' && busyRunning ? 'An analysis is running' : undefined} onClick={() => onDelete(source.id)}>
+                    <Trash2 className="size-4" aria-hidden /> Delete
+                  </Button>
+                )}
+                {source.status === 'rejected' && (
+                  <Button loading={restore.isPending} onClick={() => act(() => restore.mutateAsync(source.id), 'Back in To review.')}>
+                    <RotateCcw className="size-4" aria-hidden /> Put back for review
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           {source?.status === 'staged' && canContribute && (
             <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
+              {onDelete && (
+                <Button variant="ghost" className="mr-auto text-negative" disabled={approve.isPending || reject.isPending} onClick={() => onDelete(source.id)}>
+                  <Trash2 className="size-4" aria-hidden /> Delete
+                </Button>
+              )}
               <Button variant="secondary" loading={reject.isPending} disabled={approve.isPending} onClick={() => act(() => reject.mutateAsync(source.id).then(onClose), 'Rejected.')}>
                 Reject
               </Button>
