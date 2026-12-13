@@ -748,8 +748,9 @@ describe('a bulk action in progress', () => {
 
   it('shows how far it has got, which source it is on and which wait, and locks the list until it finishes', async () => {
     const next = held()
-    const user = setup([source('a'), source('b'), source('c', { status: 'rejected' })])
+    const user = setup([source('a'), source('b'), source('c', { status: 'rejected' }), source('d', { status: 'approved', title: 'Waiting one' })])
     await screen.findByText('Source a')
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeEnabled()
     await user.click(screen.getByLabelText('Select Source a'))
     await user.click(screen.getByLabelText('Select Source b'))
     await user.click(screen.getByRole('button', { name: /Approve 2/ }))
@@ -769,6 +770,7 @@ describe('a bulk action in progress', () => {
     expect(screen.getByRole('button', { name: 'Delete Source c' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: /Reject 2/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open Source c' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeDisabled() // an approved source is waiting, but the list is busy
 
     await next()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Approving 2 of 2 sources…'))
@@ -779,6 +781,7 @@ describe('a bulk action in progress', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Approved 2 sources.'))
     expect(screen.queryByRole('progressbar', { name: 'Approving sources' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Put Source c back for review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeEnabled()
   })
 
   it('shows the same progress while Analyse again clears the sources, before the analysis starts', async () => {

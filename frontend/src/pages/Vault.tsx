@@ -182,7 +182,7 @@ export default function Vault() {
     <>
       {header}
       <div className="space-y-4">
-        {counts.approved > 0 && canContribute && <AnalysisPanel run={run} waiting={waiting} />}
+        {counts.approved > 0 && canContribute && <AnalysisPanel run={run} waiting={waiting} locked={!!job} />}
 
         {sources.isLoading ? (
           <Loading label="Loading sources"><ListCardSkeleton rows={6} /></Loading>
