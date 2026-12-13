@@ -119,14 +119,46 @@ describe('the pain-point explorer', () => {
     expect(lastQuery()).toMatchObject({ severity_min: 4, q: 'export', kind: 'feature_request', offset: 25 })
   })
 
-  it('pages through a long list', async () => {
+  it('pages through a long list with Previous, Next and the page numbers', async () => {
     http.GET.mockResolvedValue(page([row(1)], 60))
     const { user } = setup()
-    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Previous/ })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: /Next/ }))
-    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument()
+    const pager = await screen.findByRole('navigation', { name: 'Pages' })
+    expect(within(pager).getByRole('button', { name: 'Page 1 of 3' })).toHaveAttribute('aria-current', 'page')
+    expect(within(pager).getByRole('button', { name: 'Previous page' })).toBeDisabled()
+    await user.click(within(pager).getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(within(pager).getByRole('button', { name: 'Page 2 of 3' })).toHaveAttribute('aria-current', 'page'))
     expect(lastQuery()).toMatchObject({ offset: 25 })
+    await user.click(within(pager).getByRole('button', { name: 'Page 3 of 3' })) // jump straight to a page
+    await waitFor(() => expect(lastQuery()).toMatchObject({ offset: 50 }))
+    expect(within(pager).getByRole('button', { name: 'Next page' })).toBeDisabled()
+  })
+
+  it('shows more per page, or all, and keeps the choice when filters are cleared', async () => {
+    http.GET.mockResolvedValue(page([row(1)], 177))
+    const { user } = setup('/roadmap/pain-points?severity=4&page=3')
+    const size = await screen.findByLabelText('Pain points per page')
+    expect(size).toHaveValue('25')
+    await user.selectOptions(size, '100')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ limit: 100, offset: 0 })) // back to page one
+    expect(screen.getByRole('button', { name: 'Page 2 of 2' })).toBeInTheDocument()
+    await user.selectOptions(size, 'All')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ limit: 500 }))
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument() // one page holds them all
+    await user.click(screen.getByRole('button', { name: 'Clear the filter' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ severity_min: 1, limit: 500 }))
+  })
+
+  it('dims the list and says it is updating while new rows are on their way', async () => {
+    const { user } = setup()
+    await screen.findByRole('table')
+    let answer!: (v: unknown) => void
+    http.GET.mockReturnValueOnce(new Promise((r) => { answer = r }))
+    await user.selectOptions(screen.getByLabelText('Severity'), '4')
+    expect(await screen.findByText('Updating…')).toBeInTheDocument()
+    expect(screen.getByRole('table').closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+    answer(page([row(3)]))
+    await waitFor(() => expect(screen.queryByText('Updating…')).not.toBeInTheDocument())
+    expect(screen.getByText('Summary 3')).toBeInTheDocument()
   })
 
   it('says when nothing matches and clears the filters', async () => {

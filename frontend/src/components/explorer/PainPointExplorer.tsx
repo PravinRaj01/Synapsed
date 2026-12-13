@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/Button'
@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 import { inputClass } from '@/components/ui/Field'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
 import {
-  activeFilters, filtersFromParams, KIND_LABEL, KINDS, NO_FILTERS, pageCount, paramsFromFilters, rangeText, SENTIMENTS, SORT_LABEL, SORTS,
+  activeFilters, ALL, filtersFromParams, KIND_LABEL, KINDS, NO_FILTERS, PAGE_SIZE, PAGE_SIZES, pageCount, pageList, paramsFromFilters, rangeText, SENTIMENTS, SORT_LABEL, SORTS,
   useInsights, type Filters, type InsightRow,
 } from '@/lib/explorer'
 import { useWide } from '@/lib/useWide'
@@ -81,8 +81,10 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
   useEffect(() => setText(filters.q), [filters.q]) // the address changed under us (Back, or "Clear filters")
 
   const total = data?.total ?? 0
-  const pages = pageCount(total)
+  const pages = pageCount(total, filters.size)
   const narrowed = activeFilters(filters)
+  // Between a change and the new rows: a search still waiting for typing to pause, or the next page on its way.
+  const updating = !isLoading && (text.trim() !== filters.q.trim() || isFetching)
 
   return (
     <div className="space-y-4">
@@ -122,8 +124,11 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted" aria-live="polite">
-        <span>{isLoading ? 'Loading…' : rangeText(total, filters.page)}{isFetching && !isLoading ? ' …' : ''}</span>
-        {narrowed > 0 && <button type="button" className="font-medium text-accent hover:underline" onClick={() => setParams(paramsFromFilters(NO_FILTERS), { replace: true })}>Clear {narrowed === 1 ? 'the filter' : `${narrowed} filters`}</button>}
+        <span className="inline-flex items-center gap-2">
+          {isLoading ? 'Loading…' : rangeText(total, filters.page, filters.size)}
+          {updating && <span className="inline-flex items-center gap-1.5 font-medium text-accent"><Loader2 className="size-3.5 animate-spin" aria-hidden />Updating…</span>}
+        </span>
+        {narrowed > 0 && <button type="button" className="font-medium text-accent hover:underline" onClick={() => setParams(paramsFromFilters({ ...NO_FILTERS, size: filters.size }), { replace: true })}>Clear {narrowed === 1 ? 'the filter' : `${narrowed} filters`}</button>}
       </div>
 
       {isLoading ? (
@@ -138,7 +143,7 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
           {narrowed > 0 ? 'No pain points match these filters.' : 'No pain points yet. They appear here once your sources have been analysed.'}
         </Card>
       ) : wide ? (
-        <Card className="overflow-x-auto p-0">
+        <Card className={cn('overflow-x-auto p-0 transition-opacity', updating && 'opacity-50')} aria-busy={updating}>
           <table className="w-full min-w-[56rem] text-left text-sm">
             <caption className="sr-only">Pain points</caption>
             <thead className="border-b border-line text-xs text-muted">
@@ -166,7 +171,7 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
           </table>
         </Card>
       ) : (
-        <ul className="space-y-3" aria-label="Pain points">
+        <ul className={cn('space-y-3 transition-opacity', updating && 'opacity-50')} aria-label="Pain points" aria-busy={updating}>
           {data!.items.map((row) => (
             <li key={row.id}>
               <Card className="space-y-2 p-4">
@@ -180,12 +185,38 @@ export function PainPointExplorer({ campaignId, themes, segments, cards = {}, on
         </ul>
       )}
 
-      {total > 0 && pages > 1 && (
-        <nav className="flex items-center justify-between" aria-label="Pages">
-          <Button variant="secondary" size="sm" disabled={filters.page <= 1} onClick={() => change({ page: filters.page - 1 })}><ChevronLeft className="size-4" aria-hidden /> Previous</Button>
-          <span className="text-sm text-muted">Page {filters.page} of {pages}</span>
-          <Button variant="secondary" size="sm" disabled={filters.page >= pages} onClick={() => change({ page: filters.page + 1 })}>Next <ChevronRight className="size-4" aria-hidden /></Button>
-        </nav>
+      {total > PAGE_SIZE && (
+        <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:gap-6">
+          {pages > 1 && (
+            <nav className="flex items-center gap-1" aria-label="Pages">
+              <Button variant="secondary" size="sm" aria-label="Previous page" disabled={filters.page <= 1} onClick={() => change({ page: filters.page - 1 })}><ChevronLeft className="size-4" aria-hidden /><span className="hidden sm:inline">Previous</span></Button>
+              {pageList(filters.page, pages).map((n, i) =>
+                n === 'gap' ? (
+                  <span key={`gap-${i}`} className="w-6 text-center text-sm text-muted" aria-hidden>…</span>
+                ) : (
+                  <Button
+                    key={n}
+                    size="sm"
+                    variant={n === filters.page ? 'primary' : 'ghost'}
+                    className="min-w-8 px-2 tabular-nums"
+                    aria-label={`Page ${n} of ${pages}`}
+                    aria-current={n === filters.page ? 'page' : undefined}
+                    onClick={() => n !== filters.page && change({ page: n })}
+                  >
+                    {n}
+                  </Button>
+                ),
+              )}
+              <Button variant="secondary" size="sm" aria-label="Next page" disabled={filters.page >= pages} onClick={() => change({ page: filters.page + 1 })}><span className="hidden sm:inline">Next</span><ChevronRight className="size-4" aria-hidden /></Button>
+            </nav>
+          )}
+          <label className="flex items-center gap-2 text-sm text-muted">
+            Show
+            <select aria-label="Pain points per page" className={selectClass} value={filters.size} onChange={(e) => change({ size: Number(e.target.value) })}>
+              {PAGE_SIZES.map((s) => <option key={s} value={s}>{s === ALL ? 'All' : `${s} per page`}</option>)}
+            </select>
+          </label>
+        </div>
       )}
     </div>
   )

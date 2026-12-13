@@ -326,7 +326,8 @@ def test_the_explorer_sorts_and_pages(world):
     page = explore(world, limit=2, offset=2)
     assert page["total"] == 4 and len(page["items"]) == 2 and ids(page) == [w.i[3], w.i[2]]
     assert explore(world, limit=2, offset=10)["items"] == []
-    assert world.get(f"/api/v1/campaigns/{w.campaign}/insights", params={"limit": 101}).status_code == 422
+    assert explore(world, limit=500)["total"] == 4  # "All" in the explorer asks for 500 at once
+    assert world.get(f"/api/v1/campaigns/{w.campaign}/insights", params={"limit": 501}).status_code == 422
 
 
 def test_the_explorer_rejects_a_bad_segment_and_hides_other_workspaces(world):

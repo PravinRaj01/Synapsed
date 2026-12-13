@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeFilters, cardsByTheme, filtersFromParams, NO_FILTERS, pageCount, paramsFromFilters, rangeText } from './explorer'
+import { activeFilters, cardsByTheme, filtersFromParams, NO_FILTERS, pageCount, pageList, paramsFromFilters, rangeText } from './explorer'
 
 const read = (s: string) => filtersFromParams(new URLSearchParams(s))
 
@@ -18,8 +18,15 @@ describe('the explorer filters in the address', () => {
   })
 
   it('reads every filter and writes it back unchanged', () => {
-    const f = { q: 'times out', theme: 't1', segment: 'none', severity: 4, kind: 'feature_request' as const, sentiment: 'negative' as const, sort: 'newest' as const, page: 3 }
+    const f = { q: 'times out', theme: 't1', segment: 'none', severity: 4, kind: 'feature_request' as const, sentiment: 'negative' as const, sort: 'newest' as const, page: 3, size: 100 }
     expect(read(paramsFromFilters(f).toString())).toEqual(f)
+  })
+
+  it('only accepts a page size it offers', () => {
+    expect(read('size=50').size).toBe(50)
+    expect(read('size=500').size).toBe(500)
+    expect(read('size=7').size).toBe(25)
+    expect(read('size=9999').size).toBe(25)
   })
 
   it('writes nothing for the defaults', () => {
@@ -49,5 +56,14 @@ describe('what the list says about itself', () => {
 
   it('always has at least one page', () => {
     expect([0, 1, 25, 26, 140].map((n) => pageCount(n))).toEqual([1, 1, 1, 2, 6])
+    expect(pageCount(177, 100)).toBe(2)
+  })
+
+  it('lists every page number when there are few, and the ends and neighbours when there are many', () => {
+    expect(pageList(1, 1)).toEqual([1])
+    expect(pageList(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(pageList(1, 12)).toEqual([1, 2, 3, 4, 5, 'gap', 12])
+    expect(pageList(6, 12)).toEqual([1, 'gap', 5, 6, 7, 'gap', 12])
+    expect(pageList(12, 12)).toEqual([1, 'gap', 8, 9, 10, 11, 12])
   })
 })

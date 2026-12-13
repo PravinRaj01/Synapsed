@@ -397,7 +397,7 @@ def list_insights(
     resource_id: UUID | None = None,
     q: str | None = Query(None, max_length=200),
     sort: Literal["severity", "newest", "theme"] = "severity",
-    limit: int = Query(25, ge=1, le=100),
+    limit: int = Query(25, ge=1, le=500),  # 500 is the explorer's "All"
     offset: int = Query(0, ge=0),
     user: AuthUser = Depends(current_user),
 ):

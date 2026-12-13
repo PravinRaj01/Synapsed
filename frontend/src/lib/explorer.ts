@@ -6,6 +6,9 @@ export type InsightRow = components['schemas']['InsightRowOut']
 export type InsightPage = components['schemas']['InsightPageOut']
 
 export const PAGE_SIZE = 25
+/** The page sizes on offer. The largest is the server's limit and is offered as "All". */
+export const PAGE_SIZES = [25, 50, 100, 500] as const
+export const ALL = 500
 
 export const KINDS = ['pain_point', 'feature_request'] as const
 export const SENTIMENTS = ['negative', 'neutral', 'positive'] as const
@@ -27,9 +30,10 @@ export type Filters = {
   sentiment: Sentiment | ''
   sort: Sort
   page: number // from 1
+  size: number // pain points per page, one of PAGE_SIZES
 }
 
-export const NO_FILTERS: Filters = { q: '', theme: '', segment: '', severity: 1, kind: '', sentiment: '', sort: 'severity', page: 1 }
+export const NO_FILTERS: Filters = { q: '', theme: '', segment: '', severity: 1, kind: '', sentiment: '', sort: 'severity', page: 1, size: PAGE_SIZE }
 
 const oneOf = <T extends string>(list: readonly T[], value: string | null): T | '' => (list.includes(value as T) ? (value as T) : '')
 
@@ -37,6 +41,7 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null): T | 
 export function filtersFromParams(p: URLSearchParams): Filters {
   const severity = Number(p.get('severity'))
   const page = Number(p.get('page'))
+  const size = Number(p.get('size'))
   return {
     q: (p.get('q') ?? '').slice(0, 200),
     theme: p.get('theme') ?? '',
@@ -46,6 +51,7 @@ export function filtersFromParams(p: URLSearchParams): Filters {
     sentiment: oneOf(SENTIMENTS, p.get('sentiment')),
     sort: oneOf(SORTS, p.get('sort')) || 'severity',
     page: Number.isInteger(page) && page >= 1 ? page : 1,
+    size: (PAGE_SIZES as readonly number[]).includes(size) ? size : PAGE_SIZE,
   }
 }
 
@@ -60,10 +66,11 @@ export function paramsFromFilters(f: Filters): URLSearchParams {
   if (f.sentiment) p.set('sentiment', f.sentiment)
   if (f.sort !== NO_FILTERS.sort) p.set('sort', f.sort)
   if (f.page > 1) p.set('page', String(f.page))
+  if (f.size !== PAGE_SIZE) p.set('size', String(f.size))
   return p
 }
 
-/** How many filters are narrowing the list (the order and the page do not count). */
+/** How many filters are narrowing the list (the order, the page and its size do not count). */
 export const activeFilters = (f: Filters) => [f.q.trim(), f.theme, f.segment, f.severity > 1, f.kind, f.sentiment].filter(Boolean).length
 
 /** "Showing 26 to 50 of 140", or what to do when nothing is left. */
@@ -74,6 +81,19 @@ export function rangeText(total: number, page: number, size = PAGE_SIZE): string
 }
 
 export const pageCount = (total: number, size = PAGE_SIZE) => Math.max(1, Math.ceil(total / size))
+
+/**
+ * The page numbers to show in the pager: every page when there are seven or fewer, otherwise the first, the last,
+ * and the current page with its neighbours, with 'gap' where pages are left out (1 … 4 5 6 … 12).
+ */
+export function pageList(current: number, pages: number): (number | 'gap')[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1)
+  const shown = new Set([1, pages, current - 1, current, current + 1])
+  if (current <= 4) [2, 3, 4, 5].forEach((n) => shown.add(n))
+  if (current >= pages - 3) [pages - 4, pages - 3, pages - 2, pages - 1].forEach((n) => shown.add(n))
+  const sorted = [...shown].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
+  return sorted.flatMap((n, i) => (i > 0 && n - sorted[i - 1] > 1 ? ['gap' as const, n] : [n]))
+}
 
 export function useInsights(campaignId: string | null | undefined, f: Filters) {
   return useQuery({
@@ -93,8 +113,8 @@ export function useInsights(campaignId: string | null | undefined, f: Filters) {
               sentiment: f.sentiment || undefined,
               q: f.q.trim() || undefined,
               sort: f.sort,
-              limit: PAGE_SIZE,
-              offset: (f.page - 1) * PAGE_SIZE,
+              limit: f.size,
+              offset: (f.page - 1) * f.size,
             },
           },
         }),
