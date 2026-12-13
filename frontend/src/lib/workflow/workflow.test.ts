@@ -47,6 +47,8 @@ describe('which nodes can be joined', () => {
     const themes = line('source', 'themes')
     const forecast = addNode(themes, 'forecast', at)
     expect(canConnect(forecast.doc, { source: 'themes-1', target: forecast.id! })).toBe(false) // a forecast needs sources, not themes
+    const chart = addNode(themes, 'chart', at)
+    expect(whyNot(chart.doc, { source: 'themes-1', target: chart.id! })).toBe("Chart can't take a theme ranking from Themes. Connect it to a Source, Filter or Analyse node instead.")
     const roadmap = addNode(themes, 'roadmap', at)
     expect(canConnect(roadmap.doc, { source: 'themes-1', target: roadmap.id! })).toBe(true) // a roadmap takes either
   })
