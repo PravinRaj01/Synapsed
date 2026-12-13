@@ -37,7 +37,11 @@ export function whyNot(doc: Doc, { source, target }: Link): string | null {
   const gives = givesOf(from)
   if (!gives) return `${KINDS[from.type].label} shows a result and has nothing to pass on.`
   if (acceptsOf(to).length === 0) return `${KINDS[to.type].label} starts a flow, so it takes no input.`
-  if (!acceptsOf(to).includes(gives)) return `${KINDS[to.type].label} cannot use ${gives === 'themes' ? 'themes' : 'sources'}: it needs ${acceptsOf(to).includes('themes') ? 'themes' : 'sources'}.`
+  if (!acceptsOf(to).includes(gives)) {
+    const feeders = Object.values(KINDS).filter((k) => k.gives && acceptsOf(to).includes(k.gives)).map((k) => k.label)
+    const list = feeders.length > 1 ? `${feeders.slice(0, -1).join(', ')} or ${feeders.at(-1)}` : feeders[0]
+    return `${KINDS[to.type].label} can't take ${gives === 'themes' ? 'a theme ranking' : 'sources'} from ${KINDS[from.type].label}. Connect it to a ${list} node instead.`
+  }
   if (doc.edges.some((e) => e.target === target)) return `${KINDS[to.type].label} already has an input. Remove it first.`
   if (doc.edges.some((e) => e.source === source && e.target === target)) return 'Those are already connected.'
   if (reaches(doc, target, source)) return 'That would make a loop.'
