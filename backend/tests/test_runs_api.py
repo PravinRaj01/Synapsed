@@ -139,7 +139,7 @@ def test_a_run_without_settings_records_none_and_still_makes_a_roadmap(world, cl
 @pytest.mark.parametrize("options,message", [
     ({"join_similarity": 0.5}, None), ({"agent_max_steps": 9}, None), ({"colour": "red"}, None),
     ({"join_similarity": 0.90, "new_similarity": 0.89}, "at least 0.02 below"),
-    ({"batch_size": 11}, "at most 10"),
+    ({"batch_size": 5}, "at most 4"),
 ])
 def test_unsuitable_settings_are_refused_before_a_run_starts(world, client, options, message):
     world.resource(INTERVIEW)
