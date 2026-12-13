@@ -12,13 +12,14 @@ import { SourceViewer } from '@/components/vault/SourceViewer'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { FoldSection } from '@/components/ui/FoldSection'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ViewTabs } from '@/components/ui/ViewTabs'
 import { useCampaigns } from '@/lib/campaigns'
 import type { Focus } from '@/lib/chat'
 import { cardsByTheme } from '@/lib/explorer'
 import { useRoadmap } from '@/lib/roadmap'
-import { SORT_LABEL, sortThemes, type SortKey } from '@/lib/report'
+import { buildHeatmap, HEATMAP_HINT, SORT_LABEL, sortThemes, type SortKey } from '@/lib/report'
 import { useSegments, useThemes } from '@/lib/vault'
 import { useOverview } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
@@ -74,6 +75,7 @@ export default function Roadmap() {
   const showSource = (id: string, focus?: Focus | null) => setOpenSource({ id, focus: focus ?? null })
   const [today] = useState(() => new Date()) // for the printed heading
   const sorted = useMemo(() => sortThemes(themes.data ?? [], sort), [themes.data, sort])
+  const hasSegments = useMemo(() => buildHeatmap(sorted).columns.length > 0, [sorted])
 
   const header = (
     <PageHeader
@@ -133,8 +135,14 @@ export default function Roadmap() {
           </div>
           <ExportBar campaign={campaign.name} themes={sorted} />
         </div>
-        <ThemesTable themes={sorted} onOpenSource={showSource} />
-        <SegmentHeatmap themes={sorted} />
+        <FoldSection title="Themes" count={sorted.length} hint={`Ranked by ${SORT_LABEL[sort].toLowerCase()}. Open a row to see its pain points.`}>
+          <ThemesTable themes={sorted} onOpenSource={showSource} />
+        </FoldSection>
+        {hasSegments && (
+          <FoldSection title="Who raises what" hint={`${HEATMAP_HINT} Same order as the themes.`}>
+            <SegmentHeatmap themes={sorted} heading={false} />
+          </FoldSection>
+        )}
       </div>
     </>
   )

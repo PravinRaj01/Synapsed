@@ -154,6 +154,26 @@ describe('the problem space report', () => {
     expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['9', '–', '9'])
     expect(within(table).getByTitle('Report exports time out, Free: 2 pain points')).toHaveTextContent('2')
   })
+
+  it('folds the themes away so the heatmap is next, and shows them again', async () => {
+    const user = setup()
+    await ready()
+    // Folded bodies stay in the page (with a class that hides them on screen) so that printing still shows them.
+    const folded = (button: HTMLElement) => document.getElementById(button.getAttribute('aria-controls')!)!.classList.contains('hidden')
+    const themesFold = screen.getByRole('button', { name: /^Themes\s*3/ })
+    const heatmapFold = screen.getByRole('button', { name: /^Who raises what/ })
+    expect(themesFold).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/Ranked by business impact/)).toBeInTheDocument()
+    await user.click(themesFold)
+    expect(themesFold).toHaveAttribute('aria-expanded', 'false')
+    expect(folded(themesFold)).toBe(true)
+    expect(document.getElementById(themesFold.getAttribute('aria-controls')!)).toContainElement(themeButton('Report exports time out'))
+    expect(folded(heatmapFold)).toBe(false)
+    await user.click(heatmapFold)
+    expect(folded(heatmapFold)).toBe(true)
+    await user.click(themesFold)
+    expect(folded(themesFold)).toBe(false)
+  })
 })
 
 describe('exporting', () => {
