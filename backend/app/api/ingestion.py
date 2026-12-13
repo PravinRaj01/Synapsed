@@ -1,4 +1,5 @@
 import json
+import logging
 import mimetypes
 import uuid
 from datetime import datetime
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ai_pipeline.analysis.theme_nodes import refresh_scores
 from ai_pipeline.embedder import embed_texts
-from app.api.common import CONTRIBUTOR_ROLES, require_campaign_manager, require_campaign_role, require_role_for_row
+from app.api.common import CONTRIBUTOR_ROLES, require_campaign_manager, require_campaign_role, require_campaign_roles, require_role_for_row
 from app.core import storage
 from app.core.rate_limit import limited
 from app.core.auth import AuthUser, current_user
@@ -27,6 +28,7 @@ from app.ingestion.parsers import IngestError, ToolMissing
 from app.ingestion.quality import CANDIDATE_MEAN_SIMILARITY, COPIED_SHARE, MAX_CANDIDATES, PASSAGE_MATCH_SIMILARITY, source_quality
 from app.ingestion.pipeline import Prepared, parse_upload, prepare, resolve_source_type
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["ingestion"])
 
 
@@ -373,6 +375,56 @@ def reject_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
     if row is None:
         raise HTTPException(404, "No staged resource with that id")
     return {"id": resource_id, "status": "rejected"}
+
+
+class RestoredOut(BaseModel):
+    id: UUID
+    status: Literal["staged"]
+
+
+@router.post("/resources/{resource_id}/restore", response_model=RestoredOut)
+def restore_resource(resource_id: UUID, user: AuthUser = Depends(current_user)):
+    """Put a rejected source back to awaiting approval, for a reject made by mistake."""
+    require_role_for_row(user.id, "select campaign_id from resources where id = %s", (resource_id,), CONTRIBUTOR_ROLES, "restore a source", "No rejected resource with that id")
+    with user_tx(user.id) as conn:
+        row = conn.execute(
+            "update resources set status = 'staged' where id = %s and status = 'rejected' returning id",
+            (resource_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No rejected resource with that id")
+    return {"id": resource_id, "status": "staged"}
+
+
+@router.delete("/resources/{resource_id}", status_code=204)
+def delete_resource(resource_id: UUID, user: AuthUser = Depends(current_user)) -> None:
+    """Delete a source nothing has been read from yet (awaiting approval, rejected, or approved but not analysed).
+
+    Its passages go with it, and its stored file is removed, so the same file can be uploaded again. An analysed
+    source is refused: pain points quote it, so it has to be analysed again (which removes them) first.
+    """
+    with user_tx(user.id) as conn:
+        row = conn.execute(
+            """select campaign_id, storage_path,
+                      analyzed_at is not null or exists (select 1 from citations c where c.resource_id = r.id) as read
+               from resources r where id = %s""",
+            (resource_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Resource not found")
+        require_campaign_roles(conn, row["campaign_id"], user.id, CONTRIBUTOR_ROLES, "delete a source")
+        if row["read"]:
+            raise HTTPException(409, "This source has been analysed and pain points quote it, so it can't be deleted. Analyse it again first to remove them.")
+        key = row["storage_path"]
+        still_used = key and conn.execute(
+            "select 1 from resources where storage_path = %s and id <> %s limit 1", (key, resource_id)
+        ).fetchone()
+        conn.execute("delete from resources where id = %s", (resource_id,))
+    if key and not still_used:  # a spreadsheet split by segment shares one file between its sources
+        try:
+            storage.delete_object(key)
+        except Exception:
+            logger.warning("Could not delete stored file %s", key, exc_info=True)
 
 
 class ReanalysedOut(BaseModel):
