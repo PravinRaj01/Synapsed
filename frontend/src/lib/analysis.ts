@@ -23,10 +23,12 @@ export type AnalysisOutcome = { summary: RunSummary; batches: number; stopped: '
 
 type RunDetail = components['schemas']['RunDetailOut']
 
-/** How a dropped batch is followed: where its record comes from, how often to ask and for how long at most. */
-export type Follow = { fetchRun: (runId: string, signal?: AbortSignal) => Promise<RunDetail>; pollMs: number; maxMs: number }
+/** How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for how long at most. */
+export type Follow = { fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>; pollMs: number; maxMs: number }
 
-const fetchRun: Follow['fetchRun'] = (runId, signal) => unwrap(api.GET('/api/v1/runs/{run_id}', { params: { path: { run_id: runId } }, signal }))
+const fetchRun: Follow['fetchRun'] = (runId, after, signal) =>
+  unwrap(api.GET('/api/v1/runs/{run_id}', { params: { path: { run_id: runId }, query: { after } }, signal }))
+const endOf = (events: RunDetail['events']) => [...events].reverse().find((e) => e.node === RUN_NODE && e.status === 'done')
 
 /** Every few seconds; the server calls a run dead after six silent minutes, which ends the wait before maxMs does. */
 export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000 }
@@ -56,18 +58,18 @@ async function followRun(runId: string, seen: number, batch: number, handlers: A
     await wait(follow.pollMs, signal)
     let detail: RunDetail
     try {
-      detail = await follow.fetchRun(runId, signal)
+      detail = await follow.fetchRun(runId, seen, signal) // only what is new: stored events carry their prompts
       misses = 0
     } catch (e) {
       if (signal?.aborted || ++misses >= 3) throw e // a blip is retried; three in a row is not a blip
       continue
     }
-    for (const e of detail.events.slice(seen)) {
+    for (const e of detail.events) {
       handlers.onTrace?.({ node: e.node, status: e.status, model_used: e.model_used ?? undefined, tokens: e.tokens ?? undefined, latency_ms: e.latency_ms ?? undefined, output: e.output }, batch)
     }
-    seen = Math.max(seen, detail.events.length)
+    seen += detail.events.length
     if (detail.status === 'done') {
-      const end = [...detail.events].reverse().find((e) => e.node === RUN_NODE && e.status === 'done')
+      const end = endOf(detail.events) ?? endOf((await follow.fetchRun(runId, 0, signal)).events) // the stream may have brought the end marker already
       if (end?.output) return end.output as RunSummary
       throw new Error(DROPPED)
     }

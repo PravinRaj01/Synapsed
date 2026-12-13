@@ -101,19 +101,18 @@ describe('runAnalysis', () => {
       })
       return { fetchRun, pollMs: 0, maxMs: 60_000 } satisfies Follow
     }
-    const sofar = [ev('run', 'running'), ev('extract', 'running')]
 
     it('follows the run through its record, replays only the steps not seen yet and returns its summary', async () => {
       const follow = follower(
-        record('running', [...sofar, ev('extract', 'done')]),
-        record('done', [...sofar, ev('extract', 'done'), ev('score', 'running'), ev('score', 'done'), ev('run', 'done', summary({ insights: 6 }))]),
+        record('running', [ev('extract', 'done')]),
+        record('done', [ev('score', 'running'), ev('score', 'done'), ev('run', 'done', summary({ insights: 6 }))]),
       )
       const steps: string[] = []
       const followed: number[] = []
       const out = await runAnalysis('c1', { onTrace: (e) => steps.push(`${e.node}:${e.status}`), onFollow: (b) => followed.push(b) }, undefined, scripted(started), {}, follow)
       expect(followed).toEqual([1])
       expect(steps).toEqual(['run:running', 'extract:running', 'extract:done', 'score:running', 'score:done', 'run:done'])
-      expect(follow.fetchRun).toHaveBeenCalledWith('r', undefined)
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([['r', 2], ['r', 3]]) // only events not seen yet
       expect(out).toMatchObject({ stopped: 'finished', summary: { insights: 6 } })
     })
 
@@ -126,14 +125,21 @@ describe('runAnalysis', () => {
         }
         yield { event: 'summary', data: summary({ remaining: 0 }) }
       })
-      const follow = follower(record('done', [...sofar, ev('run', 'done', summary({ remaining: 3 }))]))
+      const follow = follower(record('done', [ev('run', 'done', summary({ remaining: 3 }))]))
       const out = await runAnalysis('c1', {}, undefined, stream, {}, follow)
       expect(stream).toHaveBeenCalledTimes(2)
       expect(out).toMatchObject({ batches: 2, stopped: 'finished', summary: { analysed: 10 } })
     })
 
+    it('reads the whole record once when the stream had already brought the end marker', async () => {
+      const ended = [...started, { event: 'trace', data: { node: 'run', status: 'done' } }] // and then no summary
+      const follow = follower(record('done', []), record('done', [ev('run', 'running'), ev('extract', 'running'), ev('run', 'done', summary({ insights: 4 }))]))
+      await expect(runAnalysis('c1', {}, undefined, scripted(ended), {}, follow)).resolves.toMatchObject({ summary: { insights: 4 } })
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[])[1])).toEqual([3, 0])
+    })
+
     it('rides out a failed poll or two', async () => {
-      const follow = follower(new TypeError('offline'), record('done', [...sofar, ev('run', 'done', summary())]))
+      const follow = follower(new TypeError('offline'), record('done', [ev('run', 'done', summary())]))
       await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).resolves.toMatchObject({ stopped: 'finished' })
     })
 
@@ -143,12 +149,12 @@ describe('runAnalysis', () => {
     })
 
     it('reports a run that failed on the server', async () => {
-      const follow = follower(record('error', [...sofar, ev('run', 'error', { error: 'boom' })]))
+      const follow = follower(record('error', [ev('run', 'error', { error: 'boom' })]))
       await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).rejects.toThrow('Resources that were not finished will be picked up by the next run')
     })
 
     it('reports a run that went silent', async () => {
-      const follow = follower(record('stale', sofar))
+      const follow = follower(record('stale', []))
       await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).rejects.toThrow('stopped before it finished')
     })
 

@@ -82,6 +82,12 @@ def test_a_run_streams_its_trace_then_a_summary(world, client):
     assert replay["status"] == "done" and replay["tokens"] > 0
     assert [(e["node"], e["status"]) for e in replay["events"]] == nodes
     assert any(e["prompt"] and e["prompt"].startswith("TEXT:") for e in replay["events"])
+    # a page following the run asks only for the events it has not seen; status and tokens still cover the whole run
+    tail = client.get(f"/api/v1/runs/{run_id}", params={"after": len(nodes) - 2}).json()
+    assert [(e["node"], e["status"]) for e in tail["events"]] == nodes[-2:]
+    assert (tail["status"], tail["tokens"]) == ("done", replay["tokens"])
+    assert client.get(f"/api/v1/runs/{run_id}", params={"after": len(nodes)}).json()["events"] == []
+    assert client.get(f"/api/v1/runs/{run_id}", params={"after": -1}).status_code == 422
     listed = client.get("/api/v1/runs", params={"campaign_id": world.campaign}).json()
     assert [r["run_id"] for r in listed] == [run_id] and listed[0]["status"] == "done"
 
