@@ -12,7 +12,7 @@ vi.mock('@/lib/workspaces', async (original) => ({
   useCanManage: () => role.manage,
 }))
 
-const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() }))
+const http = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   api: http,
   unwrap: async (call: Promise<{ data?: unknown; error?: { detail?: string; status?: number } }>) => {
@@ -22,6 +22,13 @@ vi.mock('@/lib/api', () => ({
       throw new ApiError(r.error.status ?? 400, r.error.detail ?? 'failed')
     }
     return r.data
+  },
+  unwrapEmpty: async (call: Promise<{ error?: { detail?: string; status?: number } }>) => {
+    const r = await call
+    if (r.error) {
+      const { ApiError } = await import('@/lib/errors')
+      throw new ApiError(r.error.status ?? 400, r.error.detail ?? 'failed')
+    }
   },
 }))
 const stream = vi.hoisted(() => ({ postStream: vi.fn() }))
@@ -73,6 +80,7 @@ beforeEach(() => {
   http.GET.mockReset()
   http.POST.mockReset()
   http.PATCH.mockReset()
+  http.DELETE.mockReset()
   stream.postStream.mockReset()
   window.scrollTo = vi.fn()
   Object.values(toast).forEach((f) => f.mockReset())
@@ -244,6 +252,70 @@ describe('approving and rejecting', () => {
     await user.selectOptions(screen.getByLabelText('Set segment for selected'), 's1')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Segment set on 2 sources. Impact scores were recalculated.'))
     expect(http.POST.mock.calls[0][1].body).toEqual({ resource_ids: ['a', 'b'], segment_id: 's1' })
+  })
+})
+
+describe('restoring and deleting', () => {
+  const deletes = () => http.DELETE.mock.calls.map(([, o]) => o.params.path.resource_id)
+
+  it('puts a rejected source back for review from its row', async () => {
+    http.POST.mockResolvedValue({ data: { id: 'a', status: 'staged' } })
+    const user = setup([source('a', { status: 'rejected' })])
+    await user.click(await screen.findByRole('button', { name: 'Put Source a back for review' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Back in To review.'))
+    expect(posts('/api/v1/resources/{resource_id}/restore')).toHaveLength(1)
+  })
+
+  it('offers restore and delete only on rejected rows', async () => {
+    setup([source('a'), source('b', { status: 'rejected' }), source('c', { status: 'approved', analyzed_at: '2026-10-24T00:00:00Z' })])
+    await screen.findByText('Source a')
+    expect(screen.getByRole('button', { name: 'Delete Source b' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Source a' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Source c' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Put Source a back/ })).not.toBeInTheDocument()
+  })
+
+  it('asks before deleting a rejected source, and deletes nothing when cancelled', async () => {
+    const user = setup([source('a', { status: 'rejected' })])
+    await user.click(await screen.findByRole('button', { name: 'Delete Source a' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Source a?' })
+    expect(dialog).toHaveTextContent('You can upload the same file again afterwards.')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(http.DELETE).not.toHaveBeenCalled()
+  })
+
+  it('deletes after the confirmation', async () => {
+    http.DELETE.mockResolvedValue({})
+    const user = setup([source('a', { status: 'rejected' })])
+    await user.click(await screen.findByRole('button', { name: 'Delete Source a' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete source' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 1 source.'))
+    expect(deletes()).toEqual(['a'])
+  })
+
+  it('bulk-restores the rejected ones and bulk-deletes only those never analysed', async () => {
+    http.POST.mockResolvedValue({ data: {} })
+    http.DELETE.mockResolvedValue({})
+    const user = setup([source('a'), source('b', { status: 'rejected' }), source('c', { status: 'approved', analyzed_at: '2026-10-24T00:00:00Z' })])
+    await screen.findByText('Source a')
+    await user.click(screen.getByLabelText('Select all sources'))
+    await user.click(screen.getByRole('button', { name: /Put 1 back for review/ }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('1 source back in To review.'))
+    expect(posts('/api/v1/resources/{resource_id}/restore').map(([, o]) => o.params.path.resource_id)).toEqual(['b'])
+
+    await user.click(screen.getByLabelText('Select all sources'))
+    await user.click(screen.getByRole('button', { name: /Delete 2/ })) // the analysed one is left out
+    await user.click(await screen.findByRole('button', { name: 'Delete 2 sources' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Deleted 2 sources.'))
+    expect(deletes()).toEqual(['a', 'b'])
+  })
+
+  it('shows the reason when the server refuses a delete', async () => {
+    http.DELETE.mockResolvedValue({ error: { status: 409, detail: 'This source has been analysed' } })
+    const user = setup([source('a', { status: 'rejected' })])
+    await user.click(await screen.findByRole('button', { name: 'Delete Source a' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete source' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('1 source could not be deleted: This source has been analysed'))
   })
 })
 
@@ -632,11 +704,13 @@ describe('what each role can do in the Vault', () => {
   it('shows a viewer the sources and nothing to change them with', async () => {
     role.contribute = false
     role.manage = false
-    setup(sourcesFor())
+    setup([...sourcesFor(), source('c', { status: 'rejected', title: 'Old survey' })])
     expect(await screen.findByText('Interview: finance lead')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add sources/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Approve Interview/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Reject Interview/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /back for review/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Run analysis/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Open Interview/ })).toBeInTheDocument() // reading is still allowed

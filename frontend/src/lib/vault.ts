@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
-import { api, unwrap } from './api'
+import { api, unwrap, unwrapEmpty } from './api'
 import { ApiError } from './errors'
 
 export type Segment = components['schemas']['SegmentUsageOut']
@@ -78,6 +78,8 @@ export const sourceActions = {
   approve: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/approve', { params: { path: { resource_id: id } } })),
   reject: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reject', { params: { path: { resource_id: id } } })),
   reanalyse: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/reanalyse', { params: { path: { resource_id: id } } })),
+  restore: (id: string) => unwrap(api.POST('/api/v1/resources/{resource_id}/restore', { params: { path: { resource_id: id } } })),
+  remove: (id: string) => unwrapEmpty(api.DELETE('/api/v1/resources/{resource_id}', { params: { path: { resource_id: id } } })),
 }
 
 export function useApprove() {
@@ -88,6 +90,18 @@ export function useApprove() {
 export function useReject() {
   const refresh = useRefreshVault()
   return useMutation({ mutationFn: sourceActions.reject, onSettled: () => refresh() })
+}
+
+/** Put a rejected source back to awaiting approval. */
+export function useRestore() {
+  const refresh = useRefreshVault()
+  return useMutation({ mutationFn: sourceActions.restore, onSettled: () => refresh() })
+}
+
+/** Delete a source nothing has been read from yet; the server refuses an analysed one. */
+export function useDeleteSource() {
+  const refresh = useRefreshVault()
+  return useMutation({ mutationFn: sourceActions.remove, onSettled: () => refresh() })
 }
 
 export function useReanalyse() {
