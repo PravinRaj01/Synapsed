@@ -14,7 +14,9 @@ import { HighlightedText } from './HighlightedText'
 import { DocumentSkeleton, Loading } from '@/components/ui/Skeleton'
 
 /** A source's text with every quote that backs a pain point highlighted in its theme's colour, plus the actions for it. */
-export function SourceViewer({ id, listed, segments, focus = null, busyRunning = false, onAnalyse, onDelete, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; /** An analysis is already running, so reading again has to wait. */ busyRunning?: boolean; /** Read this one source now (after it was cleared). */ onAnalyse?: (id: string) => void; /** Ask to delete a source nothing has been read from; the caller confirms. Without it, no Delete button. */ onDelete?: (id: string) => void; onClose: () => void }) {
+const WAIT = 'Wait until the bulk action in the list finishes'
+
+export function SourceViewer({ id, listed, segments, focus = null, busyRunning = false, locked = false, onAnalyse, onDelete, onClose }: { id: string | null; listed?: Source; segments: Segment[]; /** One quote to scroll to and flash, as an offset range in the source text. */ focus?: Focus | null; /** An analysis is already running, so reading again has to wait. */ busyRunning?: boolean; /** A bulk action is running in the Vault: the source can be read, its actions wait. */ locked?: boolean; /** Read this one source now (after it was cleared). */ onAnalyse?: (id: string) => void; /** Ask to delete a source nothing has been read from; the caller confirms. Without it, no Delete button. */ onDelete?: (id: string) => void; onClose: () => void }) {
   const { data: source, isLoading, isError, error } = useSourceDetail(id)
   const approve = useApprove()
   const reject = useReject()
@@ -117,7 +119,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
           {source?.status === 'approved' && source.analyzed_at && canManage && (
             <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
               <p className="text-xs text-muted">Reading it again removes the pain points found in this source; the next analysis finds them afresh.</p>
-              <Button variant="secondary" loading={reanalyse.isPending} disabled={busyRunning} title={busyRunning ? 'An analysis is already running' : undefined} onClick={() => setConfirming(true)}>
+              <Button variant="secondary" loading={reanalyse.isPending} disabled={busyRunning || locked} title={busyRunning ? 'An analysis is already running' : locked ? WAIT : undefined} onClick={() => setConfirming(true)}>
                 <RotateCcw className="size-4" aria-hidden /> Analyse again
               </Button>
             </div>
@@ -129,12 +131,12 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
               </p>
               <div className="flex gap-2">
                 {onDelete && (
-                  <Button variant="secondary" className="text-negative" disabled={restore.isPending || (source.status === 'approved' && busyRunning)} title={source.status === 'approved' && busyRunning ? 'An analysis is running' : undefined} onClick={() => onDelete(source.id)}>
+                  <Button variant="secondary" className="text-negative" disabled={locked || restore.isPending || (source.status === 'approved' && busyRunning)} title={locked ? WAIT : source.status === 'approved' && busyRunning ? 'An analysis is running' : undefined} onClick={() => onDelete(source.id)}>
                     <Trash2 className="size-4" aria-hidden /> Delete
                   </Button>
                 )}
                 {source.status === 'rejected' && (
-                  <Button loading={restore.isPending} onClick={() => act(() => restore.mutateAsync(source.id), 'Back in To review.')}>
+                  <Button loading={restore.isPending} disabled={locked} title={locked ? WAIT : undefined} onClick={() => act(() => restore.mutateAsync(source.id), 'Back in To review.')}>
                     <RotateCcw className="size-4" aria-hidden /> Put back for review
                   </Button>
                 )}
@@ -144,14 +146,14 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
           {source?.status === 'staged' && canContribute && (
             <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
               {onDelete && (
-                <Button variant="ghost" className="mr-auto text-negative" disabled={approve.isPending || reject.isPending} onClick={() => onDelete(source.id)}>
+                <Button variant="ghost" className="mr-auto text-negative" disabled={locked || approve.isPending || reject.isPending} title={locked ? WAIT : undefined} onClick={() => onDelete(source.id)}>
                   <Trash2 className="size-4" aria-hidden /> Delete
                 </Button>
               )}
-              <Button variant="secondary" loading={reject.isPending} disabled={approve.isPending} onClick={() => act(() => reject.mutateAsync(source.id).then(onClose), 'Rejected.')}>
+              <Button variant="secondary" loading={reject.isPending} disabled={locked || approve.isPending} title={locked ? WAIT : undefined} onClick={() => act(() => reject.mutateAsync(source.id).then(onClose), 'Rejected.')}>
                 Reject
               </Button>
-              <Button loading={approve.isPending} disabled={reject.isPending} onClick={() => act(() => approve.mutateAsync(source.id), 'Approved and ready to analyse.')}>
+              <Button loading={approve.isPending} disabled={locked || reject.isPending} title={locked ? WAIT : undefined} onClick={() => act(() => approve.mutateAsync(source.id), 'Approved and ready to analyse.')}>
                 <Check className="size-4" aria-hidden /> Approve and embed
               </Button>
             </div>

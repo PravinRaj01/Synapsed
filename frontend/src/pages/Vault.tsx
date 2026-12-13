@@ -1,4 +1,4 @@
-import { BookOpenCheck, Check, Play, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { BookOpenCheck, Check, Loader2, Play, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { AddSources } from '@/components/vault/AddSources'
@@ -26,6 +26,17 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/** A bulk action under way: what it does to each source, why it takes a moment, and how far it has got. */
+type Job = { verb: string; note: string; ids: string[]; done: number }
+
+const JOBS = {
+  approve: { verb: 'Approving', note: 'Each source is indexed for search as it is approved, which takes a few seconds.' },
+  reject: { verb: 'Rejecting', note: 'Rejected sources are left out of analysis.' },
+  restore: { verb: 'Putting back', note: 'They go back to To review.' },
+  remove: { verb: 'Deleting', note: 'Each source and its uploaded file are removed.' },
+  reanalyse: { verb: 'Clearing', note: 'The old pain points are removed first; the analysis starts when this finishes.' },
+} as const
+
 export default function Vault() {
   const campaigns = useCampaigns()
   const { campaignId } = useCampaign()
@@ -47,7 +58,7 @@ export default function Vault() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
-  const [progress, setProgress] = useState<string | null>(null)
+  const [job, setJob] = useState<Job | null>(null) // while set, selection and row actions wait
 
   const all = useMemo(() => sources.data ?? [], [sources.data])
   const counts = countByStatus(all)
@@ -80,22 +91,26 @@ export default function Vault() {
     }
   }
 
+  /** Run one action over many sources, one after another, showing which one is being worked on and how far it has got. */
+  async function runJob(kind: keyof typeof JOBS, ids: string[]) {
+    setJob({ ...JOBS[kind], ids, done: 0 })
+    try {
+      return await forEachSource(ids, sourceActions[kind], (done) => setJob((j) => (j ? { ...j, done } : j)))
+    } finally {
+      setJob(null)
+    }
+  }
+
   async function bulk(verb: 'Approve' | 'Reject') {
     const ids = chosenStaged.map((s) => s.id)
-    const action = verb === 'Approve' ? sourceActions.approve : sourceActions.reject
-    setProgress(`${verb === 'Approve' ? 'Approving' : 'Rejecting'} 0 of ${ids.length}…`)
-    const result = await forEachSource(ids, action,(done, total) => setProgress(`${verb === 'Approve' ? 'Approving' : 'Rejecting'} ${done} of ${total}…`))
-    setProgress(null)
+    const result = await runJob(verb === 'Approve' ? 'approve' : 'reject', ids)
     setSelected(new Set())
     if (result.done.length) toast.success(`${verb === 'Approve' ? 'Approved' : 'Rejected'} ${plural(result.done.length, 'source')}.`)
     if (result.failed.length) toast.error(result.stoppedEarly ? `${result.failed[0].message} ${plural(result.failed.length, 'source was', 'sources were')} not done.` : `${plural(result.failed.length, 'source')} could not be ${verb === 'Approve' ? 'approved' : 'rejected'}: ${result.failed[0].message}`)
   }
 
   async function restoreChosen() {
-    const ids = chosenRejected.map((s) => s.id)
-    setProgress(`Putting back 0 of ${ids.length}…`)
-    const result = await forEachSource(ids, sourceActions.restore, (done, total) => setProgress(`Putting back ${done} of ${total}…`))
-    setProgress(null)
+    const result = await runJob('restore', chosenRejected.map((s) => s.id))
     setSelected(new Set())
     if (result.done.length) toast.success(`${plural(result.done.length, 'source')} back in To review.`)
     if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be put back: ${result.failed[0].message}`)
@@ -104,9 +119,7 @@ export default function Vault() {
   async function deleteConfirmed() {
     const ids = toDelete ?? []
     setToDelete(null)
-    setProgress(`Deleting 0 of ${ids.length}…`)
-    const result = await forEachSource(ids, sourceActions.remove, (done, total) => setProgress(`Deleting ${done} of ${total}…`))
-    setProgress(null)
+    const result = await runJob('remove', ids)
     setSelected((prev) => new Set([...prev].filter((id) => !result.done.includes(id))))
     if (openId && result.done.includes(openId)) setOpenId(null)
     if (result.done.length) toast.success(`Deleted ${plural(result.done.length, 'source')}.`)
@@ -122,9 +135,7 @@ export default function Vault() {
   async function analyseChosenAgain() {
     const ids = chosenAnalysed.map((s) => s.id)
     setConfirmAgain(false)
-    setProgress(`Clearing 0 of ${ids.length}…`)
-    const result = await forEachSource(ids, sourceActions.reanalyse, (done, total) => setProgress(`Clearing ${done} of ${total}…`))
-    setProgress(null)
+    const result = await runJob('reanalyse', ids)
     setSelected(new Set())
     if (result.failed.length) toast.error(`${plural(result.failed.length, 'source')} could not be cleared: ${result.failed[0].message}`)
     if (result.done.length) analyse(result.done.map(String))
@@ -164,6 +175,8 @@ export default function Vault() {
   }
 
   const waiting = awaitingAnalysis(all).length
+  const jobPercent = job ? Math.round((job.done / job.ids.length) * 100) : 0
+  const working = job && job.done < job.ids.length ? { current: job.ids[job.done], queued: new Set(job.ids.slice(job.done + 1)), verb: job.verb } : null
 
   return (
     <>
@@ -202,39 +215,50 @@ export default function Vault() {
               />
             </div>
 
-            {canContribute && chosen.length > 0 && (
+            {job ? (
+              <div className="border-b border-line bg-accent-tint px-4 py-3 text-sm" role="region" aria-label="Bulk actions">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden />
+                  <span role="status" className="font-medium text-ink">{job.verb} {Math.min(job.done + 1, job.ids.length)} of {plural(job.ids.length, 'source')}…</span>
+                  <span className="ml-auto text-xs font-medium text-ink">{jobPercent}%</span>
+                </div>
+                <div role="progressbar" aria-label={`${job.verb} sources`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={jobPercent} className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+                  <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${jobPercent}%` }} />
+                </div>
+                <p className="mt-2 text-xs text-muted">{job.note} The list updates as each one finishes; selection waits until then.</p>
+              </div>
+            ) : canContribute && chosen.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-tint px-4 py-3 text-sm" role="region" aria-label="Bulk actions">
                 <span className="font-medium text-ink">{chosen.length} selected</span>
                 {chosenStaged.length > 0 && (
                   <>
-                    <Button size="sm" disabled={!!progress} onClick={() => bulk('Approve')}><Check className="size-3.5" aria-hidden /> Approve {chosenStaged.length}</Button>
-                    <Button size="sm" variant="secondary" disabled={!!progress} onClick={() => bulk('Reject')}><X className="size-3.5" aria-hidden /> Reject {chosenStaged.length}</Button>
+                    <Button size="sm" onClick={() => bulk('Approve')}><Check className="size-3.5" aria-hidden /> Approve {chosenStaged.length}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => bulk('Reject')}><X className="size-3.5" aria-hidden /> Reject {chosenStaged.length}</Button>
                   </>
                 )}
                 {chosenRejected.length > 0 && (
-                  <Button size="sm" variant="secondary" disabled={!!progress} onClick={restoreChosen}><RotateCcw className="size-3.5" aria-hidden /> Put {chosenRejected.length} back for review</Button>
+                  <Button size="sm" variant="secondary" onClick={restoreChosen}><RotateCcw className="size-3.5" aria-hidden /> Put {chosenRejected.length} back for review</Button>
                 )}
                 {chosenToRead.length > 0 && (
-                  <Button size="sm" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => { analyse(chosenToRead.map((s) => s.id)); setSelected(new Set()) }}>
+                  <Button size="sm" disabled={run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => { analyse(chosenToRead.map((s) => s.id)); setSelected(new Set()) }}>
                     <Play className="size-3.5" aria-hidden /> Analyse {chosenToRead.length}
                   </Button>
                 )}
                 {canManage && chosenAnalysed.length > 0 && (
-                  <Button size="sm" variant="secondary" disabled={!!progress || run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => setConfirmAgain(true)}>
+                  <Button size="sm" variant="secondary" disabled={run.running} title={run.running ? 'An analysis is already running' : undefined} onClick={() => setConfirmAgain(true)}>
                     <RotateCcw className="size-3.5" aria-hidden /> Analyse {chosenAnalysed.length} again
                   </Button>
                 )}
                 {chosenDeletable.length > 0 && (
-                  <Button size="sm" variant="secondary" className="text-negative" disabled={!!progress || run.running} title={run.running ? 'An analysis is running' : 'Only sources that have not been analysed can be deleted'} onClick={() => setToDelete(chosenDeletable.map((s) => s.id))}>
+                  <Button size="sm" variant="secondary" className="text-negative" disabled={run.running} title={run.running ? 'An analysis is running' : 'Only sources that have not been analysed can be deleted'} onClick={() => setToDelete(chosenDeletable.map((s) => s.id))}>
                     <Trash2 className="size-3.5" aria-hidden /> Delete {chosenDeletable.length}
                   </Button>
                 )}
-                <select aria-label="Set segment for selected" className="h-8 rounded-full border border-line bg-card px-3 text-xs" value="" disabled={!!progress || bulkSegment.isPending} onChange={(e) => e.target.value && setSegment(e.target.value)}>
+                <select aria-label="Set segment for selected" className="h-8 rounded-full border border-line bg-card px-3 text-xs" value="" disabled={bulkSegment.isPending} onChange={(e) => e.target.value && setSegment(e.target.value)}>
                   <option value="">Set segment…</option>
                   <option value="none">No segment</option>
                   {(segments.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                {progress && <span role="status" className="text-muted">{progress}</span>}
                 <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-muted hover:text-ink">Clear</button>
               </div>
             )}
@@ -250,6 +274,8 @@ export default function Vault() {
                   sources={visible}
                   selected={selected}
                   busy={busy}
+                  working={working}
+                  locked={!!job}
                   onSelect={setSelected}
                   onOpen={setOpenId}
                   onApprove={(id) => single(id, () => approve.mutateAsync(id), 'Approved and ready to analyse.')}
@@ -269,7 +295,7 @@ export default function Vault() {
       <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)} tone="danger" title={toDelete?.length === 1 ? `Delete ${all.find((s) => s.id === toDelete[0])?.title ?? 'this source'}?` : `Delete ${plural(toDelete?.length ?? 0, 'source')}?`} confirmLabel={toDelete?.length === 1 ? 'Delete source' : `Delete ${plural(toDelete?.length ?? 0, 'source')}`} onConfirm={deleteConfirmed}>
         {toDelete?.length === 1 ? 'The source and its uploaded file are removed for good.' : 'These sources and their uploaded files are removed for good.'} Nothing has been analysed from {toDelete?.length === 1 ? 'it' : 'them'}, so no pain points change. You can upload the same file again afterwards.
       </ConfirmDialog>
-      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} busyRunning={run.running} onAnalyse={(id) => analyse([id])} onDelete={(id) => setToDelete([id])} onClose={() => setOpenId(null)} />
+      <SourceViewer id={openId} listed={all.find((x) => x.id === openId)} segments={segments.data ?? []} busyRunning={run.running} locked={!!job} onAnalyse={(id) => analyse([id])} onDelete={(id) => setToDelete([id])} onClose={() => setOpenId(null)} />
     </>
   )
 }
