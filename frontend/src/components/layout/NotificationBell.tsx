@@ -10,7 +10,7 @@ import { useCampaign } from '@/stores/campaign'
 /** The bell in the top bar: what changed in the chosen campaign and what is waiting for a decision. */
 export function NotificationBell() {
   const { campaignId } = useCampaign()
-  const { data } = useNotifications(campaignId)
+  const { data, refetch } = useNotifications(campaignId)
   const markRead = useMarkAllRead()
   const clear = useClearAll()
   const navigate = useNavigate()
@@ -18,7 +18,7 @@ export function NotificationBell() {
   const unread = data?.unread ?? 0
   const badge = badgeText(unread)
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChange={(open) => { if (open) void refetch({ cancelRefetch: false }) }}>
       <Menu.Trigger aria-label={bellLabel(unread)} className="relative grid size-10 shrink-0 place-items-center rounded-full border border-line bg-card text-ink shadow-card">
         <Bell className="size-4" aria-hidden />
         {badge && (

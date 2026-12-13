@@ -1,18 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import type { components } from '@/api/schema'
 import { api, unwrap } from './api'
 
 export type Notice = components['schemas']['NotificationOut']
 
-const CHECK_EVERY_MS = 5 * 60_000 // the server writes them after an analysis; a quiet re-check is enough
+const CHECK_EVERY_MS = 5 * 60_000 // the server writes them after an analysis or when a shared link is opened; a quiet re-check is enough
+export const CHECK_ON_RETURN_AFTER_MS = 30_000
 
+/**
+ * The bell's list. Besides the slow re-check, it looks again when the person comes back to this window (say, from
+ * opening a share link in a private window, which the tab's own visibility doesn't notice), at most every 30 seconds.
+ */
 export function useNotifications(campaignId: string | null | undefined) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['notifications', campaignId],
     enabled: !!campaignId,
     refetchInterval: CHECK_EVERY_MS,
     queryFn: () => unwrap(api.GET('/api/v1/campaigns/{campaign_id}/notifications', { params: { path: { campaign_id: campaignId! } } })),
   })
+  const { refetch, dataUpdatedAt } = query
+  useEffect(() => {
+    if (!campaignId) return
+    const onReturn = () => { if (Date.now() - dataUpdatedAt >= CHECK_ON_RETURN_AFTER_MS) void refetch({ cancelRefetch: false }) } // joins a check already on its way
+    window.addEventListener('focus', onReturn)
+    return () => window.removeEventListener('focus', onReturn)
+  }, [campaignId, dataUpdatedAt, refetch])
+  return query
 }
 
 type List = { unread: number; items: Notice[] }
