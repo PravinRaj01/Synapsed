@@ -429,6 +429,22 @@ def test_a_later_run_adds_to_existing_themes_and_keeps_the_pms_card_where_it_is(
     assert len(items) == 1 and items[0]["horizon"] == "later" and items[0]["ease_score"] == 2
 
 
+def test_the_scoring_step_removes_a_theme_left_with_no_pain_points_and_its_card(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    run_analysis(world.user, world.campaign, deps=deps()[0])
+    with database.user_tx(world.user) as conn:  # what "Analyse again" used to leave behind: a theme with nothing in it
+        empty = conn.execute("insert into themes (campaign_id, label, color_code) values (%s, 'Emptied', '#000') returning id", (world.campaign,)).fetchone()["id"]
+        conn.execute("insert into roadmap_items (campaign_id, theme_id, title, description, horizon, impact_score, confidence_score, ease_score) "
+                     "values (%s, %s, 'Emptied card', 'd', 'next', 3, 3, 3)", (world.campaign, empty))
+
+    world.resource(MALAY, language="id")
+    state = run_analysis(world.user, world.campaign, deps=deps()[0])
+    assert state["errors"] == [] and state["removed_themes"] == 1
+    assert [r["frequency"] for r in q(world.user, "select frequency from themes")] == [4]  # the real theme is kept and scored
+    titles = [r["title"] for r in q(world.user, "select title from roadmap_items")]
+    assert len(titles) == 1 and "Emptied card" not in titles
+
+
 def test_a_run_with_nothing_new_stops_before_clustering(world):
     world.resource(INTERVIEW)
     run_analysis(world.user, world.campaign, deps=deps()[0])

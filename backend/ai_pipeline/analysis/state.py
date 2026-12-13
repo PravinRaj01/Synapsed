@@ -22,6 +22,7 @@ class RunState(TypedDict, total=False):
     themed_insights: int  # insights placed into a theme in this run
     cluster_methods: dict  # how themes were chosen: threshold / agent / fallback -> count
     scored_themes: int
+    removed_themes: int  # themes left with no pain points (their sources were analysed again), removed before scoring
     roadmap_created: int
     roadmap_updated: int
     errors: Annotated[list[dict], operator.add]  # {resource_id, stage, error}
