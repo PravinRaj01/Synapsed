@@ -19,6 +19,9 @@ export type Heatmap = {
   max: number
 }
 
+/** The line under the Who raises what heading. */
+export const HEATMAP_HINT = 'Pain points and requests by theme and customer segment. Darker means more.'
+
 /**
  * Themes (rows) against customer segments (columns), each cell the number of pain points. Columns run from the
  * segment with the most pain points to the least, with "No segment" last; rows keep the order they come in.

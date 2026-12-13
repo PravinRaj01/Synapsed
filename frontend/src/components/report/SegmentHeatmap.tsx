@@ -1,19 +1,23 @@
 import { Card, CardTitle } from '@/components/ui/Card'
-import { buildHeatmap, cellStrength, shortSegment } from '@/lib/report'
+import { buildHeatmap, cellStrength, HEATMAP_HINT, shortSegment } from '@/lib/report'
 import type { ThemeRow } from '@/lib/vault'
 
 /**
  * Which customer groups raise which problems: themes down the side, segments across the top, the number of pain
  * points in every cell. Darker means more, but the number is always written, so colour is never the only cue.
  */
-export function SegmentHeatmap({ themes }: { themes: ThemeRow[] }) {
+export function SegmentHeatmap({ themes, heading = true }: { themes: ThemeRow[]; /** False where a section around it already names it. */ heading?: boolean }) {
   const { columns, rows, max } = buildHeatmap(themes)
   if (columns.length === 0) return null
   return (
     <Card>
-      <CardTitle>Who raises what</CardTitle>
-      <p className="mt-0.5 text-xs text-muted">Pain points and requests by theme and customer segment. Darker means more.</p>
-      <div className="mt-4 overflow-x-auto">
+      {heading && (
+        <>
+          <CardTitle>Who raises what</CardTitle>
+          <p className="mt-0.5 text-xs text-muted">{HEATMAP_HINT}</p>
+        </>
+      )}
+      <div className={heading ? 'mt-4 overflow-x-auto' : 'overflow-x-auto'}>
         <table className="w-full table-fixed border-separate border-spacing-1 text-sm sm:min-w-[480px]">
           <caption className="sr-only">Pain points by theme and customer segment</caption>
           <thead>
