@@ -68,21 +68,32 @@ export function withFocus(highlights: Highlight[], focus: Focus | null): Highlig
 /** The conversation's turns the API should see, as the page keeps them. */
 export const turnsFor = (messages: ChatMessage[]): Turn[] => historyFor(messages)
 
-// ---------------------------------------------------------------- one conversation per campaign
+// ---------------------------------------------------------------- one conversation per campaign and customer group
+
+/**
+ * Which conversation: everyone in a campaign, or one persona's customer group in it. Each keeps its own, so switching
+ * groups never mixes the two contexts in one conversation, and switching back finds the earlier one where it was.
+ */
+export const conversationKey = (campaignId: string, personaId: string | null) => `${campaignId}:${personaId ?? 'everyone'}`
 
 type Store = {
-  byCampaign: Record<string, ChatMessage[]>
-  add: (campaignId: string, message: ChatMessage) => void
-  clear: (campaignId: string) => void
+  byConversation: Record<string, ChatMessage[]>
+  /** The persona each campaign's chat was last talking to (null: everyone), so it is still chosen after leaving the page. */
+  groupByCampaign: Record<string, string | null>
+  add: (key: string, message: ChatMessage) => void
+  clear: (key: string) => void
+  setGroup: (campaignId: string, personaId: string | null) => void
 }
 
 const EMPTY: ChatMessage[] = []
 
-/** Kept in memory, so the conversation survives moving between pages but not a reload. */
+/** Kept in memory, so conversations survive moving between pages and switching groups, but not a reload. Only Clear empties one. */
 export const useChatStore = create<Store>((set) => ({
-  byCampaign: {},
-  add: (campaignId, message) => set((s) => ({ byCampaign: { ...s.byCampaign, [campaignId]: [...(s.byCampaign[campaignId] ?? EMPTY), message] } })),
-  clear: (campaignId) => set((s) => ({ byCampaign: { ...s.byCampaign, [campaignId]: EMPTY } })),
+  byConversation: {},
+  groupByCampaign: {},
+  add: (key, message) => set((s) => ({ byConversation: { ...s.byConversation, [key]: [...(s.byConversation[key] ?? EMPTY), message] } })),
+  clear: (key) => set((s) => ({ byConversation: { ...s.byConversation, [key]: EMPTY } })),
+  setGroup: (campaignId, personaId) => set((s) => ({ groupByCampaign: { ...s.groupByCampaign, [campaignId]: personaId } })),
 }))
 
 let counter = 0
@@ -90,7 +101,8 @@ const nextId = () => `m${++counter}`
 
 /** Ask questions about a campaign's approved sources; `sourceIds` null means all of them, `personaId` null means all customers. */
 export function useDeepChat(campaignId: string | null | undefined, sourceIds: string[] | null, personaId: string | null = null) {
-  const messages = useChatStore((s) => (campaignId ? s.byCampaign[campaignId] : undefined)) ?? EMPTY
+  const key = campaignId ? conversationKey(campaignId, personaId) : null
+  const messages = useChatStore((s) => (key ? s.byConversation[key] : undefined)) ?? EMPTY
   const add = useChatStore((s) => s.add)
   const clear = useChatStore((s) => s.clear)
   const mutation = useMutation({
@@ -100,21 +112,22 @@ export function useDeepChat(campaignId: string | null | undefined, sourceIds: st
 
   async function ask(text: string) {
     const question = text.trim()
-    if (question.length < 3 || !campaignId || mutation.isPending) return false
+    if (question.length < 3 || !key || mutation.isPending) return false
     const history = turnsFor(messages)
-    add(campaignId, { id: nextId(), role: 'user', content: question })
+    const into = key // the answer joins the conversation it was asked in, even if the group is switched while it is on its way
+    add(into, { id: nextId(), role: 'user', content: question })
     try {
       const r = await mutation.mutateAsync({ text: question, history })
-      add(campaignId, {
+      add(into, {
         id: nextId(), role: 'assistant', refused: r.refused, citations: r.citations, model: r.model, tokens: r.tokens, passages: r.retrieved.length,
         retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false, keywordOnly: r.keyword_only ?? false, asked: r.asked ?? null,
         content: r.refused ? (r.message ?? 'I could not find this in your approved sources.') : (r.answer ?? ''),
       })
     } catch (e) {
-      add(campaignId, { id: nextId(), role: 'error', content: e instanceof Error ? e.message : 'Something went wrong. Please try again.' })
+      add(into, { id: nextId(), role: 'error', content: e instanceof Error ? e.message : 'Something went wrong. Please try again.' })
     }
     return true
   }
 
-  return { messages, pending: mutation.isPending, ask, clear: () => campaignId && clear(campaignId) }
+  return { messages, pending: mutation.isPending, ask, clear: () => key && clear(key) }
 }
