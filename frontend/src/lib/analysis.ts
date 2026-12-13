@@ -26,15 +26,23 @@ export type AnalysisOutcome = { summary: RunSummary; batches: number; stopped: '
 
 type RunDetail = components['schemas']['RunDetailOut']
 
-/** How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for how long at most. */
-export type Follow = { fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>; pollMs: number; maxMs: number }
+/**
+ * How a dropped batch is followed: where its record comes from (events after the first `after`), how often to ask and for
+ * how long at most. `findLive` finds the run another page started, for a page that is only following.
+ */
+export type Follow = {
+  fetchRun: (runId: string, after: number, signal?: AbortSignal) => Promise<RunDetail>
+  pollMs: number
+  maxMs: number
+  findLive?: (campaignId: string) => Promise<LiveRun | null>
+}
 
 const fetchRun: Follow['fetchRun'] = (runId, after, signal) =>
   unwrap(api.GET('/api/v1/runs/{run_id}', { params: { path: { run_id: runId }, query: { after } }, signal }))
 const endOf = (events: RunDetail['events']) => [...events].reverse().find((e) => e.node === RUN_NODE && e.status === 'done')
 
 /** Every few seconds; the server calls a run dead after six silent minutes, which ends the wait before maxMs does. */
-export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000 }
+export const FOLLOW: Follow = { fetchRun, pollMs: 3000, maxMs: 15 * 60_000, findLive: (campaignId) => findLiveRun(campaignId) }
 
 const RUN_NODE = 'run' // the server's start and end marker for a run
 const FAILED = 'The analysis failed. Resources that were not finished will be picked up by the next run.'
@@ -130,7 +138,12 @@ export async function runAnalysis(
         }
       }
     } catch (e) {
-      if (!runId || signal?.aborted || e instanceof ApiError) throw e // refused, stopped, or cut off before the run began
+      // A page that is only following a run another page started (scope.resume) can be beaten to the next batch by that
+      // page: the server refuses the second request as already running. Follow the batch that page started instead.
+      const beaten = scope.resume && !runId && e instanceof ApiError && e.status === 409
+      const live = beaten ? await follow.findLive?.(campaignId) : null
+      if (live) summary = await followRun(live.runId, 0, batch, handlers, follow, signal, false)
+      else if (!runId || signal?.aborted || e instanceof ApiError) throw e // refused, stopped, or cut off before the run began
     }
     if (failed) throw new Error(failed)
     if (!summary && runId) summary = await followRun(runId, seen, batch, handlers, follow, signal)
