@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -263,19 +263,30 @@ def list_runs(campaign_id: UUID, workflow_id: UUID | None = None, user: AuthUser
 
 
 @router.get("/runs/{run_id}", response_model=RunDetailOut)
-def get_run(run_id: UUID, user: AuthUser = Depends(current_user)):
-    """Every stored event of a run, oldest first, with the prompts: what the Laboratory canvas replays."""
+def get_run(
+    run_id: UUID,
+    after: int = Query(0, ge=0, description="Skip this many events: a page following a run asks only for what is new"),
+    user: AuthUser = Depends(current_user),
+):
+    """Every stored event of a run, oldest first, with the prompts: what the Laboratory canvas replays.
+
+    Status and tokens always cover the whole run; `after` only trims the events sent back.
+    """
     with user_tx(user.id) as conn:
+        head = conn.execute(
+            """select count(*) as n, coalesce(sum(tokens), 0) as tokens,
+                      extract(epoch from (now() - max(created_at))) / 60 as idle,
+                      (select status from agent_runs where run_id = %(run)s and node = %(marker)s
+                       order by created_at desc, id desc limit 1) as marker
+               from agent_runs where run_id = %(run)s""",
+            {"run": run_id, "marker": RUN_NODE},
+        ).fetchone()
+        if not head["n"]:
+            raise HTTPException(404, "Run not found")
         events = conn.execute(
             """select node, status, model_used, prompt, input, output, tokens, latency_ms, created_at
-               from agent_runs where run_id = %s order by created_at, id""",
-            (run_id,),
+               from agent_runs where run_id = %s order by created_at, id offset %s""",
+            (run_id, after),
         ).fetchall()
-        idle = conn.execute(
-            "select extract(epoch from (now() - max(created_at))) / 60 as m from agent_runs where run_id = %s", (run_id,)
-        ).fetchone()["m"]
-    if not events:
-        raise HTTPException(404, "Run not found")
-    last_marker = next((e["status"] for e in reversed(events) if e["node"] == RUN_NODE), None)
-    return {"run_id": run_id, "status": _status(last_marker, float(idle)), "tokens": sum(e["tokens"] or 0 for e in events),
+    return {"run_id": run_id, "status": _status(head["marker"], float(head["idle"])), "tokens": int(head["tokens"]),
             "events": events}

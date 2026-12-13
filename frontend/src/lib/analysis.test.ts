@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runAnalysis } from './analysis'
+import { runAnalysis, type Follow } from './analysis'
+import { ApiError } from './errors'
 import type { SseEvent } from './sse'
 import type { RunSummary } from './vaultLogic'
 
@@ -85,5 +86,96 @@ describe('runAnalysis', () => {
     const out = await runAnalysis('c1', { onBatch: () => controller.abort() }, controller.signal, stream)
     expect(stream).toHaveBeenCalledTimes(1)
     expect(out).toMatchObject({ stopped: 'cancelled', batches: 1 })
+  })
+
+  describe('when the connection drops after the run has started', () => {
+    const ev = (node: string, status: 'running' | 'done' | 'error', output: unknown = null) => ({ node, status, model_used: null, prompt: null, input: null, output, tokens: null, latency_ms: null, created_at: '2026-12-13T00:00:00Z' })
+    const record = (status: string, events: ReturnType<typeof ev>[]) => ({ run_id: 'r', status, tokens: 0, events })
+    const started = [{ event: 'run', data: { run_id: 'r' } }, { event: 'trace', data: { node: 'run', status: 'running' } }, trace('extract')]
+    /** A follower that hands back one scripted record per poll, with no wait between polls. */
+    const follower = (...records: (ReturnType<typeof record> | Error)[]) => {
+      const fetchRun = vi.fn(async () => {
+        const next = records.shift()!
+        if (next instanceof Error) throw next
+        return next
+      })
+      return { fetchRun, pollMs: 0, maxMs: 60_000 } satisfies Follow
+    }
+
+    it('follows the run through its record, replays only the steps not seen yet and returns its summary', async () => {
+      const follow = follower(
+        record('running', [ev('extract', 'done')]),
+        record('done', [ev('score', 'running'), ev('score', 'done'), ev('run', 'done', summary({ insights: 6 }))]),
+      )
+      const steps: string[] = []
+      const followed: number[] = []
+      const out = await runAnalysis('c1', { onTrace: (e) => steps.push(`${e.node}:${e.status}`), onFollow: (b) => followed.push(b) }, undefined, scripted(started), {}, follow)
+      expect(followed).toEqual([1])
+      expect(steps).toEqual(['run:running', 'extract:running', 'extract:done', 'score:running', 'score:done', 'run:done'])
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([['r', 2], ['r', 3]]) // only events not seen yet
+      expect(out).toMatchObject({ stopped: 'finished', summary: { insights: 6 } })
+    })
+
+    it('also follows when the stream breaks with a network error, then goes on to the next batch', async () => {
+      let call = 0
+      const stream = vi.fn(async function* () {
+        if (call++ === 0) {
+          for (const e of started) yield e
+          throw new TypeError('network error')
+        }
+        yield { event: 'summary', data: summary({ remaining: 0 }) }
+      })
+      const follow = follower(record('done', [ev('run', 'done', summary({ remaining: 3 }))]))
+      const out = await runAnalysis('c1', {}, undefined, stream, {}, follow)
+      expect(stream).toHaveBeenCalledTimes(2)
+      expect(out).toMatchObject({ batches: 2, stopped: 'finished', summary: { analysed: 10 } })
+    })
+
+    it('reads the whole record once when the stream had already brought the end marker', async () => {
+      const ended = [...started, { event: 'trace', data: { node: 'run', status: 'done' } }] // and then no summary
+      const follow = follower(record('done', []), record('done', [ev('run', 'running'), ev('extract', 'running'), ev('run', 'done', summary({ insights: 4 }))]))
+      await expect(runAnalysis('c1', {}, undefined, scripted(ended), {}, follow)).resolves.toMatchObject({ summary: { insights: 4 } })
+      expect(follow.fetchRun.mock.calls.map((c) => (c as unknown[])[1])).toEqual([3, 0])
+    })
+
+    it('rides out a failed poll or two', async () => {
+      const follow = follower(new TypeError('offline'), record('done', [ev('run', 'done', summary())]))
+      await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).resolves.toMatchObject({ stopped: 'finished' })
+    })
+
+    it('gives up after three failed polls in a row', async () => {
+      const follow = follower(new TypeError('offline'), new TypeError('offline'), new TypeError('still offline'))
+      await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).rejects.toThrow('still offline')
+    })
+
+    it('reports a run that failed on the server', async () => {
+      const follow = follower(record('error', [ev('run', 'error', { error: 'boom' })]))
+      await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).rejects.toThrow('Resources that were not finished will be picked up by the next run')
+    })
+
+    it('reports a run that went silent', async () => {
+      const follow = follower(record('stale', []))
+      await expect(runAnalysis('c1', {}, undefined, scripted(started), {}, follow)).rejects.toThrow('stopped before it finished')
+    })
+
+    it('does not follow a run whose server reported an error, or a request refused before it started', async () => {
+      const follow = follower()
+      const failed = scripted([...started, { event: 'error', data: { message: 'The analysis failed.' } }])
+      await expect(runAnalysis('c1', {}, undefined, failed, {}, follow)).rejects.toThrow('The analysis failed.')
+      const refused = vi.fn(async function* (): AsyncGenerator<SseEvent> {
+        yield* [] // a refused request ends before its first event
+        throw new ApiError(409, 'An analysis is already running for this campaign')
+      })
+      await expect(runAnalysis('c1', {}, undefined, refused, {}, follow)).rejects.toThrow('already running')
+      expect(follow.fetchRun).not.toHaveBeenCalled()
+    })
+
+    it('stops following when the user stops the run', async () => {
+      const controller = new AbortController()
+      const follow = { fetchRun: vi.fn(), pollMs: 10_000, maxMs: 60_000 }
+      const out = runAnalysis('c1', { onFollow: () => controller.abort(new DOMException('Stopped', 'AbortError')) }, controller.signal, scripted(started), {}, follow)
+      await expect(out).rejects.toThrow('Stopped')
+      expect(follow.fetchRun).not.toHaveBeenCalled()
+    })
   })
 })

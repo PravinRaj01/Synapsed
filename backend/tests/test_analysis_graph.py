@@ -383,6 +383,30 @@ def test_grey_zone_goes_to_the_agent_and_unrelated_pain_goes_to_a_new_theme(worl
     assert impacts[-1] == 100.0 and impacts[0] < 100.0  # the enterprise-weighted theme outranks the other
 
 
+def test_grouping_opens_about_one_transaction_per_pain_point(world, monkeypatch):
+    """Each transaction costs round trips to the database; three per pain point pushed Lab 2's batches past 300 s."""
+    import sys
+
+    from ai_pipeline.analysis import theme_nodes
+
+    real, opened = theme_nodes.user_tx, []
+
+    def counting(user_id):
+        opened.append(sys._getframe(1).f_code.co_name)
+        return real(user_id)
+
+    monkeypatch.setattr(theme_nodes, "user_tx", counting)
+    world.resource(INTERVIEW, segment=world.segment)
+    world.resource(MALAY, language="id")
+    state = run_analysis(world.user, world.campaign, deps=deps(embed=embed_by_text, llm_tools=join_first_candidate)[0])
+
+    assert state["errors"] == [] and state["themed_insights"] == 4
+    assert opened.count("cluster_node") == 4 + 2  # one read of all four, one per pain point, one to save the last
+    theme_of = themes_of(world)  # the same placements as before
+    assert theme_of["Export fails on large accounts"] == theme_of["Export times out on large accounts"]
+    assert len(q(world.user, "select id from themes")) == 2
+
+
 def test_when_no_provider_answers_the_grey_zone_still_gets_a_decision(world):
     world.resource(INTERVIEW, segment=world.segment)
     world.resource(MALAY, language="id")
@@ -427,6 +451,22 @@ def test_a_later_run_adds_to_existing_themes_and_keeps_the_pms_card_where_it_is(
     assert q(world.user, "select frequency from themes")[0]["frequency"] == 4
     items = q(world.user, "select horizon, ease_score from roadmap_items")
     assert len(items) == 1 and items[0]["horizon"] == "later" and items[0]["ease_score"] == 2
+
+
+def test_the_scoring_step_removes_a_theme_left_with_no_pain_points_and_its_card(world):
+    world.resource(INTERVIEW, segment=world.segment)
+    run_analysis(world.user, world.campaign, deps=deps()[0])
+    with database.user_tx(world.user) as conn:  # what "Analyse again" used to leave behind: a theme with nothing in it
+        empty = conn.execute("insert into themes (campaign_id, label, color_code) values (%s, 'Emptied', '#000') returning id", (world.campaign,)).fetchone()["id"]
+        conn.execute("insert into roadmap_items (campaign_id, theme_id, title, description, horizon, impact_score, confidence_score, ease_score) "
+                     "values (%s, %s, 'Emptied card', 'd', 'next', 3, 3, 3)", (world.campaign, empty))
+
+    world.resource(MALAY, language="id")
+    state = run_analysis(world.user, world.campaign, deps=deps()[0])
+    assert state["errors"] == [] and state["removed_themes"] == 1
+    assert [r["frequency"] for r in q(world.user, "select frequency from themes")] == [4]  # the real theme is kept and scored
+    titles = [r["title"] for r in q(world.user, "select title from roadmap_items")]
+    assert len(titles) == 1 and "Emptied card" not in titles
 
 
 def test_a_run_with_nothing_new_stops_before_clustering(world):

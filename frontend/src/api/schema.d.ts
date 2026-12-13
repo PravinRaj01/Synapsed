@@ -1693,6 +1693,8 @@ export interface paths {
         /**
          * Get Run
          * @description Every stored event of a run, oldest first, with the prompts: what the Laboratory canvas replays.
+         *
+         *     Status and tokens always cover the whole run; `after` only trims the events sent back.
          */
         get: operations["get_run_api_v1_runs__run_id__get"];
         put?: never;
@@ -8352,7 +8354,10 @@ export interface operations {
     };
     get_run_api_v1_runs__run_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Skip this many events: a page following a run asks only for what is new */
+                after?: number;
+            };
             header?: never;
             path: {
                 run_id: string;

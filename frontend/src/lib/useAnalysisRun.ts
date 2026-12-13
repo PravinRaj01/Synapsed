@@ -19,6 +19,7 @@ export function useAnalysisRun(campaignId: string) {
   const [remaining, setRemaining] = useState(0)
   const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [following, setFollowing] = useState(false) // the connection dropped; the batch is followed through its record
   const controller = useRef<AbortController | null>(null)
   const currentBatch = useRef(0)
 
@@ -30,6 +31,7 @@ export function useAnalysisRun(campaignId: string) {
     setSteps([])
     setOutcome(null)
     setError(null)
+    setFollowing(false)
     setBatch(1)
     setTotal(job.total)
     setRemaining(job.total)
@@ -45,10 +47,11 @@ export function useAnalysisRun(campaignId: string) {
             setSteps((prev) => applyTrace(fresh ? [] : prev, event))
           },
           onBatch: (summary) => {
+            setFollowing(false)
             setRemaining(summary.remaining)
             void refreshSources() // which sources were read; everything else refreshes once the run ends
-
           },
+          onFollow: () => setFollowing(true),
         },
         controller.current.signal,
         undefined,
@@ -60,11 +63,12 @@ export function useAnalysisRun(campaignId: string) {
       setError(e instanceof Error ? e.message : 'The analysis failed.')
     } finally {
       setRunning(false)
+      setFollowing(false)
       await refresh()
     }
   }
 
-  return { running, scoped, steps, batch, total, remaining, outcome, error, start, stop: () => controller.current?.abort() }
+  return { running, following, scoped, steps, batch, total, remaining, outcome, error, start, stop: () => controller.current?.abort() }
 }
 
 export type AnalysisRun = ReturnType<typeof useAnalysisRun>

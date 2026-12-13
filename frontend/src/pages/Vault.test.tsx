@@ -803,3 +803,32 @@ describe('a bulk action in progress', () => {
     expect(screen.queryByRole('progressbar', { name: 'Clearing sources' })).not.toBeInTheDocument()
   })
 })
+
+describe('a run whose connection drops', () => {
+  it('says it is checking on the run, then shows what the server found', async () => {
+    const { FOLLOW } = await import('@/lib/analysis')
+    const pollMs = FOLLOW.pollMs
+    FOLLOW.pollMs = 300
+    try {
+      stream.postStream.mockImplementation(async function* () {
+        yield { event: 'run', data: { run_id: 'r1' } }
+        yield { event: 'trace', data: { node: 'extract', status: 'running' } }
+      }) // and then the connection closes, the way Vercel ends a request at 300 s
+      const user = setup([source('a', { status: 'approved', title: 'Waiting one' }), source('b', { status: 'approved', title: 'Waiting two' })])
+      const lists = http.GET.getMockImplementation()!
+      const ev = (node: string, status: string, output: unknown = null) => ({ node, status, model_used: null, prompt: null, input: null, output, tokens: null, latency_ms: null, created_at: '2026-12-13T00:00:00Z' })
+      const found = { selected: 2, analysed: 2, insights: 5, themed: 5, new_themes: 1, roadmap_created: 0, roadmap_updated: 0, failed: 0, errors: [], remaining: 0 }
+      http.GET.mockImplementation(async (path: string, init: unknown) =>
+        path === '/api/v1/runs/{run_id}'
+          ? { data: { run_id: 'r1', status: 'done', tokens: 0, events: [ev('extract', 'running'), ev('extract', 'done'), ev('run', 'done', found)] } }
+          : lists(path, init),
+      )
+      await user.click(await screen.findByRole('button', { name: /Run analysis/ }))
+      expect(await screen.findByText(/The connection dropped, but the analysis carries on/)).toBeInTheDocument()
+      expect(await screen.findByText('2 sources analysed')).toBeInTheDocument()
+      expect(screen.queryByText(/connection closed before the analysis finished/)).not.toBeInTheDocument()
+    } finally {
+      FOLLOW.pollMs = pollMs
+    }
+  })
+})
