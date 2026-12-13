@@ -32,9 +32,9 @@ export function SegmentHeatmap({ themes }: { themes: ThemeRow[] }) {
             {rows.map((r) => (
               <tr key={r.theme.id}>
                 <th scope="row" className="px-2 py-1.5 text-left font-normal text-ink">
-                  <span className="flex min-w-0 items-center gap-2" title={r.theme.label}>
-                    <span className="size-2 shrink-0 rounded-full" style={{ background: r.theme.color }} aria-hidden />
-                    <span className="truncate">{r.theme.label}</span>
+                  <span className="flex min-w-0 items-start gap-2">
+                    <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: r.theme.color }} aria-hidden />
+                    <span className="break-words">{r.theme.label}</span>
                   </span>
                 </th>
                 {r.cells.map((n, i) => {
