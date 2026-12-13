@@ -13,6 +13,9 @@ import { useKeepVersion, useRestoreVersion, useVersions, type VersionSummary } f
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const KEPT = 20
 
+/** How a version is named when it is acted on: its number, and its label when it has one. */
+const versionName = (v: VersionSummary) => (v.label ? `version ${v.number}, “${v.label}”` : `version ${v.number}`)
+
 function Row({ version, kind, canManage, onRestore }: { version: VersionSummary; kind: CanvasKind; canManage: boolean; onRestore: () => void }) {
   const unit = kind === 'dashboard' ? 'tile' : 'node'
   return (
@@ -23,7 +26,7 @@ function Row({ version, kind, canManage, onRestore }: { version: VersionSummary;
         <p className="text-xs text-muted">{when.format(new Date(version.created_at))} · {version.items} {version.items === 1 ? unit : `${unit}s`}</p>
       </div>
       {canManage && (
-        <Button size="sm" variant="secondary" onClick={onRestore} aria-label={`Restore version ${version.number}`}><RotateCcw className="size-3.5" aria-hidden /> Restore</Button>
+        <Button size="sm" variant="secondary" onClick={onRestore} aria-label={`Restore ${versionName(version)}`}><RotateCcw className="size-3.5" aria-hidden /> Restore</Button>
       )}
     </li>
   )
@@ -66,7 +69,7 @@ export function VersionsDrawer({ open, onOpenChange, canvasId, campaignId, kind,
       await flush()
       const canvas = await restore.mutateAsync(restoring.number)
       onRestored(canvas)
-      toast.success(`Back to version ${restoring.number}. What was here is kept as “Before restoring v${restoring.number}”.`)
+      toast.success(`Back to ${versionName(restoring)}. What was here is in Versions, so you can come back to it.`)
       setRestoring(null)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'The version was not restored.')
@@ -117,12 +120,12 @@ export function VersionsDrawer({ open, onOpenChange, canvasId, campaignId, kind,
       <ConfirmDialog
         open={!!restoring}
         onOpenChange={(o) => !o && setRestoring(null)}
-        title={`Restore version ${restoring?.number}?`}
+        title={restoring ? `Restore ${versionName(restoring)}?` : ''}
         confirmLabel={`Restore version ${restoring?.number}`}
         pending={restore.isPending}
         onConfirm={() => void confirmRestore()}
       >
-        Your current {kind} is saved first as “Before restoring v{restoring?.number}”, so you can come back to it.
+        Your current {kind} is kept first as “Before restoring v{restoring?.number}”, so you can come back to it. If it is already one of the saved versions, no copy is added.
       </ConfirmDialog>
     </>
   )

@@ -16,9 +16,12 @@ export function useVersions(canvasId: string | null | undefined, open: boolean) 
   })
 }
 
-/** Keep the canvas as it is now (nothing is added when it equals the latest version). */
-export async function keepVersion(canvasId: string, label: string) {
-  return unwrap(api.POST('/api/v1/canvases/{canvas_id}/versions', { params: { path: { canvas_id: canvasId } }, body: { label } }))
+/**
+ * Keep the canvas as it is now. Nothing is added when it equals the latest version, or, for a copy the app takes by itself
+ * (`automatic`), when it equals any kept version.
+ */
+export async function keepVersion(canvasId: string, label: string, automatic = false) {
+  return unwrap(api.POST('/api/v1/canvases/{canvas_id}/versions', { params: { path: { canvas_id: canvasId } }, body: { label, automatic } }))
 }
 
 export function useKeepVersion(canvasId: string | null | undefined) {
@@ -29,7 +32,10 @@ export function useKeepVersion(canvasId: string | null | undefined) {
   })
 }
 
-/** Go back to an earlier version. The server keeps what was there as "Before restoring vN" and returns the canvas as it now is. */
+/**
+ * Go back to an earlier version. The server keeps what was there as "Before restoring vN" (unless it is already a kept
+ * version) and returns the canvas as it now is.
+ */
 export function useRestoreVersion(canvasId: string | null | undefined, campaignId: string) {
   const queryClient = useQueryClient()
   return useMutation({

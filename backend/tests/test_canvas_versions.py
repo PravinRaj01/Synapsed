@@ -86,6 +86,31 @@ def test_restoring_goes_back_and_keeps_what_was_there(world):
     assert world.post(f"/api/v1/canvases/{canvas['id']}/versions/99/restore").status_code == 404
 
 
+def test_going_back_and_forth_between_versions_adds_no_copies_of_kept_states(world):
+    canvas = make(world, kind="dashboard").json()
+    keep(world, canvas["id"], "wide")  # v1
+    canvas = edit(world, canvas, 5)
+    keep(world, canvas["id"], "narrow")  # v2
+    for number in (1, 2, 1, 2):  # what is there each time is already v1 or v2
+        assert world.post(f"/api/v1/canvases/{canvas['id']}/versions/{number}/restore").status_code == 200
+    assert [v["label"] for v in versions(world, canvas["id"]).json()] == ["narrow", "wide"]
+    canvas = edit(world, world.get(f"/api/v1/canvases/{canvas['id']}").json(), 3)  # something new
+    world.post(f"/api/v1/canvases/{canvas['id']}/versions/1/restore")
+    assert [v["label"] for v in versions(world, canvas["id"]).json()] == ["Before restoring v1", "narrow", "wide"]
+
+
+def test_an_automatic_copy_is_skipped_when_any_kept_version_matches(world):
+    canvas = make(world, kind="dashboard").json()
+    keep(world, canvas["id"], "wide")  # v1
+    canvas = edit(world, canvas, 5)
+    keep(world, canvas["id"], "narrow")  # v2
+    canvas = edit(world, canvas, 12)  # the same as v1 again
+    auto = world.post(f"/api/v1/canvases/{canvas['id']}/versions", json={"label": "Before starting again", "automatic": True})
+    assert auto.status_code == 200 and auto.json()["created"] is False and auto.json()["version"]["number"] == 1
+    by_hand = keep(world, canvas["id"], "on purpose")  # a version saved on purpose only skips a repeat of the latest
+    assert by_hand.status_code == 201 and by_hand.json()["version"]["number"] == 3
+
+
 def test_viewers_and_researchers_can_read_versions_but_not_change_anything(world):
     canvas = make(world, kind="dashboard").json()
     keep(world, canvas["id"], "x")

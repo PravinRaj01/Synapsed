@@ -85,7 +85,7 @@ export function useWorkflow(campaignId: string, canvasId: string | null = null) 
   const startAgain = useCallback(async () => {
     if (savedId && canManage) await flush().catch(() => undefined)
     edit(() => STARTER)
-    if (savedId && canManage) void keepVersion(savedId, 'Before starting again').catch(() => undefined) // quietly: not worth stopping for
+    if (savedId && canManage) void keepVersion(savedId, 'Before starting again', true).catch(() => undefined) // quietly: not worth stopping for
   }, [savedId, canManage, flush, edit])
   /** Put a canvas the server changed (a restored version) on screen in place of what is shown. */
   const adopt = useCallback((fresh: Canvas) => {
