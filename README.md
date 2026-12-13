@@ -1,6 +1,7 @@
 <p align="center">
-  <img src="frontend/public/landing/board.jpg" alt="The Synapsed roadmap board: a Now, Next and Later board of cards, each with its ICE score" width="820">
+  <img src="docs/images/banner.jpg" alt="Illustration: the Synapsed logo beside a ranked table of customer problems, each with an impact bar and a Negative tone pill" width="820">
 </p>
+<p align="center"><sub>Illustration. The real screens are on the <a href="https://synapsed-web.vercel.app">landing page</a>, drawn from a sample campaign.</sub></p>
 
 <h1 align="center">Synapsed</h1>
 
@@ -15,6 +16,7 @@
 ## Contents
 
 - [Features](#features)
+  - [A closer look](#a-closer-look)
 - [Using it](#using-it)
 - [How it works](#how-it-works)
   - [Architecture](#architecture)
@@ -47,16 +49,30 @@
 | **Source quality** | Each source gets a 0 to 100 trust score with the reasons that lowered it, and near-duplicates of an approved source are flagged. |
 | **Analysis** | An agent pipeline reads each approved source, extracts pain points and feature requests, checks every quote against the stored text, groups them into themes and ranks them. The run streams its steps as they happen. |
 | **Business Impact and ICE** | A theme's impact is segment weight times severity, so the customer groups you value count more. Roadmap items are scored Impact x Confidence x Ease. |
+| **Problem space** | Every pain point and feature request with its quote, searchable and filtered by theme, segment, severity, kind and tone, paged, and downloadable as a CSV of everything that matches. |
 | **Roadmap board** | A Now / Next / Later board you can drag, with a PRD that can be drafted for any card. A PRD's evidence section is built from the stored quotes, not written by the model. |
 | **Chat with your data** | Ask a question and get an answer with numbered citations that open the source passage. Retrieval combines vector search and keyword search, and each passage read is labelled by how it was found. |
 | **Personas (optional)** | One persona per customer segment, written from that segment's own evidence. You can talk to one in chat, and personas show up in PRDs, roadmap cards and the executive report. Nothing depends on them. |
 | **Insights Studio** | Charts built from a validated spec (the model picks from fixed lists and never writes SQL). Up to 20 dashboards per campaign as tabs, each with its last 20 saved versions, and your own arrangement on top. Export one as a `.synds` file and import it into another campaign or workspace. |
 | **Scenario** | A weekly trend forecast and a what-if on segment weights, labelled as estimates, plus a list of themes that changed lately. |
-| **Executive report** | One page for stakeholders: health score with its working, numbers, top themes with a recommendation, priority matrix and Now / Next / Later. Download it as a PDF, send it to Notion or share it as a read-only link. Owners and PMs can refresh it. |
+| **Executive report** | One page for stakeholders: health score with its working, numbers, top themes with a recommendation, priority matrix and Now / Next / Later. Download it as a PDF, send it to Notion or share it as a read-only link that lasts 1, 7, 30 or 90 days. Owners and PMs can refresh it. |
 | **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. Like dashboards, workflows are tabs (up to 20 per campaign) with versions, and export to and import from `.synfl` files. |
 | **Teams** | Workspaces with the roles owner, PM, researcher and viewer. Owners and PMs invite people by an emailed link (valid 7 days, works once; if the email fails the link is shown once to copy) and change or remove members from Settings, Members. Also notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
 | **English and Malay** | Sources are language-detected, Malay names are found with a local model, and non-English text goes down a different provider chain that includes a Malay and Tamil specialist model (SEA-LION). |
 | **Demo sandbox** | A finished sample campaign loaded from files with no model calls, in English and Malay. |
+
+### A closer look
+
+These are illustrations, not screenshots. They were drawn from the landing page's examples, which use the sample campaign of an invented finance app, so the numbers on them are that sample's and small text is left as placeholder lines.
+
+| | |
+|---|---|
+| <img src="docs/images/feature-problem-space.jpg" alt="Illustration: a ranked theme table with impact bars, and a heatmap of which customer segments raise which theme" width="400"> | <img src="docs/images/feature-insights-studio.jpg" alt="Illustration: a dashboard with a chart prompt bar, a bar chart of themes by weighted pain points, a sentiment-by-segment chart and an insights count" width="400"> |
+| **Problem space.** Themes ranked by customer weight times severity, and who raises what. | **Insights Studio.** Ask for a chart in plain words; click a bar to filter the rest. |
+| <img src="docs/images/feature-workflow-builder.jpg" alt="Illustration: a canvas with Source, Filter, Themes, Chart and Roadmap steps joined by lines, each marked Done" width="400"> | <img src="docs/images/feature-roadmap-board.jpg" alt="Illustration: Now, Next and Later columns of roadmap cards, each with an ICE score" width="400"> |
+| **Laboratory.** Join steps on a canvas and see each result inside its step. | **Roadmap board.** Now, Next and Later, scored by impact, confidence and ease. |
+| <img src="docs/images/feature-executive-report.jpg" alt="Illustration: a one-page executive report with a health gauge, number cards, top themes and a Now, Next, Later strip" width="400"> | |
+| **Executive report.** Health, the numbers, the top themes and the plan on one page. | |
 
 ---
 
@@ -120,7 +136,7 @@ flowchart LR
 
 ### An analysis run
 
-A run executes inside one request and streams its trace as Server-Sent Events, because a serverless function stops working when the response ends. Each request takes one batch of sources (10 by default) and the closing summary says how many are still waiting, so the browser calls again until none remain.
+A run executes inside one request and streams its trace as Server-Sent Events, because a serverless function stops working when the response ends. Each request takes one batch of sources (4 by default, so a batch fits in the 300-second request limit even when grouping calls the agent) and the closing summary says how many are still waiting, so the browser calls again until none remain.
 
 ```mermaid
 sequenceDiagram
@@ -187,7 +203,7 @@ A workspace always keeps one owner: the last owner cannot leave or be demoted. P
 | Agents | **LangGraph** | Control flow, streaming and a diagram of the graph |
 | Models | **Groq**, **Google Gemini**, **SEA-LION** over one provider layer | Free tiers with automatic failover; Gemini also does embeddings and OCR, Groq does transcription |
 | Privacy | **Presidio**, **spaCy**, a Malay name model run on **PyTorch** (CPU) | Names found locally, before anything leaves the server |
-| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 1,015 backend tests, 1,115 frontend tests, 14 end-to-end spec files |
+| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 1,061 backend tests, 1,192 frontend tests, 14 end-to-end spec files |
 
 ---
 
@@ -242,7 +258,11 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `GROQ_API_KEY`, `GOOGLE_API_KEY` | Yes | Chat and transcription, embeddings and OCR |
 | `SEALION_API_KEY` | No | The Malay and Tamil specialist model in the provider chain |
 | `GROQ_MODEL_FAST`, `GROQ_MODEL_WHISPER`, `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `SEALION_MODEL`, `LLM_CHAIN_EN`, `LLM_CHAIN_OTHER`, `LLM_MAX_WAIT_SECONDS` | No | Model names and provider order |
-| `MAX_UPLOAD_MB`, `ANALYZE_BATCH_SIZE` | No | Upload and batch limits |
+| `MAX_UPLOAD_MB`, `ANALYZE_BATCH_SIZE`, `ANALYZE_STALE_MINUTES` | No | Upload and batch limits, and how long a run may go without finishing before it counts as dead |
+| `CLUSTER_JOIN_SIMILARITY`, `CLUSTER_NEW_SIMILARITY`, `CLUSTER_AGENT_MAX_STEPS` | No | When a pain point joins a theme, starts a new one, or is left to the agent, and how many steps the agent gets |
+| `RATE_LIMIT_ENABLED`, `RATE_LIMITS` | No | Per-user rate limits; `RATE_LIMITS` overrides single buckets as JSON, for example `{"chat": [30, 600]}` (per minute, per day) |
+| `GITHUB_TOKEN` | No | A token with no scopes, for GitHub issues as a source; raises GitHub's limit from about 60 to 5,000 requests an hour |
+| `PUBLIC_API_URL` | Deployed only | The API's public address, used for the unsubscribe link in the weekly email |
 | `PII_MALAY_MODEL`, `PII_WARMUP`, `PII_MALAY_INT8` | No | The Malay name model: which one, when to load it, whether to compress it |
 | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI` | No | Jira connections |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | No | Notion connections |
@@ -283,7 +303,7 @@ The frontend and the API are two Vercel projects built from this repository.
 
 | Project | Root directory | What runs |
 |---|---|---|
-| `synapsed` | `frontend` | The Vite build and the `/neon-auth` proxy function |
+| `synapsed-web` | `frontend` | The Vite build and the `/neon-auth` proxy function |
 | `synapsed-api` | `backend` | A container built from `backend/Dockerfile.vercel`, in `sin1` next to the database |
 
 The API ships as a container because its dependencies (PyTorch for the Malay model, spaCy, Presidio) are about 1.1 GB, over the limit of Vercel's Python runtime. The model weights are baked into the image so a cold start never downloads them. The full steps, the Vercel settings, Jira, Google sign-in and Turnstile setup are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -303,7 +323,9 @@ Order for a first deploy:
 ```
 .
 ├── schema.sql                 # every table and policy, in numbered sections
-├── docs/DEPLOYMENT.md         # Vercel settings, Jira, Google sign-in, Turnstile, limits
+├── docs/
+│   ├── DEPLOYMENT.md          # Vercel settings, Jira, Google sign-in, Turnstile, limits
+│   └── images/                # README banner and feature illustrations
 ├── PRIVACY.md                 # points to the in-app privacy policy
 ├── .github/workflows/         # weekly email schedule
 ├── backend/
