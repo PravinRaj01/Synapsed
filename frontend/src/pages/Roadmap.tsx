@@ -165,6 +165,7 @@ export default function Roadmap() {
         <p className="mb-4 text-sm text-muted">Every pain point and request, one by one, with the customer&rsquo;s own words. Filter, search, and open the source.</p>
         <PainPoints
           campaignId={campaign.id}
+          campaign={campaign.name}
           themes={sorted.map((t) => ({ id: t.id, label: t.label }))}
           segments={(segments.data ?? []).map((s) => ({ id: s.id, label: s.name }))}
           onOpenSource={showSource}

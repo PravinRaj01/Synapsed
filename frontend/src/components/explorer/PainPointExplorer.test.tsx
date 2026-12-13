@@ -14,6 +14,9 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+const download = vi.hoisted(() => ({ downloadText: vi.fn() }))
+vi.mock('@/lib/download', () => download)
+
 import { PainPointExplorer } from './PainPointExplorer'
 
 const row = (n: number, patch = {}) => ({
@@ -32,7 +35,7 @@ function setup(url = '/roadmap/pain-points', cards: Record<string, string> = {})
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}>
-        <PainPointExplorer campaignId="c1" themes={themes} segments={segments} cards={cards} onOpenSource={onOpenSource} />
+        <PainPointExplorer campaignId="c1" campaign="Pilot feedback" themes={themes} segments={segments} cards={cards} onOpenSource={onOpenSource} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -150,6 +153,18 @@ describe('the pain-point explorer', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The server is waking up')
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('table')).toBeInTheDocument()
+  })
+
+  it('downloads every matching pain point as CSV, named after the campaign', async () => {
+    const { user } = setup('/roadmap/pain-points?severity=4&page=2')
+    await screen.findByRole('table')
+    await user.click(screen.getByRole('button', { name: 'Download the 2 matching pain points as CSV' }))
+    await waitFor(() => expect(download.downloadText).toHaveBeenCalled())
+    const [name, csv, mime] = download.downloadText.mock.calls[0]
+    expect(name).toBe('pilot-feedback-pain-points.csv')
+    expect(mime).toBe('text/csv')
+    expect(csv.split('\r\n')[1]).toMatch(/^Summary 1,quote number 1,Report exports time out,Enterprise,4,/)
+    expect(lastQuery()).toMatchObject({ severity_min: 4, offset: 0, limit: 100 }) // all pages, from the first
   })
 
   it('shows a card for each pain point on a phone', async () => {
