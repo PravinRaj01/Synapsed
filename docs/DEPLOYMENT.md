@@ -64,7 +64,7 @@ The home page must be public, describe the app and link the privacy policy, and 
 The sign-in, sign-up and email-code routes go through the `/neon-auth` proxy, and the proxy refuses them without a valid Turnstile token. It only runs when the secret exists, so previews and local development are untouched.
 
 1. Cloudflare, Application security, Turnstile: a widget named `Synapsed`, hostname `synapsed-web.vercel.app` only (not localhost), mode Managed.
-2. Vercel project `synapsed`, Production environment only: `VITE_TURNSTILE_SITE_KEY` (the public site key; read at build time) and `TURNSTILE_SECRET_KEY` (the secret, marked Sensitive). Redeploy after adding them.
+2. Vercel project `synapsed-web`, Production environment only: `VITE_TURNSTILE_SITE_KEY` (the public site key; read at build time) and `TURNSTILE_SECRET_KEY` (the secret, marked Sensitive). Redeploy after adding them.
 3. Previews have neither, so they show no widget and sign in as before. Test the check on production.
 
 If sign-in is ever locked out by it, remove `TURNSTILE_SECRET_KEY` and redeploy: the proxy stops checking.
