@@ -87,11 +87,11 @@ export function ThemesTable({ themes, onOpenSource, expandable = true }: { theme
           const expanded = expandable && open === t.id
           const name = (
             <span className="min-w-0">
-              <span className="flex items-center gap-2">
-                <span className="size-2.5 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
-                <span className="truncate text-sm font-medium text-ink">{t.label}</span>
+              <span className="flex items-start gap-2">
+                <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
+                <span className="text-sm font-medium break-words text-ink">{t.label}</span>
               </span>
-              {t.description && <span className="mt-0.5 block truncate text-xs text-muted">{t.description}</span>}
+              {t.description && <span className="mt-0.5 line-clamp-2 pl-[18px] text-xs break-words text-muted" title={t.description}>{t.description}</span>}
             </span>
           )
           const chevron = expandable ? <ChevronDown className={cn('size-4 text-muted transition-transform', expanded && 'rotate-180')} aria-hidden /> : <span />
