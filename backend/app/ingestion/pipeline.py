@@ -34,6 +34,7 @@ class ParsedItem:
     title: str
     text: str
     segment: str | None = None
+    ticket_like: bool = False  # a spreadsheet whose columns look like a ticket export
 
 
 def prepare(raw: str) -> Prepared:
@@ -48,9 +49,15 @@ def prepare(raw: str) -> Prepared:
     )
 
 
-def resolve_source_type(kind: str, requested: str | None) -> str:
+def resolve_source_type(kind: str, requested: str | None, items: list[ParsedItem] | None = None) -> str:
+    """The type chosen by hand, checked; or, left on Detect automatically, the one the file looks like.
+
+    A spreadsheet is a survey unless its columns read like a support ticket export (see parsers.looks_like_tickets).
+    """
     default = parsers.default_source_type(kind)
     if not requested:
+        if kind == "table" and items and items[0].ticket_like:
+            return "ticket"
         return default
     if requested not in RELABEL.get(kind, {default}):
         raise IngestError(f"'{requested}' is not a valid type for this file")
@@ -75,5 +82,5 @@ def parse_upload(
         return [ParsedItem(filename, transcribe(data, filename))]
     groups = parsers.parse_table(data, filename, text_column, segment_column)
     return [
-        ParsedItem(f"{filename} — {g.segment}" if g.segment else filename, g.text, g.segment) for g in groups
+        ParsedItem(f"{filename} — {g.segment}" if g.segment else filename, g.text, g.segment, g.ticket_like) for g in groups
     ]

@@ -139,11 +139,10 @@ def _stage(
     """
     try:
         kind = parsers.detect_kind(filename)
-        stype = resolve_source_type(kind, source_type)
-        prepared = [
-            (item, prepare(item.text))
-            for item in parse_upload(data, filename, kind, text_column, segment_column)
-        ]
+        resolve_source_type(kind, source_type)  # refuse a type this file can't have before any parsing
+        items = parse_upload(data, filename, kind, text_column, segment_column)
+        stype = resolve_source_type(kind, source_type, items)
+        prepared = [(item, prepare(item.text)) for item in items]
     except ToolMissing as exc:
         raise HTTPException(503, str(exc)) from exc
     except IngestError as exc:
