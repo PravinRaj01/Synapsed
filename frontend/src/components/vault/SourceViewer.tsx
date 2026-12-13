@@ -129,7 +129,7 @@ export function SourceViewer({ id, listed, segments, focus = null, busyRunning =
               </p>
               <div className="flex gap-2">
                 {onDelete && (
-                  <Button variant="secondary" className="text-negative" disabled={restore.isPending} onClick={() => onDelete(source.id)}>
+                  <Button variant="secondary" className="text-negative" disabled={restore.isPending || (source.status === 'approved' && busyRunning)} title={source.status === 'approved' && busyRunning ? 'An analysis is running' : undefined} onClick={() => onDelete(source.id)}>
                     <Trash2 className="size-4" aria-hidden /> Delete
                   </Button>
                 )}

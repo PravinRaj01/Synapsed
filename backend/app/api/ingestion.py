@@ -407,7 +407,7 @@ def delete_resource(resource_id: UUID, user: AuthUser = Depends(current_user)) -
         row = conn.execute(
             """select campaign_id, storage_path,
                       analyzed_at is not null or exists (select 1 from citations c where c.resource_id = r.id) as read
-               from resources r where id = %s""",
+               from resources r where id = %s for update of r""",  # locked: an analysis can't mark it read between this check and the delete
             (resource_id,),
         ).fetchone()
         if row is None:
