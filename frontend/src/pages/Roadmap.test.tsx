@@ -163,7 +163,8 @@ describe('the problem space report', () => {
     const themesFold = screen.getByRole('button', { name: /^Themes\s*3/ })
     const heatmapFold = screen.getByRole('button', { name: /^Who raises what/ })
     expect(themesFold).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(/Ranked by business impact/)).toBeInTheDocument()
+    expect(themesFold).toHaveAccessibleName(/^Themes\s*3\s*Fold$/) // short: the hint is its description, not its name
+    expect(themesFold).toHaveAccessibleDescription('Ranked by business impact. Open a row to see its pain points.')
     await user.click(themesFold)
     expect(themesFold).toHaveAttribute('aria-expanded', 'false')
     expect(folded(themesFold)).toBe(true)
