@@ -317,9 +317,27 @@ def score_themes(conn, campaign_id) -> int:
     return len(rows)
 
 
+def prune_empty_themes(conn, campaign_id) -> int:
+    """Remove the themes no pain point belongs to any more, which happens when their sources are analysed again.
+
+    Nearest-neighbour search finds pain points, not themes, so an empty theme is never joined again: it would only sit
+    on the roadmap with a card of its own. The card goes with it, unless the PM has written a PRD for it: that card
+    stays, without a theme. Returns the number of themes removed.
+    """
+    empty = "select t.id from themes t where t.campaign_id = %(c)s and not exists (select 1 from insights i where i.theme_id = t.id)"
+    conn.execute(
+        f"""delete from roadmap_items ri where ri.theme_id in ({empty})
+              and not exists (select 1 from prds p where p.roadmap_item_id = ri.id)""",
+        {"c": campaign_id},
+    )
+    return conn.execute(f"delete from themes where id in ({empty})", {"c": campaign_id}).rowcount
+
+
 def refresh_scores(conn, campaign_id) -> int:
     """Recalculate theme scores after something they depend on changed outside an analysis (a source's segment, a
-    segment's weight). Roadmap items follow their theme's impact; confidence, ease and the PM's horizon are left alone."""
+    segment's weight, a source analysed again). Themes left with no pain points are removed first. Roadmap items follow
+    their theme's impact; confidence, ease and the PM's horizon are left alone."""
+    prune_empty_themes(conn, campaign_id)
     count = score_themes(conn, campaign_id)
     conn.execute(
         """update roadmap_items ri set impact_score = greatest(1, least(10, floor(t.business_impact / 10 + 0.5)::int))
@@ -331,9 +349,11 @@ def refresh_scores(conn, campaign_id) -> int:
 
 @traced("score")
 def score_node(state: RunState, deps: Deps) -> dict:
-    """Frequency and Business Impact for every theme in the campaign (impact is relative to the top theme)."""
+    """Frequency and Business Impact for every theme in the campaign (impact is relative to the top theme), after
+    removing themes left with no pain points."""
     with user_tx(state["user_id"]) as conn:
-        return {"scored_themes": score_themes(conn, state["campaign_id"])}
+        removed = prune_empty_themes(conn, state["campaign_id"])
+        return {"scored_themes": score_themes(conn, state["campaign_id"]), "removed_themes": removed}
 
 
 # ---------------------------------------------------------------- roadmap

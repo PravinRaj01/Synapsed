@@ -307,6 +307,28 @@ def test_reanalysing_clears_that_sources_pain_points_and_rescores(analysed):
     assert listing(analysed)["R2"]["analyzed_at"] is not None
 
 
+def test_reanalysing_a_themes_only_source_removes_the_emptied_theme_and_its_card(analysed):
+    w = analysed.world
+    r = analysed.post(f"/api/v1/resources/{w.r[2]}/reanalyse")  # R3 is all that Onboarding has
+    assert r.status_code == 200 and r.json()["removed_insights"] == 1
+    themes, items, _ = state(analysed)
+    assert themes == {"Slow export": (100.0, 2)}  # untouched, and still the top theme
+    assert items == {"Fix export": (10, "now", 5)}  # Explain metrics went with its theme
+
+
+def test_reanalysing_keeps_an_emptied_themes_card_once_it_has_a_prd(analysed):
+    w = analysed.world
+    with database.user_tx(w.who.id) as conn:
+        card = conn.execute("select id from roadmap_items where title = 'Explain metrics'").fetchone()["id"]
+        conn.execute("insert into prds (roadmap_item_id, content, markdown) values (%s, '{}', '# PRD')", (card,))
+    assert analysed.post(f"/api/v1/resources/{w.r[2]}/reanalyse").status_code == 200
+    themes, items, _ = state(analysed)
+    assert set(themes) == {"Slow export"} and set(items) == {"Fix export", "Explain metrics"}
+    with database.user_tx(w.who.id) as conn:
+        kept = conn.execute("select theme_id, (select count(*) from prds where roadmap_item_id = ri.id) as prds from roadmap_items ri where id = %s", (card,)).fetchone()
+    assert kept["theme_id"] is None and kept["prds"] == 1  # the PM's PRD is kept; the card no longer has a theme
+
+
 def test_reanalysing_needs_an_approved_source_that_exists(analysed):
     w = analysed.world
     assert analysed.post(f"/api/v1/resources/{uuid4()}/reanalyse").status_code == 404
