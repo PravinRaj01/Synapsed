@@ -11,7 +11,7 @@ export type ShareKind = ShareLink['kind']
 export type DashboardPayload = { doc: Record<string, unknown>; specs: Record<string, components['schemas']['ChartSpec'] | null> }
 
 /** How long a new link works, in days. The server allows 1 to 90. */
-export const LIFETIMES = [7, 30, 90] as const
+export const LIFETIMES = [1, 7, 30, 90] as const
 
 export function useShareLinks(campaignId: string | null | undefined, kind: ShareKind) {
   return useQuery({
