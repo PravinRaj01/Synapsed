@@ -1,74 +1,40 @@
-import { useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { runAnalysis, type AnalysisOutcome } from './analysis'
+import { useEffect } from 'react'
+import { IDLE, useAnalysisRuns, type RunJob } from '@/stores/analysisRun'
+import { findLiveRun } from './analysis'
 import { useRefreshSources, useRefreshVault } from './vault'
-import { applyTrace, type Step } from './vaultLogic'
 
 /**
- * One analysis run and everything the Analysis panel shows about it. `start()` reads every waiting source; `start({ resourceIds })`
- * reads only those (the ones ticked in the Vault). `total` is the number of sources the run set out to read.
+ * One campaign's analysis run and everything the Analysis section shows about it. `start()` reads every waiting source;
+ * `start({ resourceIds })` reads only those (the ones ticked in the Vault). The run lives in a store, not in the page, so
+ * it carries on and keeps its progress while another page is open. When the page opens and the server already has a run
+ * going for the campaign (started before a reload, or in another tab), it is picked up and followed.
  */
 export function useAnalysisRun(campaignId: string) {
   const refresh = useRefreshVault()
   const refreshSources = useRefreshSources()
-  const [running, setRunning] = useState(false)
-  const [scoped, setScoped] = useState(false)
-  const [steps, setSteps] = useState<Step[]>([])
-  const [batch, setBatch] = useState(0)
-  const [total, setTotal] = useState(0)
-  const [remaining, setRemaining] = useState(0)
-  const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [following, setFollowing] = useState(false) // the connection dropped; the batch is followed through its record
-  const controller = useRef<AbortController | null>(null)
-  const currentBatch = useRef(0)
+  const run = useAnalysisRuns((s) => s.runs[campaignId]) ?? IDLE
+  const startRun = useAnalysisRuns((s) => s.start)
+  const stopRun = useAnalysisRuns((s) => s.stop)
 
-  async function start(job: { total: number; resourceIds?: string[] }) {
-    if (running) return
-    controller.current = new AbortController()
-    setRunning(true)
-    setScoped(!!job.resourceIds)
-    setSteps([])
-    setOutcome(null)
-    setError(null)
-    setFollowing(false)
-    setBatch(1)
-    setTotal(job.total)
-    setRemaining(job.total)
-    currentBatch.current = 1
-    try {
-      const result = await runAnalysis(
-        campaignId,
-        {
-          onTrace: (event, b) => {
-            setBatch(b)
-            const fresh = b !== currentBatch.current // a new batch starts its steps from the top
-            currentBatch.current = b
-            setSteps((prev) => applyTrace(fresh ? [] : prev, event))
-          },
-          onBatch: (summary) => {
-            setFollowing(false)
-            setRemaining(summary.remaining)
-            void refreshSources() // which sources were read; everything else refreshes once the run ends
-          },
-          onFollow: () => setFollowing(true),
-        },
-        controller.current.signal,
-        undefined,
-        job.resourceIds ? { resourceIds: job.resourceIds } : {},
-      )
-      setOutcome(result)
-      if (result.summary.insights > 0) toast.success(`Found ${result.summary.insights} pain points.`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'The analysis failed.')
-    } finally {
-      setRunning(false)
-      setFollowing(false)
-      await refresh()
+  useEffect(() => {
+    if (!campaignId || useAnalysisRuns.getState().runs[campaignId]?.running) return
+    let cancelled = false
+    findLiveRun(campaignId)
+      .then((live) => {
+        if (live && !cancelled) void startRun(campaignId, { total: live.total, resourceIds: live.resourceIds, resume: live.runId }, { refresh, refreshSources })
+      })
+      .catch(() => {}) // nothing to pick up; the section stays as it is
+    return () => {
+      cancelled = true
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens or the campaign changes; the refresh functions are new each render
+  }, [campaignId, startRun])
 
-  return { running, following, scoped, steps, batch, total, remaining, outcome, error, start, stop: () => controller.current?.abort() }
+  return {
+    ...run,
+    start: (job: RunJob) => startRun(campaignId, job, { refresh, refreshSources }),
+    stop: () => stopRun(campaignId),
+  }
 }
 
 export type AnalysisRun = ReturnType<typeof useAnalysisRun>

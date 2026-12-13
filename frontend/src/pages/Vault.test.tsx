@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +37,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }))
 
 import { runForEach } from '@/lib/vault'
+import { useAnalysisRuns } from '@/stores/analysisRun'
 import { useCampaign } from '@/stores/campaign'
 import Vault from './Vault'
 
@@ -49,9 +50,12 @@ const segments = [{ id: 's1', campaign_id: 'c1', name: 'Enterprise', tier: 'ente
 
 let sources: ReturnType<typeof source>[]
 
-function setup(list = sources) {
+/** `get` answers any other GET first (return undefined to leave it to the defaults). */
+function setup(list = sources, get?: (path: string) => unknown) {
   sources = list
   http.GET.mockImplementation(async (path: string) => {
+    const answer = get?.(path)
+    if (answer !== undefined) return answer
     if (path === '/api/v1/campaigns') return { data: [campaign] }
     if (path === '/api/v1/resources') return { data: sources }
     if (path === '/api/v1/campaigns/{campaign_id}/segments') return { data: segments }
@@ -85,6 +89,8 @@ beforeEach(() => {
   window.scrollTo = vi.fn()
   Object.values(toast).forEach((f) => f.mockReset())
   useCampaign.setState({ campaignId: 'c1' })
+  useAnalysisRuns.getState().stop('c1') // runs outlive the page, so one test's run must not carry into the next
+  useAnalysisRuns.setState({ runs: {} })
 })
 
 describe('the source list', () => {
@@ -830,5 +836,68 @@ describe('a run whose connection drops', () => {
     } finally {
       FOLLOW.pollMs = pollMs
     }
+  })
+})
+
+describe('a run while you are on another page', () => {
+  const found = { selected: 2, analysed: 2, insights: 5, themed: 5, new_themes: 1, roadmap_created: 0, roadmap_updated: 0, failed: 0, errors: [], remaining: 0 }
+  const waitingTwo = () => [source('a', { status: 'approved', title: 'Waiting one' }), source('b', { status: 'approved', title: 'Waiting two' })]
+
+  it('keeps going and keeps its progress when you leave the Vault and come back', async () => {
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => (finish = resolve))
+    stream.postStream.mockImplementation(async function* () {
+      yield { event: 'run', data: { run_id: 'r1' } }
+      yield { event: 'trace', data: { node: 'extract', status: 'running' } }
+      await finished
+      yield { event: 'summary', data: found }
+    })
+    const user = setup(waitingTwo())
+    await user.click(await screen.findByRole('button', { name: /Run analysis/ }))
+    expect(await screen.findByText('Reading sources for pain points')).toBeInTheDocument()
+
+    cleanup() // another page is opened: the Vault is gone
+    setup(waitingTwo()) // and back again
+    expect(await screen.findByText('Reading sources for pain points')).toBeInTheDocument()
+    expect(screen.getByText(/Working through your approved sources/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop after this batch' })).toBeInTheDocument()
+    expect(stream.postStream).toHaveBeenCalledTimes(1) // the same run, not a new one
+
+    finish()
+    expect(await screen.findByText('2 sources analysed')).toBeInTheDocument()
+  })
+
+  it('picks up a run the server already has going, after a reload or from another tab, and follows it to the end', async () => {
+    const { FOLLOW } = await import('@/lib/analysis')
+    const pollMs = FOLLOW.pollMs
+    FOLLOW.pollMs = 50
+    try {
+      const ev = (node: string, status: string, input: unknown = null, output: unknown = null) => ({ node, status, model_used: null, prompt: null, input, output, tokens: null, latency_ms: null, created_at: '2026-12-13T00:00:00Z' })
+      const soFar = [ev('run', 'running', { resource_ids: null, batch_size: 4 }), ev('extract', 'running')]
+      let reads = 0
+      setup(waitingTwo(), (path) => {
+        if (path === '/api/v1/runs') return { data: [{ run_id: 'r9', status: 'running', workflow_id: null, node_id: null, started_at: '', last_event_at: '', tokens: 0, events: 2 }] }
+        if (path !== '/api/v1/runs/{run_id}') return undefined
+        return reads++ < 2 // the page reads where it stands, then follows until the server says it is done
+          ? { data: { run_id: 'r9', status: 'running', tokens: 0, events: soFar } }
+          : { data: { run_id: 'r9', status: 'done', tokens: 0, events: [...soFar, ev('extract', 'done'), ev('run', 'done', null, found)] } }
+      })
+      expect(await screen.findByText(/Working through your approved sources/)).toBeInTheDocument()
+      expect(await screen.findByText('Reading sources for pain points')).toBeInTheDocument()
+      expect(screen.getByText('0 of 2 sources read')).toBeInTheDocument()
+      expect(await screen.findByText('2 sources analysed')).toBeInTheDocument()
+      expect(stream.postStream).not.toHaveBeenCalled() // followed, not started again
+    } finally {
+      FOLLOW.pollMs = pollMs
+    }
+  })
+
+  it('leaves a run a Laboratory workflow started to the workflow', async () => {
+    setup(waitingTwo(), (path) =>
+      path === '/api/v1/runs' ? { data: [{ run_id: 'w1', status: 'running', workflow_id: 'wf', node_id: 'analyse-1', started_at: '', last_event_at: '', tokens: 0, events: 3 }] } : undefined,
+    )
+    await waitFor(() => expect(http.GET.mock.calls.some(([p]) => p === '/api/v1/runs')).toBe(true))
+    expect(await screen.findByRole('button', { name: /Run analysis/ })).toBeEnabled()
+    expect(http.GET.mock.calls.some(([p]) => p === '/api/v1/runs/{run_id}')).toBe(false)
   })
 })
