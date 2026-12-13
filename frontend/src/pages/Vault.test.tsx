@@ -735,6 +735,75 @@ describe('what each role can do in the Vault', () => {
   })
 })
 
+describe('a bulk action in progress', () => {
+  /** POST answers that wait until the test lets each one through, so the page can be looked at mid-way. */
+  function held() {
+    const waiting: (() => void)[] = []
+    http.POST.mockImplementation(() => new Promise((resolve) => waiting.push(() => resolve({ data: {} }))))
+    return async () => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(0))
+      waiting.shift()!()
+    }
+  }
+
+  it('shows how far it has got, which source it is on and which wait, and locks the list until it finishes', async () => {
+    const next = held()
+    const user = setup([source('a'), source('b'), source('c', { status: 'rejected' }), source('d', { status: 'approved', title: 'Waiting one' })])
+    await screen.findByText('Source a')
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeEnabled()
+    await user.click(screen.getByLabelText('Select Source a'))
+    await user.click(screen.getByLabelText('Select Source b'))
+    await user.click(screen.getByRole('button', { name: /Approve 2/ }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Approving 1 of 2 sources…')
+    const bar = screen.getByRole('progressbar', { name: 'Approving sources' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.getByText(/indexed for search as it is approved/)).toBeInTheDocument()
+    const row = (title: string) => within(screen.getByText(title).closest('tr')!)
+    expect(row('Source a').getByText('Approving…')).toBeInTheDocument()
+    expect(row('Source b').getByText('Queued')).toBeInTheDocument()
+    expect(row('Source c').queryByText('Queued')).not.toBeInTheDocument()
+    // nothing else can be started meanwhile; reading a source still works
+    expect(screen.getByLabelText('Select all sources')).toBeDisabled()
+    expect(screen.getByLabelText('Select Source c')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Put Source c back for review' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete Source c' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Reject 2/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open Source c' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeDisabled() // an approved source is waiting, but the list is busy
+
+    await next()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Approving 2 of 2 sources…'))
+    expect(screen.getByRole('progressbar', { name: 'Approving sources' })).toHaveAttribute('aria-valuenow', '50')
+    expect(row('Source b').getByText('Approving…')).toBeInTheDocument()
+
+    await next()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Approved 2 sources.'))
+    expect(screen.queryByRole('progressbar', { name: 'Approving sources' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Put Source c back for review' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Run analysis/ })).toBeEnabled()
+  })
+
+  it('shows the same progress while Analyse again clears the sources, before the analysis starts', async () => {
+    const next = held()
+    stream.postStream.mockImplementation(oneRun)
+    const DONE = '2026-10-24T00:00:00Z'
+    const user = setup([source('a', { status: 'approved', analyzed_at: DONE }), source('b', { status: 'approved', analyzed_at: DONE })])
+    await screen.findByText('Source a')
+    await user.click(screen.getByLabelText('Select all sources'))
+    await user.click(screen.getByRole('button', { name: /Analyse 2 again/ }))
+    await user.click(await screen.findByRole('button', { name: 'Remove and analyse again' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Clearing 1 of 2 sources…')
+    expect(screen.getByText(/the analysis starts when this finishes/)).toBeInTheDocument()
+    expect(stream.postStream).not.toHaveBeenCalled()
+    await next()
+    await next()
+    await waitFor(() => expect(stream.postStream).toHaveBeenCalled())
+    expect(screen.queryByRole('progressbar', { name: 'Clearing sources' })).not.toBeInTheDocument()
+  })
+})
+
 describe('a run whose connection drops', () => {
   it('says it is checking on the run, then shows what the server found', async () => {
     const { FOLLOW } = await import('@/lib/analysis')

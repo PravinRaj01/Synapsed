@@ -19,7 +19,7 @@ function Pop({ i = 0, children }: { i?: number; children: ReactNode }) {
 
 
 /** The analysis run, shown happening: each step, the batch, then what was found. The run itself lives on the page so a bulk action can start it too. */
-export function AnalysisPanel({ run, waiting }: { run: AnalysisRun; waiting: number }) {
+export function AnalysisPanel({ run, waiting, locked = false }: { run: AnalysisRun; waiting: number; /** A bulk action is working through the list; a run starts once it is done. */ locked?: boolean }) {
   const reduced = useReducedMotion()
   const { running, following, scoped, steps, batch, total, remaining, outcome, error } = run
   const summary = outcome?.summary
@@ -49,7 +49,7 @@ export function AnalysisPanel({ run, waiting }: { run: AnalysisRun; waiting: num
             Stop after this batch
           </Button>
         ) : (
-          <Button variant="accent" disabled={waiting === 0} onClick={() => run.start({ total: waiting })}>
+          <Button variant="accent" disabled={waiting === 0 || locked} title={locked ? 'Wait until the bulk action in the list finishes' : undefined} onClick={() => run.start({ total: waiting })}>
             <Play className="size-4" aria-hidden /> Run analysis
           </Button>
         )}

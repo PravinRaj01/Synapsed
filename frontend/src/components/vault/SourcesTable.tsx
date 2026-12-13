@@ -1,4 +1,4 @@
-import { Check, Eye, RotateCcw, Trash2, X } from 'lucide-react'
+import { Check, Eye, Loader2, RotateCcw, Trash2, X } from 'lucide-react'
 import { Chip, type Tone } from '@/components/ui/Chip'
 import { relativeDay } from '@/lib/dates'
 import { useWide } from '@/lib/useWide'
@@ -24,10 +24,27 @@ type Props = {
   onDelete: (id: string) => void
   /** A viewer only looks: no selecting, approving, rejecting, restoring or deleting. */
   readOnly?: boolean
+  /** A bulk action under way: the source it is on now, those still waiting, and what it does ("Approving"). */
+  working?: { current: string; queued: Set<string>; verb: string } | null
+  /** While a bulk action runs, selection and row actions wait; reading a source still works. */
+  locked?: boolean
+}
+
+/** Where a source stands in a bulk action under way, shown in place of its status line. */
+function JobState({ id, working }: { id: string; working: Props['working'] }) {
+  if (working?.current === id) {
+    return (
+      <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-accent">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden /> {working.verb}…
+      </span>
+    )
+  }
+  if (working?.queued.has(id)) return <span className="mt-1 block text-xs text-muted">Queued</span>
+  return null
 }
 
 /** The sources as a table: tick rows for bulk actions, open one to read it, approve and reject in place, or restore or delete a rejected one. */
-export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject, onRestore, onDelete, readOnly = false }: Props) {
+export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onApprove, onReject, onRestore, onDelete, readOnly = false, working = null, locked = false }: Props) {
   const wide = useWide()
   const allSelected = sources.length > 0 && sources.every((s) => selected.has(s.id))
   const toggle = (id: string) => {
@@ -42,9 +59,11 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
       <ul className="divide-y divide-line">
         {sources.map((s) => {
           const status = STATUS[s.status]
+          const wait = busy.has(s.id) || locked
+          const job = working?.current === s.id || working?.queued.has(s.id)
           return (
-            <li key={s.id} className="flex gap-3 py-4">
-              {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1 size-4 shrink-0 accent-[var(--accent)]" />}
+            <li key={s.id} aria-busy={working?.current === s.id || undefined} className="flex gap-3 py-4">
+              {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} disabled={locked} onChange={() => toggle(s.id)} className="mt-1 size-4 shrink-0 accent-[var(--accent)] disabled:opacity-50" />}
               <div className="min-w-0 flex-1">
                 <button type="button" onClick={() => onOpen(s.id)} className="block max-w-full truncate text-left text-sm font-medium text-ink">
                   {s.title}
@@ -56,7 +75,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                 {s.pii_note && <p className="mt-0.5 text-xs text-warning">Check for names before approving</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Chip tone={status.tone}>{status.label}</Chip>
-                  {s.status === 'approved' && <span className="text-xs text-muted">{s.analyzed_at ? 'Analysed' : 'Not analysed yet'}</span>}
+                  {job ? <JobState id={s.id} working={working} /> : s.status === 'approved' && <span className="text-xs text-muted">{s.analyzed_at ? 'Analysed' : 'Not analysed yet'}</span>}
                 </div>
                 <div className="mt-2 flex items-center gap-2">
                   <button type="button" aria-label={`Open ${s.title}`} onClick={() => onOpen(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-inner px-3 text-xs font-medium text-ink">
@@ -64,20 +83,20 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                   </button>
                   {s.status === 'staged' && !readOnly && (
                     <>
-                      <button type="button" aria-label={`Approve ${s.title}`} disabled={busy.has(s.id)} onClick={() => onApprove(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-positive-tint px-3 text-xs font-medium text-positive disabled:opacity-50">
+                      <button type="button" aria-label={`Approve ${s.title}`} disabled={wait} onClick={() => onApprove(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-positive-tint px-3 text-xs font-medium text-positive disabled:opacity-50">
                         <Check className="size-3.5" aria-hidden /> Approve
                       </button>
-                      <button type="button" aria-label={`Reject ${s.title}`} disabled={busy.has(s.id)} onClick={() => onReject(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
+                      <button type="button" aria-label={`Reject ${s.title}`} disabled={wait} onClick={() => onReject(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
                         <X className="size-3.5" aria-hidden /> Reject
                       </button>
                     </>
                   )}
                   {s.status === 'rejected' && !readOnly && (
                     <>
-                      <button type="button" aria-label={`Put ${s.title} back for review`} disabled={busy.has(s.id)} onClick={() => onRestore(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-inner px-3 text-xs font-medium text-ink disabled:opacity-50">
+                      <button type="button" aria-label={`Put ${s.title} back for review`} disabled={wait} onClick={() => onRestore(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-inner px-3 text-xs font-medium text-ink disabled:opacity-50">
                         <RotateCcw className="size-3.5" aria-hidden /> Put back
                       </button>
-                      <button type="button" aria-label={`Delete ${s.title}`} disabled={busy.has(s.id)} onClick={() => onDelete(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
+                      <button type="button" aria-label={`Delete ${s.title}`} disabled={wait} onClick={() => onDelete(s.id)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-negative-tint px-3 text-xs font-medium text-negative disabled:opacity-50">
                         <Trash2 className="size-3.5" aria-hidden /> Delete
                       </button>
                     </>
@@ -96,7 +115,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             <th className="w-10 py-3 pr-2 pl-1 font-medium">
-              {!readOnly && <input type="checkbox" aria-label="Select all sources" checked={allSelected} onChange={() => onSelect(allSelected ? new Set() : new Set(sources.map((s) => s.id)))} className="size-4 accent-[var(--accent)]" />}
+              {!readOnly && <input type="checkbox" aria-label="Select all sources" checked={allSelected} disabled={locked} onChange={() => onSelect(allSelected ? new Set() : new Set(sources.map((s) => s.id)))} className="size-4 accent-[var(--accent)] disabled:opacity-50" />}
             </th>
             <th className="py-3 pr-4 font-medium">Source</th>
             <th className="py-3 pr-4 font-medium">Type</th>
@@ -108,11 +127,12 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
         <tbody>
           {sources.map((s) => {
             const status = STATUS[s.status]
-            const working = busy.has(s.id)
+            const wait = busy.has(s.id) || locked
+            const job = working?.current === s.id || working?.queued.has(s.id)
             return (
-              <tr key={s.id} className="border-b border-line last:border-0 hover:bg-inner/60">
+              <tr key={s.id} aria-busy={working?.current === s.id || undefined} className={`border-b border-line last:border-0 hover:bg-inner/60 ${working?.current === s.id ? 'bg-accent-tint/50' : ''}`}>
                 <td className="py-3 pr-2 pl-1 align-top">
-                  {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-0.5 size-4 accent-[var(--accent)]" />}
+                  {!readOnly && <input type="checkbox" aria-label={`Select ${s.title}`} checked={selected.has(s.id)} disabled={locked} onChange={() => toggle(s.id)} className="mt-0.5 size-4 accent-[var(--accent)] disabled:opacity-50" />}
                 </td>
                 <td className="max-w-md py-3 pr-4 align-top">
                   <button type="button" onClick={() => onOpen(s.id)} className="block max-w-full truncate text-left font-medium text-ink hover:underline">
@@ -128,7 +148,7 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                 <td className="py-3 pr-4 align-top text-muted">{s.segment ?? '—'}</td>
                 <td className="py-3 pr-4 align-top">
                   <Chip tone={status.tone}>{status.label}</Chip>
-                  {s.status === 'approved' && (
+                  {job ? <JobState id={s.id} working={working} /> : s.status === 'approved' && (
                     <span className="mt-1 block text-xs text-muted">{s.analyzed_at ? 'Analysed' : 'Not analysed yet'}</span>
                   )}
                 </td>
@@ -139,20 +159,20 @@ export function SourcesTable({ sources, selected, busy, onSelect, onOpen, onAppr
                     </button>
                     {s.status === 'staged' && !readOnly && (
                       <>
-                        <button type="button" aria-label={`Approve ${s.title}`} disabled={working} onClick={() => onApprove(s.id)} className="grid size-8 place-items-center rounded-full text-positive hover:bg-positive-tint disabled:opacity-50">
+                        <button type="button" aria-label={`Approve ${s.title}`} disabled={wait} onClick={() => onApprove(s.id)} className="grid size-8 place-items-center rounded-full text-positive hover:bg-positive-tint disabled:opacity-50">
                           <Check className="size-4" aria-hidden />
                         </button>
-                        <button type="button" aria-label={`Reject ${s.title}`} disabled={working} onClick={() => onReject(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
+                        <button type="button" aria-label={`Reject ${s.title}`} disabled={wait} onClick={() => onReject(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
                           <X className="size-4" aria-hidden />
                         </button>
                       </>
                     )}
                     {s.status === 'rejected' && !readOnly && (
                       <>
-                        <button type="button" aria-label={`Put ${s.title} back for review`} title="Put back for review" disabled={working} onClick={() => onRestore(s.id)} className="grid size-8 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink disabled:opacity-50">
+                        <button type="button" aria-label={`Put ${s.title} back for review`} title="Put back for review" disabled={wait} onClick={() => onRestore(s.id)} className="grid size-8 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink disabled:opacity-50">
                           <RotateCcw className="size-4" aria-hidden />
                         </button>
-                        <button type="button" aria-label={`Delete ${s.title}`} title="Delete" disabled={working} onClick={() => onDelete(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
+                        <button type="button" aria-label={`Delete ${s.title}`} title="Delete" disabled={wait} onClick={() => onDelete(s.id)} className="grid size-8 place-items-center rounded-full text-negative hover:bg-negative-tint disabled:opacity-50">
                           <Trash2 className="size-4" aria-hidden />
                         </button>
                       </>
