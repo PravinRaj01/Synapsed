@@ -11,10 +11,13 @@ Scripts that measure Synapsed's search and chat against labelled questions. The 
 | `build_eval_embeddings.py` | Embeds the questions once and caches them in `query_embeddings.json.gz`, so runs make no model calls |
 | `eval_bigcorpus.py` | The same comparison on 361 passages from 60 package READMEs, with 120 generated questions |
 | `eval_grounding.py` | Sends questions through the app's real answer code and checks answers, refusals and citations |
+| `eval_chat_tools.py` | Sends aggregate questions (counts, segments, the roadmap) and the grounding questions through the real chat route with tools off and on; scores correct answers, tool choice and call validity, lookups, tokens and time |
+| `chat_tool_questions.json` | The aggregate questions: the facts a correct answer contains, the tools that can answer it, and the tool call that proves each fact |
 | `eval_injection.py` | Hides instructions in a source and checks whether the chat obeys them |
 | `eval_injection_extraction.py` | The same for the extraction prompt |
 | `eval_pii.py` | Compares personal-detail scrubber variants on the same files: identical findings, and CPU cost |
 | `test_retrieval_eval.py` | Tests for the metrics, the question file and the search methods |
+| `test_chat_tools_eval.py` | Tests for the chat tools scoring, and that every expected fact is in the demo campaign's data |
 
 ## Running
 
@@ -38,6 +41,9 @@ cd backend
 # Grounding and prompt injection: real model calls, paced for free tiers
 .venv/Scripts/python ../evals/eval_grounding.py --json results/grounding.json
 .venv/Scripts/python ../evals/eval_injection.py --repeats 2 --json results/injection.json
+
+# Chat with tools against chat without them: real model calls, about 1 per question without tools and 2 to 5 with them
+.venv/Scripts/python ../evals/eval_chat_tools.py --json results/chat_tools.json
 ```
 
 `--json` paths are relative to `evals/`. On macOS or Linux use `.venv/bin/python`.

@@ -1,0 +1,76 @@
+{
+  "about": "Aggregate questions on the demo campaign. An answer is correct when every fact appears in it (any one spelling of each). `proof` is the tool call whose output contains every fact; test_chat_tools_eval.py checks that against the demo, so no fact is taken on trust. `tools` are the tools that can answer the question; the choice counts as right when one of them is called with valid arguments.",
+  "questions": [
+    {
+      "id": "a01",
+      "question": "How many themes are there, and which one has the most mentions?",
+      "tools": ["theme_stats"],
+      "facts": [["7", "seven"], ["Bank matching"], ["32"]],
+      "proof": {"tool": "theme_stats", "arguments": {}}
+    },
+    {
+      "id": "a02",
+      "question": "Which customer segment complains most about report exports?",
+      "tools": ["segment_breakdown", "theme_stats"],
+      "facts": [["Enterprise"], ["11", "58.2"]],
+      "proof": {"tool": "segment_breakdown", "arguments": {"theme": "Report exports time out"}}
+    },
+    {
+      "id": "a03",
+      "question": "Which theme do Enterprise customers raise most often?",
+      "tools": ["theme_stats", "segment_breakdown"],
+      "facts": [["export"], ["11"]],
+      "proof": {"tool": "theme_stats", "arguments": {"segment": "Enterprise"}}
+    },
+    {
+      "id": "a04",
+      "question": "Who raises the bank matching problem the most?",
+      "tools": ["segment_breakdown", "theme_stats"],
+      "facts": [["Mid-Market", "mid market", "midmarket"], ["14", "47.4"]],
+      "proof": {"tool": "segment_breakdown", "arguments": {"theme": "Bank matching is unreliable"}}
+    },
+    {
+      "id": "a05",
+      "question": "What is in the Now lane of the roadmap?",
+      "tools": ["get_roadmap"],
+      "facts": [["report exports"], ["bank matching"]],
+      "proof": {"tool": "get_roadmap", "arguments": {"lane": "now"}}
+    },
+    {
+      "id": "a06",
+      "question": "What ICE score does the bank feed alerts item have, and which lane is it in?",
+      "tools": ["get_roadmap"],
+      "facts": [["315"], ["next"]],
+      "proof": {"tool": "get_roadmap", "arguments": {}}
+    },
+    {
+      "id": "a07",
+      "question": "How many pain points have the highest severity, 5?",
+      "tools": ["list_pain_points"],
+      "facts": [["16"]],
+      "proof": {"tool": "list_pain_points", "arguments": {"severity_min": 5}}
+    },
+    {
+      "id": "a08",
+      "question": "Which theme has the most feature requests?",
+      "tools": ["theme_stats"],
+      "facts": [["integration"], ["12"]],
+      "proof": {"tool": "theme_stats", "arguments": {}}
+    },
+    {
+      "id": "a09",
+      "question": "How many sources mention bank connections dropping?",
+      "tools": ["theme_stats", "segment_breakdown"],
+      "facts": [["18"]],
+      "proof": {"tool": "segment_breakdown", "arguments": {"theme": "Bank connection drops silently"}}
+    },
+    {
+      "id": "a10",
+      "question": "Why is Fix large report exports in the Now lane?",
+      "tools": ["get_roadmap"],
+      "facts": [["540"]],
+      "proof": {"tool": "get_roadmap", "arguments": {"lane": "now"}},
+      "flow": {"first": "get_roadmap", "then_any": ["theme_stats", "segment_breakdown", "search_sources", "list_pain_points"], "verified_citation": true}
+    }
+  ]
+}
