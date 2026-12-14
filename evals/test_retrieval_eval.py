@@ -116,3 +116,14 @@ def test_variants_find_an_exact_ticket_number_and_stay_inside_the_campaign():
             with psycopg.connect(settings.database_url_admin) as admin:
                 admin.execute("delete from workspaces where id = %s", (workspace,))
         database.close_pool()
+
+
+def test_the_chunking_eval_measures_the_apps_own_setting():
+    import inspect
+
+    from app.ingestion.chunking import chunk_text
+    from eval_chunking import CURRENT, SETTINGS
+
+    defaults = inspect.signature(chunk_text).parameters
+    assert CURRENT == (defaults["size"].default, defaults["overlap"].default) and CURRENT in SETTINGS
+    assert all(size > overlap for size, overlap in SETTINGS)

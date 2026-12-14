@@ -3,3 +3,4 @@ results/*
 big_cache.json.gz
 big_hdr_vectors.json.gz
 __pycache__/
+chunking_vectors.json.gz
