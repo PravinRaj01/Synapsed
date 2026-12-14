@@ -42,6 +42,7 @@ class ToolCall:
     name: str
     arguments: dict  # {} when the model sent arguments that are not a JSON object
     raw_arguments: str = ""
+    extra: dict | None = None  # provider data to send back with the call (Gemini's thought_signature), or it is refused
 
 
 @dataclass
@@ -194,8 +195,33 @@ def _parse_tool_calls(raw_calls: list[dict]) -> list[ToolCall]:
         calls.append(ToolCall(
             raw.get("id") or f"call_{index}", function.get("name") or "",
             arguments if isinstance(arguments, dict) else {}, raw_arguments,
+            raw.get("extra_content") if isinstance(raw.get("extra_content"), dict) else None,
         ))
     return calls
+
+
+# Gemini's placeholder for a tool call it did not make itself (another provider answered that step).
+FOREIGN_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def _for_provider(messages: list[dict], name: str) -> list[dict]:
+    """Fit earlier tool calls to this provider. Gemini refuses a tool call in the history without a signature, even
+    one another provider made; the others are sent no `extra_content`, which is Gemini's own field."""
+    if not any(m.get("tool_calls") for m in messages):
+        return messages
+    fitted = []
+    for message in messages:
+        if message.get("tool_calls"):
+            calls = []
+            for call in message["tool_calls"]:
+                extra = call.get("extra_content")
+                call = {k: v for k, v in call.items() if k != "extra_content"}
+                if name == "gemini":
+                    call["extra_content"] = extra or FOREIGN_SIGNATURE
+                calls.append(call)
+            message = {**message, "tool_calls": calls}
+        fitted.append(message)
+    return fitted
 
 
 def _call(
@@ -212,7 +238,8 @@ def _call(
     if wait > 0:
         time.sleep(wait)
 
-    body = {"model": provider.model, "messages": messages, "max_tokens": max_tokens, **provider.extra_body}
+    body = {"model": provider.model, "messages": _for_provider(messages, provider.name), "max_tokens": max_tokens,
+            **provider.extra_body}
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
