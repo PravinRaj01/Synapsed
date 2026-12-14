@@ -326,6 +326,28 @@ def test_a_health_answer_may_name_the_severity_threshold(demo, model):
     assert not out["refused"] and not out["retried"] and "4 or 5" in out["answer"]
 
 
+def test_an_answer_that_cites_nothing_after_a_data_lookup_is_asked_for_its_markers(demo, model):
+    theme, mentions = top_theme(demo)
+
+    def cited(messages, tools):
+        assert messages[-1]["content"] == api.CITE_DATA_NOTE and tools is None
+        return answer(f"{theme} has {mentions} mentions [D1].")
+
+    model.replies = [tool_reply("theme_stats"), answer(f"{theme} has {mentions} mentions."), cited]
+    out = ask(demo, "Which problem matters most to our customers?")
+    assert not out["refused"] and out["retried"] and str(mentions) in out["answer"]
+
+
+def test_a_quote_that_is_not_found_still_gets_the_quote_note(demo, model):
+    def again(messages, tools):
+        assert messages[-1]["content"] == cl.RETRY_NOTE
+        return answer(None)
+
+    model.replies = [tool_reply("theme_stats"), answer("Customers hate it.", [{"n": 1, "quote": "words nobody wrote"}]), again]
+    out = ask(demo, "Which problem matters most to our customers?")
+    assert out["refused"] and out["retried"]
+
+
 def test_an_empty_answer_after_a_data_lookup_gets_one_retry(demo, model):
     theme, mentions = top_theme(demo)
 
