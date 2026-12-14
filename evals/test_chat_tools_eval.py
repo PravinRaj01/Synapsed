@@ -15,13 +15,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "backend"))
 sys.path.insert(0, str(HERE))
 
-from app.api.chat_tools import SCHEMAS, CampaignTools  # noqa: E402
+from app.api.chat_tools import ANALYSIS_SCHEMAS, SCHEMAS, CampaignTools  # noqa: E402
 from app.core import database  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.demo import load_demo  # noqa: E402
-from eval_chat_tools import facts_found, flow_followed, load_aggregate, tool_choice_right  # noqa: E402
+from eval_chat_tools import _spellings, facts_found, flow_followed, load_aggregate, resolve_facts, tool_choice_right  # noqa: E402
 
-TOOLS = {s["function"]["name"] for s in SCHEMAS}
+CORE = {s["function"]["name"] for s in SCHEMAS}
+TOOLS = CORE | {s["function"]["name"] for s in ANALYSIS_SCHEMAS}
 settings = get_settings()
 needs_db = pytest.mark.skipif(not (settings.database_url and settings.database_url_admin), reason="needs DATABASE_URL and DATABASE_URL_ADMIN")
 
@@ -53,11 +54,17 @@ def test_a_flow_needs_its_first_lookup_then_a_follow_up_then_a_verified_quote():
     assert not flow_followed([use("get_roadmap"), use("theme_stats")], [{"verified": False}], flow)
 
 
+def test_a_figure_read_at_run_time_matches_how_models_round_it():
+    assert _spellings(21.78) == ["21.78", "21.8", "22"] and _spellings(5) == ["5", "5.0"] and _spellings("rising") == ["rising"]
+    assert facts_found("about 22 a week, an estimate", [["estimate"], _spellings(21.78)]) == [True, True]
+
+
 def test_every_question_names_real_tools_and_has_facts():
     questions = load_aggregate()
     assert len({q["id"] for q in questions}) == len(questions) >= 8
     for q in questions:
         assert q["facts"] and all(q["facts"]) and set(q["tools"]) <= TOOLS and q["proof"]["tool"] in TOOLS, q["id"]
+        assert q.get("analysis") or set(q["tools"]) <= CORE, q["id"]  # a core question must be answerable with the core tools
         if "flow" in q:
             assert {q["flow"]["first"], *q["flow"]["then_any"]} <= TOOLS
 
@@ -71,10 +78,11 @@ def test_every_expected_fact_is_in_the_demo_data():
             workspace = conn.execute("select create_workspace('Facts check', 'Eval', 'SaaS') as id").fetchone()["id"]
             campaign = conn.execute("insert into campaigns (workspace_id, name) values (%s, 'Eval') returning id", (workspace,)).fetchone()["id"]
             load_demo(conn, campaign)
-        tools = CampaignTools(who, campaign, lambda *a: [], [])
+        tools = CampaignTools(who, campaign, lambda *a: [], [], analysis=True)
         for q in load_aggregate():
+            facts = resolve_facts(q, tools)
             output = tools.run(q["proof"]["tool"], q["proof"]["arguments"])
-            assert all(facts_found(output, q["facts"])), (q["id"], facts_found(output, q["facts"]))
+            assert all(facts_found(output, facts)), (q["id"], facts_found(output, facts))
     finally:
         if workspace is not None:
             with psycopg.connect(settings.database_url_admin) as admin:
