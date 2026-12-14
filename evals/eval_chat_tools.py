@@ -104,9 +104,18 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
         raise SystemExit("DATABASE_URL and DATABASE_URL_ADMIN must be set")
     aggregate = [q for q in load_aggregate() if not aggregate_ids or q["id"] in aggregate_ids]
     grounding = {q["id"]: q for q in load_questions()}
-    vectors, real_embed = load_cache(), chat_api.embed_query
+    vectors, real_embed, real_llm = load_cache(), chat_api.embed_query, chat_api.call_llm
     # Grounding questions reuse the cached vectors the other evals use; new questions are embedded for real.
     chat_api.embed_query = lambda text: vectors.get(text_key(text)) or real_embed(text)
+    # Every reply the model gives, tool steps and the retry included, so a refusal can be read without a rerun.
+    replies: list[dict] = []
+
+    def recording_llm(*args, **kwargs):
+        completion = real_llm(*args, **kwargs)
+        replies.append({"provider": completion.provider, "text": completion.text, "tool_calls": [c.name for c in completion.tool_calls]})
+        return completion
+
+    chat_api.call_llm = recording_llm
     settings.rate_limit_enabled = False
     who, workspace, rows = uuid4(), None, []
     app.dependency_overrides[current_user] = lambda: AuthUser(id=who)
@@ -125,6 +134,7 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
                 for mode in modes:
                     settings.chat_tools = mode != "search"
                     settings.chat_analysis_tools = mode == "tools_all"
+                    replies.clear()
                     started = time.monotonic()
                     r = client.post("/api/v1/chat", json={"campaign_id": str(campaign), "question": q["question"]})
                     wall_ms = int((time.monotonic() - started) * 1000)
@@ -133,7 +143,7 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
                         "id": q["id"], "kind": kind, "mode": mode, "question": q["question"], "answer": out.get("answer"),
                         "refused": out["refused"], "reason": out.get("reason"), "model": out.get("model"), "tokens": out.get("tokens", 0),
                         "wall_ms": wall_ms, "retried": out.get("retried", False), "fallbacks": out.get("fallbacks", []),
-                        "tools_used": out.get("tools_used", []), "data_used": out.get("data_used", []),
+                        "tools_used": out.get("tools_used", []), "data_used": out.get("data_used", []), "replies": list(replies),
                         "citations": [{"n": c["n"], "verified": c["verified"], "source": keys.get(c["resource_id"])} for c in out.get("citations", [])],
                     }
                     if kind == "aggregate":
@@ -155,6 +165,7 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
     finally:
         app.dependency_overrides.pop(current_user, None)
         chat_api.embed_query = real_embed
+        chat_api.call_llm = real_llm
         if workspace is not None:
             with psycopg.connect(settings.database_url_admin) as admin:
                 admin.execute("delete from workspaces where id = %s", (workspace,))
