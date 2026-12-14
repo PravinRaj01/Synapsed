@@ -1,0 +1,71 @@
+{
+  "_about": "58 hand-labelled questions over the demo campaign. expected = every demo source (keys from backend/data/demo/demo.json) whose text actually answers the question; a search counts as a hit if it returns ANY of them. Empty expected = the corpus has no answer (negative). previous = the earlier user question, used only by follow_up items.",
+  "questions": [
+    {"id": "q01", "category": "paraphrase", "language": "en", "question": "Why is month-end close so slow for our customers?", "expected": ["r1", "r4", "g2", "g9", "g29"]},
+    {"id": "q02", "category": "paraphrase", "language": "en", "question": "Which customers say the suggested bank matches cannot be trusted?", "expected": ["r1", "r4", "g6", "g13", "g15", "g19", "g26", "g30"]},
+    {"id": "q03", "category": "paraphrase", "language": "en", "question": "Who is unhappy that the connection to their bank keeps dropping?", "expected": ["r2", "r8", "g1", "g3", "g4", "g12", "g18"]},
+    {"id": "q04", "category": "paraphrase", "language": "en", "question": "Do customers complain that approvals have no visibility on who is holding things up?", "expected": ["r1", "r6", "g12", "g22", "g28"]},
+    {"id": "q05", "category": "paraphrase", "language": "en", "question": "Which customers want to hand off numbers to their wage-processing software automatically?", "expected": ["r2", "r4", "r6", "r7", "g6", "g7", "g12", "g25"]},
+    {"id": "q06", "category": "paraphrase", "language": "en", "question": "What do customers like most about the product?", "expected": ["r1", "r2", "r5", "r9", "r10", "g1", "g6", "g10", "g14", "g21"]},
+    {"id": "q07", "category": "paraphrase", "language": "en", "question": "Who has trouble getting their whole ledger out in one go for the auditors?", "expected": ["g20", "g27", "r7"]},
+    {"id": "q08", "category": "paraphrase", "language": "en", "question": "Which people have a slow dashboard that takes ages to load?", "expected": ["g26", "g29", "g27"]},
+
+    {"id": "q09", "category": "exact_term", "language": "en", "question": "ticket 4821", "expected": ["r3"]},
+    {"id": "q10", "category": "exact_term", "language": "en", "question": "What did support ticket 5130 say?", "expected": ["r8"]},
+    {"id": "q11", "category": "exact_term", "language": "en", "question": "ticket #5019", "expected": ["g19"]},
+    {"id": "q12", "category": "exact_term", "language": "en", "question": "QuickBooks", "expected": ["r6", "r9", "g16", "g18"]},
+    {"id": "q13", "category": "exact_term", "language": "en", "question": "single sign-on", "expected": ["r7"]},
+    {"id": "q14", "category": "exact_term", "language": "en", "question": "foreign currency", "expected": ["g8", "g30"]},
+    {"id": "q15", "category": "exact_term", "language": "en", "question": "open API", "expected": ["g11", "g30"]},
+    {"id": "q16", "category": "exact_term", "language": "en", "question": "undo button", "expected": ["g13", "g18"]},
+    {"id": "q17", "category": "exact_term", "language": "en", "question": "ERP", "expected": ["g5", "r7"]},
+    {"id": "q18", "category": "exact_term", "language": "en", "question": "partial payments", "expected": ["g3", "g16"]},
+
+    {"id": "q19", "category": "acronym_or_alias", "language": "en", "question": "Does anyone mention SSO?", "expected": ["r7"], "note": "source says 'single sign-on', never 'SSO': keyword search cannot match, vectors might"},
+    {"id": "q20", "category": "acronym_or_alias", "language": "en", "question": "Who needs a way to connect to the tax filing tool?", "expected": ["g3", "r3"]},
+    {"id": "q21", "category": "acronym_or_alias", "language": "en", "question": "AP clerk feedback", "expected": ["g2", "g14", "g26"], "note": "source says 'accounts payable clerk'"},
+    {"id": "q22", "category": "title_only", "language": "en", "question": "NPS comments", "expected": ["r10"], "note": "'NPS' appears only in the source title; chunk text is 'Score 9: ...'. Tests title search, which Synapsed does not do"},
+
+    {"id": "q23", "category": "malay", "language": "ms", "question": "Kenapa suapan bank berhenti dikemas kini?", "expected": ["r5", "g7"]},
+    {"id": "q24", "category": "malay", "language": "ms", "question": "Siapa yang mahu integrasi terus dengan sistem gaji?", "expected": ["r4", "g7"]},
+    {"id": "q25", "category": "malay", "language": "ms", "question": "laporan eksport tamat masa", "expected": ["r4", "g28"]},
+    {"id": "q26", "category": "malay", "language": "ms", "question": "Adakah pelanggan suka templat invois?", "expected": ["r5"]},
+    {"id": "q27", "category": "malay", "language": "ms", "question": "padanan transaksi bank secara manual", "expected": ["r4", "g7"]},
+
+    {"id": "q28", "category": "cross_lingual", "language": "en", "question": "Who complained that large CSV files cut off halfway?", "expected": ["g7", "g28", "g17"], "note": "two of three expected sources are Malay"},
+    {"id": "q29", "category": "cross_lingual", "language": "en", "question": "Which customer could not find the button to approve invoices?", "expected": ["r5"], "note": "Malay source"},
+    {"id": "q30", "category": "cross_lingual", "language": "ms", "question": "Siapa mahu butang batal untuk padanan yang salah?", "expected": ["g13", "g18"], "note": "Malay question, English sources"},
+    {"id": "q31", "category": "cross_lingual", "language": "ms", "question": "Ada pelanggan sebut tentang juruaudit?", "expected": ["r7", "g19", "g20", "g27"], "note": "Malay question, English sources"},
+
+    {"id": "q32", "category": "typo", "language": "en", "question": "bnak feed stoped updating", "expected": ["g1", "g2", "g9", "g14", "r5"]},
+    {"id": "q33", "category": "typo", "language": "en", "question": "aproval history for auditers", "expected": ["r7", "g19"]},
+    {"id": "q34", "category": "typo", "language": "en", "question": "dupliacte bank lines", "expected": ["g5", "g8"]},
+    {"id": "q35", "category": "typo", "language": "en", "question": "recconciliation is painfull", "expected": ["r10", "r1", "g29"]},
+    {"id": "q36", "category": "typo", "language": "en", "question": "quikbooks sync", "expected": ["r6", "r9", "g16", "g18"]},
+
+    {"id": "q37", "category": "vague", "language": "en", "question": "what annoys people about reports?", "expected": ["r1", "r3", "r4", "r7", "r10", "g13", "g15", "g17", "g20", "g22", "g24", "g25", "g27", "g28"]},
+    {"id": "q38", "category": "vague", "language": "en", "question": "anything about speed?", "expected": ["g26", "g29", "g13", "g27", "g24"]},
+    {"id": "q39", "category": "vague", "language": "en", "question": "how is support?", "expected": ["r10", "g24"]},
+    {"id": "q40", "category": "vague", "language": "en", "question": "what do customers ask us to add?", "expected": ["r2", "r6", "g4", "g9", "g10", "g11", "g12", "g13", "g17", "g18", "g26", "g30"]},
+
+    {"id": "q41", "category": "follow_up", "language": "en", "previous": "What do customers say about exports?", "question": "why does it fail?", "expected": ["r1", "r3", "r7", "g13", "g22", "g24", "g28"]},
+    {"id": "q42", "category": "follow_up", "language": "en", "previous": "Tell me about the bank feed problems", "question": "how long did it break for?", "expected": ["g4", "g12", "g18"]},
+    {"id": "q43", "category": "follow_up", "language": "en", "previous": "Who asked for a QuickBooks integration?", "question": "and what did the designer say?", "expected": ["r9"]},
+    {"id": "q44", "category": "follow_up", "language": "en", "previous": "What do customers say about approvals?", "question": "any on mobile?", "expected": ["r2", "g2"]},
+
+    {"id": "q45", "category": "negative", "language": "en", "question": "What do customers say about dark mode?", "expected": []},
+    {"id": "q46", "category": "negative", "language": "en", "question": "Did anyone ask for a Slack integration?", "expected": []},
+    {"id": "q47", "category": "negative", "language": "en", "question": "Is there feedback on two-factor authentication?", "expected": []},
+    {"id": "q48", "category": "negative", "language": "en", "question": "What is our refund policy?", "expected": []},
+    {"id": "q49", "category": "negative", "language": "en", "question": "Did customers mention GDPR or data residency?", "expected": []},
+    {"id": "q50", "category": "related", "language": "ms", "question": "Apa pendapat pelanggan tentang aplikasi mudah alih untuk Android?", "expected": ["r2", "g2"]},
+    {"id": "q51", "category": "hard", "language": "en", "question": "Who is bothered that the first screen takes so long to appear now that they have a lot of history?", "expected": ["g26"]},
+    {"id": "q52", "category": "hard", "language": "en", "question": "Which customers get the wrong result when they are paid in a different money than their own?", "expected": ["g8", "g30"]},
+    {"id": "q53", "category": "hard", "language": "en", "question": "Does the record of who signed off get messy when several people act together?", "expected": ["g17"]},
+    {"id": "q54", "category": "hard", "language": "en", "question": "Would people like to reverse an automatic pairing they disagree with?", "expected": ["g13", "g18"]},
+    {"id": "q55", "category": "hard", "language": "en", "question": "Who wants the product to explain its reasoning when it pairs a payment with a bill?", "expected": ["g11", "g19"]},
+    {"id": "q56", "category": "hard", "language": "en", "question": "Do customers want to be told right away when their bank link goes quiet?", "expected": ["g4", "g10", "g1", "g9"]},
+    {"id": "q57", "category": "hard", "language": "en", "question": "My team is drowning at the end of every month because the lines never line up on their own; are other people seeing the same thing and what are they asking for?", "expected": ["r1", "r4", "g2", "g23", "g29"]},
+    {"id": "q58", "category": "hard", "language": "en", "question": "Is anyone chasing the people who have to approve things because nothing nudges them?", "expected": ["g17", "g4"]}
+  ]
+}

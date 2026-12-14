@@ -1,0 +1,5 @@
+results/*
+!results/RESULTS.md
+big_cache.json.gz
+big_hdr_vectors.json.gz
+__pycache__/
