@@ -1,9 +1,9 @@
-r"""Grounding check: send some eval questions through Synapsed's real answer layer with two retrieval methods.
+r"""Grounding check: send some eval questions through Synapsed's real search and answer layer.
 
 Run from backend/ (makes real LLM calls, about 2 per question, paced):
     .\.venv\Scripts\python.exe ..\evals\eval_grounding.py --json results\grounding1.json
 
-For each question the chosen method retrieves passages, then the app's own chat_logic.build_messages / call_llm /
+For each question Synapsed's hybrid search retrieves passages, then the app's own chat_logic.build_messages / call_llm /
 parse_answer run, including the one retry the API does for ungrounded replies. Scores: did it answer or refuse, did the
 citations point at the exact words (verified), and did it cite one of the expected sources.
 """
@@ -20,7 +20,6 @@ sys.path.insert(0, str(HERE.parent / "backend"))
 sys.path.insert(0, str(HERE))
 
 import psycopg  # noqa: E402
-from pgvector import Vector  # noqa: E402
 
 from ai_pipeline import chat as chat_logic  # noqa: E402
 from ai_pipeline import retrieval as rt  # noqa: E402
@@ -31,8 +30,6 @@ from app.core.config import get_settings  # noqa: E402
 from app.demo import load_definition, load_demo, text_key  # noqa: E402
 from build_eval_embeddings import load_cache, load_questions  # noqa: E402
 from eval_retrieval import build_query, resource_keys  # noqa: E402
-from metrics import SHORT_MESSAGE_CHARS  # noqa: E402
-from retrieval_variants import PORTFOLIO_SQL, MIN_COSINE, POOL, TOP  # noqa: E402
 
 DEFAULT_IDS = ["q01", "q02", "q05", "q07", "q10", "q14", "q19", "q23", "q28", "q31",   # answerable
                "q45", "q46", "q48", "q49", "q50"]                                      # not in the sources
@@ -42,14 +39,7 @@ def synapsed_hits(conn, campaign, q) -> list[rt.Hit]:
     return rt.hybrid_search(conn, campaign, q.text, q.vector, limit=CONTEXT_CHUNKS)
 
 
-def portfolio_hits(conn, campaign, q) -> list[rt.Hit]:
-    rows = conn.execute(PORTFOLIO_SQL, {"campaign": campaign, "vector": Vector(q.expanded_vector), "text": q.expanded_text,
-                                        "use_vec": True, "use_fts": True, "min_cos": MIN_COSINE, "pool": POOL, "k": TOP}).fetchall()
-    return [rt.Hit(r["chunk_id"], r["resource_id"], r["resource_title"], r["content"], r["start_offset"], r["end_offset"],
-                   score=float(r["score"]), similarity=float(r["similarity"])) for r in rows]
-
-
-METHODS = {"synapsed": synapsed_hits, "portfolio": portfolio_hits}
+METHODS = {"synapsed": synapsed_hits}
 
 
 def answer(question: str, hits: list[rt.Hit]) -> dict:

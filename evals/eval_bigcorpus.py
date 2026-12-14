@@ -146,7 +146,7 @@ def run(cache: dict, headers: bool = False) -> list[dict]:
                         (rid, chunk.index, chunk.content, chunk.start, chunk.end, Vector(cache["chunk_vectors"][text_key(chunk.content)])))
             for q in cache["questions"]:
                 vec = cache["question_vectors"][text_key(q["question"])]
-                query = Query(q["question"], vec, q["question"], vec)
+                query = Query(q["question"], vec)
                 row = {"kind": q["kind"], "question": q["question"], "expected": str(resource_of[q["doc"]]), "ranks": {}}
                 for name in VARIANT_NAMES:
                     results = VARIANTS[name](conn, campaign, query)

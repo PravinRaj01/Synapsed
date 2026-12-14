@@ -2,7 +2,7 @@ r"""Compare retrieval methods on the demo campaign with labelled questions. Loca
 
 Run from backend/:
     .\.venv\Scripts\python.exe ..\evals\eval_retrieval.py
-    .\.venv\Scripts\python.exe ..\evals\eval_retrieval.py --variants synapsed portfolio --limit 10 --json results\run1.json
+    .\.venv\Scripts\python.exe ..\evals\eval_retrieval.py --variants synapsed synapsed_vector --limit 10 --json results\run1.json
 
 Needs DATABASE_URL and DATABASE_URL_ADMIN. Creates a throwaway workspace, loads the demo into it (vectors come from the
 demo file, so no API calls) and always deletes the workspace afterwards. Query vectors are cached by
@@ -26,13 +26,12 @@ from app.core import database  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.demo import load_definition, load_demo, text_key  # noqa: E402
 from build_eval_embeddings import load_cache, load_questions  # noqa: E402
-from metrics import KS, Summary, expanded_query, negative_summary, outcome, pct  # noqa: E402
+from metrics import KS, Summary, negative_summary, outcome, pct  # noqa: E402
 from retrieval_variants import VARIANTS, Query  # noqa: E402
 
 
 def build_query(q: dict, vectors: dict) -> Query:
-    expanded = expanded_query(q["question"], q.get("previous"))
-    return Query(q["question"], vectors[text_key(q["question"])], expanded, vectors[text_key(expanded)])
+    return Query(q["question"], vectors[text_key(q["question"])])
 
 
 def resource_keys(conn, campaign) -> dict:

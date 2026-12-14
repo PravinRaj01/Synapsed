@@ -1,8 +1,7 @@
 """Embed the eval questions once (RETRIEVAL_QUERY) and cache them, so eval runs cost no API calls.
 
 Run from backend/:  python ../evals/build_eval_embeddings.py
-Texts already cached are not sent again. Follow-up questions also get their expanded form
-(previous question + newline + question), which is what the portfolio method searches with.
+Texts already cached are not sent again.
 """
 
 import gzip
@@ -16,7 +15,6 @@ sys.path.insert(0, str(HERE))
 
 from ai_pipeline.embedder import embed_texts  # noqa: E402
 from app.demo import text_key  # noqa: E402
-from metrics import expanded_query  # noqa: E402
 
 QUESTIONS = HERE / "retrieval_questions.json"
 CACHE = HERE / "query_embeddings.json.gz"
@@ -28,13 +26,7 @@ def load_questions() -> list[dict]:
 
 
 def wanted_texts(questions: list[dict]) -> list[str]:
-    texts: list[str] = []
-    for q in questions:
-        texts.append(q["question"])
-        expanded = expanded_query(q["question"], q.get("previous"))
-        if expanded != q["question"]:
-            texts.append(expanded)
-    return list(dict.fromkeys(texts))
+    return list(dict.fromkeys(q["question"] for q in questions))
 
 
 def load_cache() -> dict[str, list[float]]:

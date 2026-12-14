@@ -1,10 +1,7 @@
 """The search methods the eval compares, all over the same Synapsed tables.
 
 synapsed*   the app's own code (ai_pipeline.retrieval), alone or with one list switched off.
-portfolio*  a port of the search query behind my portfolio site's chat assistant, adapted to resource_chunks:
-            one query with two CTEs, `english` stemming, plainto_tsquery with & swapped for |,
-            ts_rank_cd, title weighted above content, cosine floor 0.55 on the vector side only,
-            pool 20, top 8, RRF k=60, and short messages borrowing the previous question.
+The rest are variations of it that were measured and not shipped (see results/RESULTS.md).
 """
 
 from dataclasses import dataclass
@@ -13,44 +10,7 @@ from pgvector import Vector
 
 from ai_pipeline import retrieval as rt
 
-TOP = 8  # the portfolio's RAG_TOP_K; Synapsed's chat uses 6, which is covered by hit@6
-MIN_COSINE = 0.55
-POOL = 20
-
-PORTFOLIO_SQL = """
-    with vec as (
-        select c.id, row_number() over (order by c.embedding <=> %(vector)s) as rnk
-        from resource_chunks c join resources r on r.id = c.resource_id
-        where %(use_vec)s and c.embedding is not null
-          and r.campaign_id = %(campaign)s and r.status = 'approved'
-          and 1 - (c.embedding <=> %(vector)s) >= %(min_cos)s
-        order by rnk limit %(pool)s
-    ),
-    q as (
-        select replace(plainto_tsquery('english', %(text)s)::text, '&', '|')::tsquery as tsq
-    ),
-    fts as (
-        select c.id,
-               row_number() over (order by ts_rank_cd(
-                   setweight(to_tsvector('english', r.title), 'A') || setweight(to_tsvector('english', c.content), 'B'), q.tsq) desc) as rnk
-        from resource_chunks c join resources r on r.id = c.resource_id, q
-        where %(use_fts)s
-          and r.campaign_id = %(campaign)s and r.status = 'approved'
-          and (setweight(to_tsvector('english', r.title), 'A') || setweight(to_tsvector('english', c.content), 'B')) @@ q.tsq
-        order by rnk limit %(pool)s
-    )
-    select c.id as chunk_id, c.resource_id, r.title as resource_title, c.content, c.start_offset, c.end_offset,
-           coalesce(1.0 / (60 + vec.rnk), 0) + coalesce(1.0 / (60 + fts.rnk), 0) as score,
-           vec.rnk as vec_rank, fts.rnk as fts_rank,
-           1 - (c.embedding <=> %(vector)s) as similarity
-    from resource_chunks c join resources r on r.id = c.resource_id
-    left join vec on vec.id = c.id
-    left join fts on fts.id = c.id
-    where vec.id is not null or fts.id is not null
-    order by score desc
-    limit %(k)s
-"""
-
+TOP = 8  # results per question, so hit@8 can be measured; the chat reads 6, which is hit@6
 
 @dataclass
 class Result:
@@ -62,11 +22,9 @@ class Result:
 
 @dataclass
 class Query:
-    """What a variant is given: the question as typed and as expanded for short follow-ups, each with its vector."""
+    """What a variant is given: the question as typed and its vector."""
     text: str
     vector: list[float]
-    expanded_text: str
-    expanded_vector: list[float]
 
 
 def _from_hits(hits: list[rt.Hit]) -> list[Result]:
@@ -92,26 +50,6 @@ def synapsed_keyword(conn, campaign, q: Query) -> list[Result]:
         return []
     rows = conn.execute(rt.KEYWORD_SQL, {**_params(campaign, q.vector), "query": query}).fetchall()
     return _from_hits(rt.fuse([], [rt._hit(r) for r in rows], TOP))
-
-
-def _portfolio(conn, campaign, q: Query, *, use_vec: bool, use_fts: bool) -> list[Result]:
-    rows = conn.execute(PORTFOLIO_SQL, {
-        "campaign": campaign, "vector": Vector(q.expanded_vector), "text": q.expanded_text,
-        "use_vec": use_vec, "use_fts": use_fts, "min_cos": MIN_COSINE, "pool": POOL, "k": TOP,
-    }).fetchall()
-    return [Result(r["resource_id"], r["vec_rank"], r["fts_rank"], float(r["similarity"])) for r in rows]
-
-
-def portfolio(conn, campaign, q: Query) -> list[Result]:
-    return _portfolio(conn, campaign, q, use_vec=True, use_fts=True)
-
-
-def portfolio_vector(conn, campaign, q: Query) -> list[Result]:
-    return _portfolio(conn, campaign, q, use_vec=True, use_fts=False)
-
-
-def portfolio_keyword(conn, campaign, q: Query) -> list[Result]:
-    return _portfolio(conn, campaign, q, use_vec=False, use_fts=True)
 
 
 KEYWORD_FIXED_SQL = """
@@ -327,7 +265,4 @@ VARIANTS = {
     "synapsed_fixed": synapsed_fixed,
     "synapsed_vector": synapsed_vector,
     "synapsed_keyword": synapsed_keyword,
-    "portfolio": portfolio,
-    "portfolio_vector": portfolio_vector,
-    "portfolio_keyword": portfolio_keyword,
 }
