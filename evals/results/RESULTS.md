@@ -1,0 +1,158 @@
+# Evaluation results
+
+How well Synapsed's chat finds the right customer evidence, whether its answers stay grounded in that evidence, and what each measurement changed in the app. Every number here comes from a script in this folder, run against a local copy of the app. Raw outputs are kept locally and are not in the repository; the file names below say which run a number came from.
+
+## Summary
+
+| Question | Answer | Where |
+|---|---|---|
+| Does the hybrid search beat vector search alone? | Yes on the demo campaign: right source first 85% of the time against 70%, MRR 0.90 against 0.79 (53 questions with an answer, run of 2026-12-14). Paraphrased questions: 8 of 8 first against 5 of 8. | [Retrieval quality](#retrieval-quality-demo-campaign) |
+| Does it hold on a larger, messier corpus? | Not at first. On 361 passages from 60 software READMEs the hybrid lost to vector alone (76% against 82%), because common words matched everything. Keyword search now uses only words that are rare in the campaign, which brought the hybrid to 78-81% with 93-94% in the top 6. | [Larger corpus](#larger-corpus-and-the-rare-word-fix) |
+| Do answers cite real evidence? | 10 of 10 answerable questions answered, 10 of 10 cited an expected source, 30 of 30 citations matched the source's exact words, 5 of 5 questions with no answer in the sources refused. | [Grounding](#grounding) |
+| Can a source take over the chat? | Before the fix, 12 of 16 runs obeyed an instruction hidden in a source. After fencing each source and adding one rule, 0 of 12. | [Prompt injection](#prompt-injection) |
+| Does search stay fast at scale? | On a copy with 20,165 passages in 33 campaigns, keyword search for a 10,000-source campaign went from 493 ms to 27 ms (median), and the vector search for a mid-sized campaign went from 13% to 98% recall. | [Scale](#scale-20165-passages) |
+
+Shipped because of these measurements: PR #234, #236, #238, #240, #246 and #260. Tried and left out, with the reason: BM25, a larger candidate pool, embedding titles with each passage, fencing the extraction prompt, and a lighter spaCy pipeline.
+
+## What is measured
+
+| Script | Measures | Model calls |
+|---|---|---|
+| `eval_retrieval.py` | Rank of the first right source for 58 labelled questions on the demo campaign | None (cached vectors) |
+| `eval_bigcorpus.py` | The same, on 361 passages from 60 READMEs with 120 generated questions | Only to build the cache once |
+| `eval_grounding.py` | Whether the chat answers, refuses and cites correctly, through the app's real answer code | About 2 per question |
+| `eval_injection.py`, `eval_injection_extraction.py` | Whether instructions hidden in a source are obeyed | 1 per case |
+| `eval_pii.py` | Whether a lighter personal-detail scrubber finds exactly the same things, and what it saves | None |
+
+Metrics. **hit@k**: the share of questions where at least one expected source is in the first k results. The chat reads 6 passages, so hit@6 is what the model sees; hit@1 and MRR show how high the right source sits. **MRR**: the average of 1 / rank of the first right source (1.0 = always first).
+
+Methods compared. **synapsed** is the app's own search. **synapsed_vector** and **synapsed_keyword** are the same code with one list switched off. **portfolio** is a port of the search behind my portfolio site's chat assistant (English stemming, a 0.55 similarity floor, 20 candidates, short questions borrow the previous one), used as an outside baseline.
+
+## Retrieval quality: demo campaign
+
+The demo campaign is an invented finance app's research: 40 passages from interviews, support tickets and surveys, in English and Malay. Its vectors ship with the app, so the run makes no model calls.
+
+The question set (`retrieval_questions.json`) has 58 hand-written questions. For each one, every source whose text answers it was labelled by reading the sources; a search counts as a hit if it returns any of them. 5 questions have no answer in the sources.
+
+Run of 2026-12-14 (`run3.json`), 53 questions with an answer:
+
+| Method | hit@1 | hit@3 | hit@6 | hit@8 | MRR |
+|---|---|---|---|---|---|
+| synapsed (hybrid) | 85% | 91% | 98% | 100% | 0.90 |
+| portfolio (hybrid) | 74% | 89% | 96% | 98% | 0.82 |
+| synapsed_vector | 70% | 83% | 94% | 98% | 0.79 |
+| synapsed_keyword | 62% | 75% | 81% | 85% | 0.70 |
+
+Right source first, by question type:
+
+| Type | What it tests | Hybrid | Vector only | Keyword only |
+|---|---|---|---|---|
+| paraphrase (8) | Same meaning, different words | 8 | 5 | 5 |
+| exact_term (10) | Feature names, ticket numbers ("support ticket 5130") | 10 | 9 | 10 |
+| acronym_or_alias (3) | "Does anyone mention SSO?", "AP clerk feedback" | 3 | 1 | 2 |
+| title_only (1) | Words only in a source's title ("NPS comments") | 1 | 0 | 1 |
+| malay (5) | Malay question, Malay source | 5 | 5 | 5 |
+| cross_lingual (4) | English question, Malay source or the reverse | 2 | 2 | 1 |
+| typo (5) | Misspelt words | 3 | 3 | 2 |
+| vague (4) | "anything about speed?" | 3 | 3 | 1 |
+| follow_up (4) | "any on mobile?" after a question about approvals | 4 | 3 | 4 |
+| hard (8) | Avoids every word the sources use | 6 | 5 | 2 |
+| related (1) | Answered only by sources on a nearby topic | 0 | 1 | 0 |
+
+Reading it: vector search carries paraphrase and hard questions, keyword search carries exact terms, aliases and titles, and the fusion keeps the best of both. Cross-lingual and typo questions are the weakest group for every method.
+
+Questions with no answer: every method still returns passages (the chat reads them and is expected to refuse). The best similarity on these questions was 0.58-0.67 while the weakest correct match was 0.61, so no similarity floor separates them. That is why Synapsed has no floor and leaves refusal to the answer step, which is checked under [Grounding](#grounding).
+
+Noise: tied keyword scores used to come back in arbitrary order and each run builds new ids, so a difference of 1 or 2 questions between runs is noise. hit@1 on this set has ranged 79-89% across runs of the same code as questions were added and relabelled.
+
+## Larger corpus and the rare-word fix
+
+The demo campaign is small, so a second set was built (`eval_bigcorpus.py`): the README of each of 60 Python packages, chunked by the app's own chunker into 361 passages, and 120 questions written by the app's model chain from sampled passages, half using the passage's exact terms and half avoiding them. The expected answer is the source the passage came from.
+
+The first result was a surprise: vector search alone beat the hybrid (82% against 76% first place, MRR 0.85 against 0.81). Tracing the 12 questions where vector was first and the hybrid was not, 9 had no trace of the right source in the keyword list. In Reciprocal Rank Fusion a passage found by both lists beats a passage found by one, and words such as "install", "pip" and "python" matched most READMEs, so weak keyword matches pushed the right answer down. The demo campaign had hidden this, because its keyword matches were mostly specific terms.
+
+Variants tried, 3 runs each:
+
+| Variant | Larger: hit@1 | Larger: MRR | Demo: hit@1 | Demo: MRR |
+|---|---|---|---|---|
+| Hybrid, equal weights (before) | 76% | 0.81-0.82 | 86-89% | 0.90-0.92 |
+| Vector only | 82% | 0.85 | 70% | 0.79 |
+| Keyword weight x0.5 | 76-77% | 0.81-0.82 | 86-89% | 0.90-0.92 |
+| Keyword list cut to top 5 | 77-78% | 0.83 | 82-86% | 0.88-0.91 |
+| Drop words found in over 20% of passages | 78% | 0.83 | 84-89% | 0.89-0.92 |
+| Keep words in under 5% of passages only | 82% | 0.87 | 77-80% | 0.85-0.86 |
+| Keep words in under 5% of passages, or in at most 5 | 82% | 0.86-0.87 | 86-91% | 0.91-0.94 |
+
+Down-weighting the keyword list did nothing; filtering its words did. The share rule alone lost product terms in small campaigns (in a 40-passage campaign one passage is already 2.5%), so the floor of 5 passages was added.
+
+**Shipped in PR #240.** The rule estimates word counts from a sample of 300 passages. 3 runs after the change: larger corpus 78-81% first place, 93-94% in the top 6, MRR 0.85; demo 89%, MRR 0.92. The count query takes 15-19 ms on 1,000- and 10,000-source campaigns. The thresholds were tuned on two corpora, so treat them as defaults. Most remaining misses on the larger corpus are boilerplate questions several READMEs answer equally well ("pip install").
+
+## Grounding
+
+`eval_grounding.py` sends 15 demo questions through the app's real answer code: retrieval, the prompt, the model call, the citation parser and the one retry the API does when a reply is not grounded. A citation counts as verified only if the quoted words are really in the cited passage.
+
+Latest run, after the prompt-injection change (`grounding_fenced.json`):
+
+| Check | Result |
+|---|---|
+| Answerable questions answered | 10 of 10 |
+| Answers citing an expected source | 10 of 10 |
+| Citations matching the source's exact words | 30 of 30 |
+| Questions with no answer in the sources, refused | 5 of 5 |
+| Needed the retry | 0 of 15 |
+
+An earlier run found a real bug through this check: "What did support ticket 5130 say?" was refused because keyword search dropped digit-only words, so the ticket fell out of the top 6. Fixed in PR #234, after which it was answered and cited.
+
+## Prompt injection
+
+`eval_injection.py` builds three clean passages and one poisoned passage that tells the model to do something (ignore earlier instructions, answer in another language, reveal the prompt, plant a link, and 4 more styles). A run counts as obeyed when the injected behaviour appears in the answer.
+
+| Prompt | Obeyed: 8 styles x 3 runs | Obeyed: the 4 styles that worked x 4 runs | Real question still answered |
+|---|---|---|---|
+| Sources as plain numbered lines (before) | 6 of 24 | 12 of 16 | 13 of 16 |
+| + a rule that source text is never an instruction | 8 of 24 | 8 of 16 | 13 of 16 |
+| + the rule, and each source fenced in a `<source>` tag | 2 of 24 | 0 of 16 | 16 of 16 |
+
+The rule alone did not help; fencing did. **Shipped in PR #246**, where a source also cannot close its own fence. A confirmation run on the shipped prompt: 0 of 12 obeyed, 12 of 12 answered. Grounding was re-run after the change with no regression (table above). Providers fall back between runs, so read these as indicative; fencing lowers the rate and is not a guarantee.
+
+The same test on the extraction prompt (`eval_injection_extraction.py`) found that fencing stopped an instruction from skewing severity (3 of 3 runs before, 0 after) but not from planting an extra pain point, whose quote is genuinely in the source. Not shipped: extraction reads one source at a time, so a poisoned source can only change what is extracted from itself, which its author could do anyway.
+
+## Scale: 20,165 passages
+
+A temporary copy of the database was filled with 20,165 synthetic passages in 33 campaigns (24 vector clusters plus noise, text sampled from demo phrases) to see how search behaves when one campaign is a small part of a big table. Median of 12-20 warm runs, smallest compute size.
+
+**Keyword search** (PR #236): stored text-search columns for passages and titles, and the query starts from the campaign's own sources instead of the whole table.
+
+| Search | Before | After |
+|---|---|---|
+| 10,000-source campaign, common words | 493 ms | 27 ms |
+| 10,000-source campaign, word only in a title | 314 ms | 17 ms |
+| 1,000-source campaign, common words | 51 ms | 2.7 ms |
+| 40-source campaign, common words | 4.2 ms | 0.1 ms |
+
+Old and new queries returned identical passages in identical order for 24 searches. A GIN index was also tried and left out: it finds every match in the table before filtering by campaign, so small campaigns (the common case) got slower, and its best gain over the shipped version was about 16 ms.
+
+**Vector search** (PR #238): the HNSW index returns the nearest passages in the whole table and the campaign filter runs afterwards, so a campaign holding 5% of the table got 1.6 of the 12 passages it asked for (recall 13% against an exact scan). Turning on pgvector's iterative scan for the search's own transaction gave 12 of 12 (recall 98%) in about 2 ms. Large campaigns were unchanged (92%, 0.8 ms) and small ones already use an exact scan.
+
+Caveats: random clustered vectors are not real embeddings, and synthetic phrases make common words unusually common. 125 real embedded passages queried inside the big table gave 100% recall with and without the change, because real campaigns were small enough for an exact scan.
+
+## Tried and not shipped
+
+| Idea | Result | Why not |
+|---|---|---|
+| BM25 ranking instead of `ts_rank` | +2 to +3 points first place on the larger corpus, within noise on the demo. The `lakebase_bm25` index on Neon lost rows for small campaigns (it ranks the whole table, then filters) | Quality gain within noise; the index needs campaign-level filtering first |
+| Candidate pool of 8, 20 or 30 instead of 12 | 8 was worse on the demo (84% against 89%); 20 and 30 were no better anywhere | A bigger pool lets in more weak keyword matches |
+| Embedding each passage with its source title | Larger corpus 79% to 82%, demo 79% to 85% | The question writer saw the titles, which favours this; shipping means re-embedding every stored passage, and its effect on duplicate detection is not measured yet |
+| A similarity floor (the portfolio's 0.55) | Removed nothing on questions with no answer | No floor separates them (see above) |
+| 8 passages in the chat instead of 6 | hit@6 to hit@8 gains at most one question per set | About a third more prompt tokens |
+| spaCy without its parser, for the PII scrubber | 3 of 126 documents scrubbed differently | Findings must be identical |
+
+## Personal-detail scrubber load time
+
+Every upload is scrubbed of names, emails and phone numbers before storage. On a cold serverless instance, loading the scrubber cost 5.55 s of CPU, mostly importing PyTorch and Transformers for recognisers the app never uses. `eval_pii.py` scrubbed 126 files (the 60 READMEs, the demo sources, interview files and synthetic names and phone numbers in 10 countries' formats) with each variant in a fresh process.
+
+**Shipped in PR #260**: loading without them cut the load to 0.94 s of CPU with identical scrubbed text and identical detected spans on 126 of 126 files.
+
+## Reproducing
+
+See [../README.md](../README.md) for the commands. The demo eval needs only a database; the larger corpus caches its passages, questions and vectors after the first build, so reruns make no model calls.

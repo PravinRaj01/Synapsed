@@ -11,6 +11,11 @@
 |---|---|---|---|
 | [synapsed-web.vercel.app](https://synapsed-web.vercel.app) | [synapsed-api.vercel.app](https://synapsed-api.vercel.app) (`GET /health`) | React 19, TypeScript, Vite, Tailwind CSS 4 | FastAPI, Neon Postgres with pgvector, LangGraph |
 
+> **Short on time?** Start here:
+> - [Evaluation results](evals/results/RESULTS.md): hybrid search against vector and keyword search on labelled questions, grounding and prompt-injection checks, and what each finding changed.
+> - [`retrieval.py`](backend/ai_pipeline/retrieval.py): vector plus full-text search, merged with Reciprocal Rank Fusion. [`chunking.py`](backend/app/ingestion/chunking.py): how sources are split ([why](#chunking-and-search)).
+> - [`clustering.py`](backend/ai_pipeline/analysis/clustering.py): the tool-calling agent that places unclear pain points, with a step limit and a fallback. [`providers.py`](backend/ai_pipeline/providers.py): the provider chain and its failover.
+
 ---
 
 ## Contents
@@ -22,7 +27,9 @@
   - [Architecture](#architecture)
   - [An analysis run](#an-analysis-run)
   - [Where the model is, and where it is not](#where-the-model-is-and-where-it-is-not)
+  - [Chunking and search](#chunking-and-search)
   - [Who can see what](#who-can-see-what)
+- [Evaluation](#evaluation)
 - [Tech stack](#tech-stack)
 - [Getting started](#getting-started)
   - [Requirements](#requirements)
@@ -173,6 +180,21 @@ The model is used where language is the job, and kept out of the numbers.
 
 A request goes down a provider chain (`groq-fast, gemini, sealion` for English, `gemini, sealion, groq-fast` otherwise). A provider is skipped when it is not configured, cooling down after a rate limit, or would have to wait too long, and is abandoned for the next one on errors or an empty reply.
 
+### Chunking and search
+
+An approved source is split into passages for search and chat (`backend/app/ingestion/chunking.py`):
+
+| Choice | Value | Why |
+|---|---|---|
+| Size | Up to 1,200 characters | A few paragraphs of an interview or a whole support ticket: enough for a quote and its context. The chat reads 6 passages, so its sources stay around 7,200 characters |
+| Overlap | 150 characters | A sentence cut at a boundary still appears whole in one of the two passages |
+| Where it breaks | A paragraph break, else a line break, else a sentence end, never before half the size | Passages end on whole thoughts instead of mid-sentence |
+| Offsets | Exact start and end in the stored text | A citation in chat opens the source at the quoted words |
+
+Each passage is embedded with `gemini-embedding-001` at 768 dimensions into an HNSW index, and its text and its source's title get stored full-text search columns. Extraction does not use these passages: it reads a whole source in one call, or in 6,000-character windows with 400 characters of overlap when the source is longer.
+
+A question is searched both ways, each list's top 12 is merged with Reciprocal Rank Fusion (k = 60), and the chat gets the top 6. Why it is built that way, and the numbers behind each choice, are under [Evaluation](#evaluation).
+
 ### Who can see what
 
 Every tenant table carries a workspace, and the API connects as a database role that row-level security applies to. Each request runs in a transaction that sets the signed-in user, so a query cannot read another workspace's rows even if the API code forgot a filter. Row-level security only knows whether you are a member; what a member may do is checked by the API on every write, and the screens hide the controls a role cannot use.
@@ -186,6 +208,31 @@ Every tenant table carries a workspace, and the API connects as a database role 
 | Change or remove an owner | Yes | No | No | No |
 
 A workspace always keeps one owner: the last owner cannot leave or be demoted. People join by invitation. An owner or PM enters an email and a role; the person gets a link that works once, for 7 days, and only if they sign in with that address. Membership changes go through database functions (`list_members`, `accept_invite`, `set_member_role`, `remove_member`), because the API's database role cannot read other people's rows or the auth users.
+
+---
+
+## Evaluation
+
+Search and chat are measured with the scripts in [`evals/`](evals/README.md). The full report, with the experiments that were not shipped, is [evals/results/RESULTS.md](evals/results/RESULTS.md).
+
+On the demo campaign (58 hand-labelled questions, 53 with an answer in the sources; run of 2026-12-14):
+
+| Search | Right source first | In the 6 passages the chat reads | MRR |
+|---|---|---|---|
+| Hybrid (what the app uses) | 85% | 98% | 0.90 |
+| Vector only | 70% | 94% | 0.79 |
+| Keyword only | 62% | 81% | 0.70 |
+
+What the measurements changed:
+
+| Finding | Change |
+|---|---|
+| A question about "ticket 5130" was refused because keyword search dropped digit-only words | Keep numbers and search source titles (PR #234) |
+| On 361 passages from 60 READMEs the hybrid lost to vector alone (76% against 82% first place), because common words matched almost every passage | Keyword search uses only words that are rare in the campaign; the hybrid went to 78-81% with 93-94% in the top 6 (PR #240) |
+| With 20,165 passages, a mid-sized campaign got 13% recall from the vector index, and keyword search took 493 ms for a large campaign | Iterative index scan: 98% recall (PR #238). Text-search columns per campaign: 27 ms (PR #236) |
+| An instruction hidden in a source was obeyed in 12 of 16 runs | Each source is fenced in the prompt and marked as never an instruction: 0 of 12 (PR #246) |
+
+The chat's answers are checked through the real answer code: on 15 questions, 10 of 10 answerable ones were answered with a citation to an expected source, all 30 citations matched the source's exact words, and 5 of 5 questions with no answer were refused.
 
 ---
 
@@ -323,6 +370,7 @@ Order for a first deploy:
 ```
 .
 ├── schema.sql                 # every table and policy, in numbered sections
+├── evals/                     # retrieval, grounding and prompt-injection evals, and the results report
 ├── docs/
 │   ├── DEPLOYMENT.md          # Vercel settings, Jira, Google sign-in, Turnstile, limits
 │   └── images/                # README banner and feature illustrations
