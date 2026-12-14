@@ -99,6 +99,7 @@ describe('reading an answer', () => {
     expect(lookedUp([use('search_sources'), use('theme_stats'), use('search_sources'), use('segment_breakdown')])).toBe('2 searches, theme stats, segment breakdown')
     expect(lookedUp([use('theme_stats', { ok: false }), use('get_roadmap'), use('get_roadmap', { cached: true })])).toBe('roadmap')
     expect(lookedUp([])).toBe('')
+    expect(lookedUp([use('forecast_trend'), use('forecast_trend'), use('what_if_weights'), use('campaign_health')])).toBe('2 forecasts, what-if, health score')
     expect(argumentWords({ theme: 'Bank matching', segment: '', limit: null, severity_min: 4 })).toBe('theme: Bank matching · severity min: 4')
   })
 
