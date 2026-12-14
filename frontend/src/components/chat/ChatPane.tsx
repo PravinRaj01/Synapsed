@@ -1,8 +1,9 @@
 import { Eraser, Send, SearchX, ShieldAlert, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { DataNote, LookedUp } from '@/components/chat/Lookups'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
-import { foundBy, seconds, sessionTotals, splitFootnotes, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
+import { argumentWords, foundBy, seconds, sessionTotals, splitFootnotes, toolWords, type ChatMessage, type Citation, type Focus } from '@/lib/chat'
 
 export type OpenSource = (resourceId: string, focus: Focus | null) => void
 
@@ -42,9 +43,11 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
           <SearchX className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Search by meaning was unavailable, so the passages were found by exact words only. Try again in a moment for a fuller answer.
         </p>
       )}
+      <LookedUp uses={m.lookups} />
       <p className="whitespace-pre-wrap">
         {splitFootnotes(m.content).map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : <Footnote key={i} n={part.n} citations={m.citations} onOpen={onOpen} />))}
       </p>
+      {!m.refused && <DataNote tools={m.dataFrom} />}
       {m.citations.length > 0 && (
         <ol className="mt-3 space-y-2 border-t border-line pt-3">
           {m.citations.map((c) => (
@@ -61,7 +64,7 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
       {(m.model || m.passages > 0) && (
         <details className="mt-3 text-[11px] text-muted">
           <summary className="cursor-pointer" data-testid="telemetry">
-            {[m.model, m.tokens ? `${m.tokens.toLocaleString()} tokens` : null, `${m.passages} ${m.passages === 1 ? 'passage' : 'passages'} read`].filter(Boolean).join(' · ')}
+            {[m.model, m.tokens ? `${m.tokens.toLocaleString()} tokens` : null, `${m.passages} ${m.passages === 1 ? 'passage' : 'passages'} read`, m.lookups.length ? `${m.lookups.length} ${m.lookups.length === 1 ? 'lookup' : 'lookups'}` : null].filter(Boolean).join(' · ')}
           </summary>
           <div className="mt-2 space-y-2 rounded-inner bg-card p-3" role="group" aria-label="How this answer was made">
             <p className="text-xs font-semibold text-ink">System</p>
@@ -71,6 +74,21 @@ function Assistant({ m, totals, onOpen }: { m: Extract<ChatMessage, { role: 'ass
               {m.tokens > 0 && <><dt>Tokens</dt><dd className="text-ink">{m.tokens.toLocaleString()}</dd></>}
               {m.fallbacks.length > 0 && <><dt>Skipped</dt><dd className="text-ink">{m.fallbacks.join('; ')}</dd></>}
             </dl>
+            {m.lookups.length > 0 && (
+              <div>
+                <p className="font-medium text-ink">Lookups, in order</p>
+                <ol className="mt-0.5 list-decimal space-y-0.5 pl-4">
+                  {m.lookups.map((u, i) => (
+                    <li key={i}>
+                      <span className="text-ink">{toolWords(u.tool)}</span>
+                      {argumentWords(u.arguments) && <span> · {argumentWords(u.arguments)}</span>}
+                      {!u.ok && <span className="text-warning"> · failed, answered without it</span>}
+                      {u.cached && <span> · reused, not run again</span>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             {m.retrieved.length > 0 && (
               <div>
                 <p className="font-medium text-ink">Passages read</p>
@@ -183,7 +201,7 @@ export function ChatPane({ groups = [], groupId = null, onGroup, messages, pendi
         )}
         {pending && (
           <p role="status" className="text-sm text-muted">
-            Reading your sources…
+            Reading your sources… Questions about counts, segments or the roadmap look up campaign data too, which takes a few seconds more.
           </p>
         )}
         <div ref={end} />

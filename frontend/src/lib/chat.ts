@@ -9,10 +9,12 @@ export type Citation = components['schemas']['CitationOut']
 /** The customer group an answer was asked of, when the question went to a persona. */
 export type AskedGroup = components['schemas']['AskedGroupOut']
 export type Passage = components['schemas']['RetrievedOut']
+/** One tool call the model made before answering. */
+export type ToolUse = components['schemas']['ToolUseOut']
 
 export type ChatMessage =
   | { id: string; role: 'user'; content: string }
-  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean; keywordOnly: boolean; asked: AskedGroup | null }
+  | { id: string; role: 'assistant'; content: string; citations: Citation[]; refused: boolean; model: string | null; tokens: number; passages: number; retrieved: Passage[]; latencyMs: number; fallbacks: string[]; retried: boolean; keywordOnly: boolean; asked: AskedGroup | null; lookups: ToolUse[]; dataFrom: string[] }
   | { id: string; role: 'error'; content: string }
 
 // ---------------------------------------------------------------- how an answer was made
@@ -34,6 +36,41 @@ export function sessionTotals(messages: ChatMessage[]): { answers: number; token
   const made = messages.filter((m): m is Extract<ChatMessage, { role: 'assistant' }> => m.role === 'assistant' && m.latencyMs > 0)
   const total = made.reduce((sum, m) => sum + m.latencyMs, 0)
   return { answers: made.length, tokens: made.reduce((sum, m) => sum + m.tokens, 0), averageMs: made.length ? Math.round(total / made.length) : 0 }
+}
+
+/** Each tool in words, for one call and for several. */
+const TOOL_WORDS: Record<string, [string, string]> = {
+  search_sources: ['search', 'searches'],
+  theme_stats: ['theme stats', 'theme stats lookups'],
+  list_pain_points: ['pain point list', 'pain point lists'],
+  segment_breakdown: ['segment breakdown', 'segment breakdowns'],
+  get_roadmap: ['roadmap', 'roadmap lookups'],
+  open_source: ['full source', 'full sources'],
+}
+
+/** A tool's name in words: "segment breakdown", or "2 searches" for several. */
+export function toolWords(tool: string, count = 1): string {
+  const plain = tool.replaceAll('_', ' ')
+  const [one, many] = TOOL_WORDS[tool] ?? [plain, `${plain} lookups`]
+  return count === 1 ? one : `${count} ${many}`
+}
+
+/**
+ * What the model looked up, in the order it first did: "2 searches, theme stats, segment breakdown". A refused call
+ * found nothing and a reused one cost nothing, so neither is counted.
+ */
+export function lookedUp(uses: ToolUse[]): string {
+  const counts = new Map<string, number>()
+  for (const u of uses) if (u.ok && !u.cached) counts.set(u.tool, (counts.get(u.tool) ?? 0) + 1)
+  return [...counts].map(([tool, n]) => toolWords(tool, n)).join(', ')
+}
+
+/** A tool call's arguments as people read them: "theme: Bank matching · lane: now". Empty ones are left out. */
+export function argumentWords(args: Record<string, unknown>): string {
+  return Object.entries(args)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => `${k.replaceAll('_', ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+    .join(' · ')
 }
 
 // ---------------------------------------------------------------- reading an answer
@@ -121,6 +158,7 @@ export function useDeepChat(campaignId: string | null | undefined, sourceIds: st
       add(into, {
         id: nextId(), role: 'assistant', refused: r.refused, citations: r.citations, model: r.model, tokens: r.tokens, passages: r.retrieved.length,
         retrieved: r.retrieved, latencyMs: r.latency_ms ?? 0, fallbacks: r.fallbacks ?? [], retried: r.retried ?? false, keywordOnly: r.keyword_only ?? false, asked: r.asked ?? null,
+        lookups: r.tools_used ?? [], dataFrom: r.data_used ?? [],
         content: r.refused ? (r.message ?? 'I could not find this in your approved sources.') : (r.answer ?? ''),
       })
     } catch (e) {

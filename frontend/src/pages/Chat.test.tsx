@@ -17,7 +17,7 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
-import { splitFootnotes, useChatStore, withFocus } from '@/lib/chat'
+import { argumentWords, lookedUp, splitFootnotes, useChatStore, withFocus } from '@/lib/chat'
 import { useCampaign } from '@/stores/campaign'
 import Chat from './Chat'
 
@@ -92,6 +92,14 @@ describe('reading an answer', () => {
     expect(splitFootnotes('[1]')).toEqual([{ type: 'ref', n: 1 }])
     expect(splitFootnotes('')).toEqual([])
     expect(splitFootnotes('array[x] and [1234]')).toEqual([{ type: 'text', text: 'array[x] and [1234]' }]) // only 1-3 digits are footnotes
+  })
+
+  it('names what was looked up, counting repeats once each and leaving out refused and reused calls', () => {
+    const use = (tool: string, patch: Record<string, unknown> = {}) => ({ tool, arguments: {}, ok: true, cached: false, ...patch })
+    expect(lookedUp([use('search_sources'), use('theme_stats'), use('search_sources'), use('segment_breakdown')])).toBe('2 searches, theme stats, segment breakdown')
+    expect(lookedUp([use('theme_stats', { ok: false }), use('get_roadmap'), use('get_roadmap', { cached: true })])).toBe('roadmap')
+    expect(lookedUp([])).toBe('')
+    expect(argumentWords({ theme: 'Bank matching', segment: '', limit: null, severity_min: 4 })).toBe('theme: Bank matching · severity min: 4')
   })
 
   it('lets the focused quote take the place of any highlight it overlaps', () => {
@@ -180,6 +188,43 @@ describe('asking', () => {
     http.POST.mockResolvedValueOnce({ data: answer({ keyword_only: true }) })
     await ask(user, 'And for small accounts?')
     expect(await screen.findByText(/Search by meaning was unavailable, so the passages were found by exact words only/)).toBeInTheDocument()
+  })
+
+  it('says what was looked up, where the figures came from, and lists each lookup', async () => {
+    http.POST.mockResolvedValue({
+      data: answer({
+        answer: 'Mid-Market complains most, with 14 pain points.', citations: [], data_used: ['segment_breakdown'],
+        tools_used: [
+          { tool: 'search_sources', arguments: { query: 'bank matching' }, ok: true, cached: false },
+          { tool: 'theme_stats', arguments: { theme: 'Wrong matches' }, ok: false, cached: false },
+          { tool: 'segment_breakdown', arguments: { theme: 'Bank matching is unreliable' }, ok: true, cached: false },
+          { tool: 'segment_breakdown', arguments: { theme: 'Bank matching is unreliable' }, ok: true, cached: true },
+        ],
+      }),
+    })
+    const { user } = setup()
+    await ask(user, 'Which segment complains most about bank matching?')
+    expect(await screen.findByTestId('looked-up')).toHaveTextContent('Looked up: search, segment breakdown')
+    expect(screen.getByText(/The figures come from campaign data \(segment breakdown\), so they have no quote to open/)).toBeInTheDocument()
+    expect(screen.getByTestId('telemetry')).toHaveTextContent('3 passages read · 4 lookups')
+    await user.click(screen.getByTestId('telemetry'))
+    const steps = within(screen.getByRole('group', { name: 'How this answer was made' })).getAllByRole('listitem').slice(0, 4).map((li) => li.textContent)
+    expect(steps).toEqual([
+      'search · query: bank matching',
+      'theme stats · theme: Wrong matches · failed, answered without it',
+      'segment breakdown · theme: Bank matching is unreliable',
+      'segment breakdown · theme: Bank matching is unreliable · reused, not run again',
+    ])
+  })
+
+  it('shows no lookup line or data note for an answer made from the first search alone', async () => {
+    http.POST.mockResolvedValue({ data: answer() })
+    const { user } = setup()
+    await ask(user, 'What breaks for big accounts?')
+    await screen.findByTestId('telemetry')
+    expect(screen.queryByTestId('looked-up')).not.toBeInTheDocument()
+    expect(screen.queryByText(/come from campaign data/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('telemetry')).not.toHaveTextContent('lookup')
   })
 
   it('uses only the ticked sources, and asks for one to be ticked when none are', async () => {
