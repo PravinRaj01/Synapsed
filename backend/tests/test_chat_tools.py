@@ -13,11 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ai_pipeline import chat as cl
+from ai_pipeline import chat_agent
 from ai_pipeline.chat_agent import ToolError
 from ai_pipeline.providers import AllProvidersFailed, Completion, ToolCall
 from ai_pipeline.retrieval import Hit, hybrid_search
 from app.api import chat as api
-from app.api.chat_tools import MAX_PASSAGES, MAX_ROWS, CampaignTools
+from app.api.chat_tools import MAX_FORECAST_WEEKS, MAX_PASSAGES, MAX_ROWS, CampaignTools
 from app.core import database
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
@@ -47,11 +48,11 @@ def demo():
         admin.execute("delete from workspaces where id = %s", (ws["id"],))
 
 
-def toolbox(demo) -> CampaignTools:
+def toolbox(demo, analysis=False) -> CampaignTools:
     def retrieve(text, only, limit):  # keyword search needs no embedding
         with database.user_tx(demo.who.id) as conn:
             return hybrid_search(conn, demo.campaign, text, None, limit=limit, resource_ids=only)
-    return CampaignTools(demo.who.id, demo.campaign, retrieve, [])
+    return CampaignTools(demo.who.id, demo.campaign, retrieve, [], analysis=analysis)
 
 
 def data(text: str) -> dict:
@@ -123,6 +124,62 @@ def test_the_roadmap_by_lane_and_theme(demo):
     assert [i["title"] for i in exports] == ["Fix large report exports"]
     with pytest.raises(ToolError):
         tools.run("get_roadmap", {"lane": "soon"})
+
+
+# ---------------------------------------------------------------- analysis tools (CHAT_ANALYSIS_TOOLS)
+
+def test_analysis_tools_are_offered_and_run_only_when_switched_on(demo):
+    core, full = toolbox(demo), toolbox(demo, analysis=True)
+    assert "campaign_health" not in core.offered and len(full.schemas) == len(core.schemas) + 5
+    with pytest.raises(ToolError, match="no tool called 'campaign_health'"):
+        core.run("campaign_health", {})
+    assert "what_if_weights" not in chat_agent.build_messages("q", [])[0]["content"]  # no rules about tools it cannot call
+    assert "what_if_weights" in chat_agent.build_messages("q", [], analysis=True)[0]["content"]
+
+
+def test_campaign_health_and_the_matrix_match_the_pages(demo):
+    tools = toolbox(demo, analysis=True)
+    health = data(tools.run("campaign_health", {}))
+    assert 0 <= health["health_score"] <= 100 and health["label"] and health["how"].startswith("100 minus")
+    assert health["pain_points_and_requests"] >= health["critical_severity_4_or_5"] > 0 and health["themes"] >= 2
+    matrix = data(tools.run("opportunity_matrix", {}))
+    assert len(matrix["themes"]) == health["themes"] and {t["quadrant"] for t in matrix["themes"]}
+    assert [t["business_impact"] for t in matrix["themes"]] == sorted((t["business_impact"] for t in matrix["themes"]), reverse=True)
+
+
+def test_a_forecast_is_an_estimate_with_a_range_for_a_theme(demo):
+    out = data(toolbox(demo, analysis=True).run("forecast_trend", {"theme": "exports", "weeks": 3}))
+    assert out["estimate"] is True and out["of"].endswith("Report exports time out") and out["note"]
+    if out["forecast"]:  # the demo has enough weeks; a newer campaign gets the note instead
+        assert len(out["forecast"]) == 3 and all(p["low"] <= p["estimate"] <= p["high"] for p in out["forecast"])
+    assert len(data(toolbox(demo, analysis=True).run("forecast_trend", {"weeks": 99}))["forecast"]) in (0, MAX_FORECAST_WEEKS)
+
+
+def test_a_what_if_computes_and_saves_nothing(demo):
+    tools = toolbox(demo, analysis=True)
+    with psycopg.connect(settings.database_url_admin) as admin:
+        before = admin.execute("select name, weight from segments where campaign_id = %s order by name", (demo.campaign,)).fetchall()
+    out = data(tools.run("what_if_weights", {"weights": [{"segment": "Enterprise", "weight": 6}]}))
+    assert out["saved"] is False and out["weights"] == [{"segment": "Enterprise", "from": 3.0, "to": 6.0}]
+    assert out["first_after"] == out["themes"][0]["theme"] and all({"rank_before", "rank_after"} <= t.keys() for t in out["themes"])
+    with psycopg.connect(settings.database_url_admin) as admin:
+        after = admin.execute("select name, weight from segments where campaign_id = %s order by name", (demo.campaign,)).fetchall()
+    assert after == before
+
+
+def test_bad_what_if_arguments_go_back_as_errors(demo):
+    tools = toolbox(demo, analysis=True)
+    for bad, says in (({}, "weights must be a list"), ({"weights": [{"segment": "Gold", "weight": 2}]}, "no single segment"),
+                      ({"weights": [{"segment": "Free", "weight": "lots"}]}, "must be a number"),
+                      ({"weights": [{"segment": "Free", "weight": 99}]}, "weight must be from 0")):
+        with pytest.raises(ToolError, match=says):
+            tools.run("what_if_weights", bad)
+
+
+def test_recent_changes_names_themes_and_says_when_nothing_stands_out(demo):
+    out = data(toolbox(demo, analysis=True).run("recent_changes", {}))
+    assert out["days_of_data"] > 0 and all({"theme", "kind", "what"} <= c.keys() for c in out["changes"])
+    assert out["changes"] or out["note"] == "Nothing stands out this week."
 
 
 def test_search_asks_for_at_most_max_passages():

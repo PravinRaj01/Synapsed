@@ -126,7 +126,7 @@ class CitationOut(BaseModel):
 
 
 class ToolUseOut(BaseModel):
-    tool: str  # search_sources | theme_stats | list_pain_points | segment_breakdown | get_roadmap | open_source
+    tool: str  # search_sources | theme_stats | list_pain_points | segment_breakdown | get_roadmap | open_source, and with CHAT_ANALYSIS_TOOLS: recent_changes | forecast_trend | what_if_weights | opportunity_matrix | campaign_health
     arguments: dict
     ok: bool  # False when the call was refused (a bad argument) or failed
     cached: bool  # the same call was made earlier in this answer, so its result was reused
@@ -242,8 +242,10 @@ def _check(text: str, tools: CampaignTools, question: str) -> tuple[chat_logic.C
 def _answer_with_tools(req: ChatRequest, user: AuthUser, hits: list[Hit], base: dict) -> dict:
     """The chat agent: look things up with tools, then answer with checked citations. Raises AllProvidersFailed."""
     language = question_language(req.question)
-    tools = CampaignTools(user.id, req.campaign_id, lambda text, only, limit: _retrieve(user.id, req.campaign_id, text, only, limit)[0], hits)
-    messages = chat_agent.build_messages(req.question, hits, [t.model_dump() for t in req.history])
+    analysis = get_settings().chat_analysis_tools
+    tools = CampaignTools(user.id, req.campaign_id, lambda text, only, limit: _retrieve(user.id, req.campaign_id, text, only, limit)[0], hits,
+                          analysis=analysis)
+    messages = chat_agent.build_messages(req.question, hits, [t.model_dump() for t in req.history], analysis=analysis)
     run = chat_agent.run(messages, tools, lambda m, t: call_llm(m, language, tools=t),
                          max_steps=get_settings().chat_tool_max_steps, on_completion=lambda c: _record(user.id, req.campaign_id, c))
     completion, completions = run.completion, list(run.completions)

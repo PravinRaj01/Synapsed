@@ -40,7 +40,8 @@ You can also look things up in this campaign with tools before you answer.
 - Questions about what customers said can be answered from the sources above, or with search_sources for more.
 - search_sources finds more passages. They come back numbered like the sources above and are cited the same way, [n].
 - list_pain_points also returns quotes numbered as sources, cited [n].
-- theme_stats, list_pain_points, segment_breakdown and get_roadmap return computed campaign data numbered D1, D2 and so on.
+- The other tools (theme_stats, list_pain_points, segment_breakdown, get_roadmap and any analysis tool) return computed
+  campaign data numbered D1, D2 and so on.
   Facts from it count as stated: cite them inline as [D1] right after the claim. Do not put data in the "sources" list,
   which is only for numbered sources you quote. Use only numbers that appear in the data; never calculate new totals or percentages.
   State the figures that support the answer (the count, share or score), not only the conclusion.
@@ -48,6 +49,11 @@ You can also look things up in this campaign with tools before you answer.
 - A tool result that starts with "error" says what to fix; try once more or answer without it.
 When you have what you need, reply with the JSON answer (no tool call). If neither the sources nor the data answer the
 question, set "answer" to null."""
+
+ANALYSIS_RULES = """
+- forecast_trend and what_if_weights return estimates. Call them estimates in the answer; give a forecast with its range
+  (low to high) and say a what-if changes nothing. If forecast_trend has no forecast, say why, using its note.
+- recent_changes covers only the last 7 days; opportunity_matrix and campaign_health describe the campaign as it is now."""
 
 FINAL_NOTE = "That is the limit for lookups. Answer now from the sources and data you have, as the JSON answer."
 
@@ -85,10 +91,11 @@ class AgentRun:
     forced: bool = False  # the step limit was reached, so a last call without tools answered
 
 
-def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None) -> list[dict]:
-    """Today's grounded prompt with the tool rules added to the system message."""
+def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None, analysis: bool = False) -> list[dict]:
+    """Today's grounded prompt with the tool rules added to the system message (and the analysis rules, when offered)."""
     messages = chat_logic.build_messages(question, hits, history)
-    messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + TOOL_RULES}
+    rules = TOOL_RULES + (ANALYSIS_RULES if analysis else "")
+    messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + rules}
     return messages
 
 
