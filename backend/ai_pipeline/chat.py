@@ -8,6 +8,9 @@ from that source. Nothing it says is trusted blindly:
   added at the end). An answer with neither is treated as a refusal;
 - each quote is located in the source text, and a citation points at the exact words only when the
   quote was really found (otherwise it points at the whole retrieved passage and says so).
+
+When the chat looked up campaign data with tools (chat_agent.py), each data result has a number too, cited as [D1],
+[D2]. A data marker also grounds an answer; it is checked against the results given and removed from the text shown.
 """
 
 import re
@@ -44,6 +47,8 @@ RETRY_NOTE = (
 )
 
 _MARKER = re.compile(r"\[(\d+)\]")
+_DATA_MARKER = re.compile(r"\[D(\d+)\]", re.IGNORECASE)
+_WIDE_MARKER = re.compile(r"【\s*(D?\d+)\s*】", re.IGNORECASE)
 
 
 @dataclass
@@ -63,6 +68,7 @@ class ChatResult:
     answer: str | None
     citations: list[Citation] = field(default_factory=list)
     reason: str | None = None  # why it refused
+    data: list[int] = field(default_factory=list)  # the campaign-data results the answer relied on ([D1] -> 1)
 
     @property
     def refused(self) -> bool:
@@ -76,7 +82,7 @@ def persona_refusal(segment: str) -> str:
 
 def _fenced(n: int, hit: Hit) -> str:
     """One source as data: a source that contains an instruction is much less likely to be obeyed inside tags (see
-    plans/evals/results/RESULTS.md). The closing tag is broken inside the text so a source cannot end its own fence."""
+    evals/results/RESULTS.md). The closing tag is broken inside the text so a source cannot end its own fence."""
     title = hit.resource_title.replace('"', "'").replace("<", "(").replace(">", ")")
     return f'<source n="{n}" title="{title}">\n{hit.content.replace("</source", "<\\/source")}\n</source>'
 
@@ -103,8 +109,8 @@ def _citation(n: int, hit: Hit, quote: str | None) -> Citation:
                     hit.start_offset, hit.end_offset, hit.content[:MAX_SNIPPET], False)
 
 
-def parse_answer(reply: str, hits: list[Hit]) -> ChatResult:
-    """Turn the model's reply into a checked answer, or a refusal."""
+def parse_answer(reply: str, hits: list[Hit], data_count: int = 0) -> ChatResult:
+    """Turn the model's reply into a checked answer, or a refusal. `data_count` data results were given ([D1]..)."""
     try:
         data = parse_json_reply(reply)
     except ValueError:
@@ -114,12 +120,21 @@ def parse_answer(reply: str, hits: list[Hit]) -> ChatResult:
     answer = data.get("answer")
     if not isinstance(answer, str) or not answer.strip():
         return ChatResult(None, reason="not_in_sources")
+    answer = _WIDE_MARKER.sub(r"[\1]", answer)  # some models write 【3】 for [3]
 
     valid = set(range(1, len(hits) + 1))
+    data_refs = sorted({int(n) for n in _DATA_MARKER.findall(answer) if 1 <= int(n) <= data_count})
+    answer = _DATA_MARKER.sub("", answer)  # shown as "Looked up: ..." beside the answer, not inline
     answer = _MARKER.sub(lambda m: m.group(0) if int(m.group(1)) in valid else "", answer)
-    answer = re.sub(r"[ \t]{2,}", " ", answer).strip()
+    answer = re.sub(r"[ \t]{2,}", " ", answer)
+    answer = re.sub(r" +([.,;:!?])", r"\1", answer).strip()
     quotes = {}
     for entry in data.get("sources") or []:
+        # Models often list the data they used here ({"n": "D1"}) instead of marking it inline; that still counts.
+        listed = _DATA_MARKER.fullmatch(f"[{entry.get('n')}]") if isinstance(entry, dict) else None
+        if listed and 1 <= int(listed.group(1)) <= data_count:
+            data_refs = sorted({*data_refs, int(listed.group(1))})
+            continue
         if isinstance(entry, dict) and isinstance(entry.get("quote"), str):
             try:
                 quotes.setdefault(int(entry.get("n")), entry["quote"])
@@ -129,7 +144,8 @@ def parse_answer(reply: str, hits: list[Hit]) -> ChatResult:
     cited = sorted({int(n) for n in _MARKER.findall(answer)})
     if not cited:
         cited = sorted(n for n, quote in quotes.items() if n in valid and locate_quote(hits[n - 1].content, quote))
-        if not cited:
+        if cited:
+            answer = f"{answer} {''.join(f'[{n}]' for n in cited)}"
+        elif not data_refs:
             return ChatResult(None, reason="ungrounded")
-        answer = f"{answer} {''.join(f'[{n}]' for n in cited)}"
-    return ChatResult(answer, [_citation(n, hits[n - 1], quotes.get(n)) for n in cited])
+    return ChatResult(answer, [_citation(n, hits[n - 1], quotes.get(n)) for n in cited], data=data_refs)
