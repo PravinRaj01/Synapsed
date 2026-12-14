@@ -1,0 +1,451 @@
+{
+ "_about": "One real analysis run on four demo sources, recorded by scripts/record_demo_run.py. app/demo.py loads it into the demo campaign's run history; it is shown as it happened and never re-run.",
+ "recorded_at": "2026-12-14",
+ "reopened": [
+  "r8",
+  "r9",
+  "r10",
+  "g28"
+ ],
+ "events": [
+  {
+   "node": "run",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": {
+    "batch_size": 4,
+    "resource_ids": [
+     "@resource:r9",
+     "@resource:r10",
+     "@resource:g28",
+     "@resource:r8"
+    ]
+   },
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 0
+  },
+  {
+   "node": "select",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 81
+  },
+  {
+   "node": "select",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "resource_ids": 4
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 232
+  },
+  {
+   "node": "extract",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 309
+  },
+  {
+   "node": "extract",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": "TEXT:\nTicket 5130 (Growth plan): Bank sync has failed since the weekend and the reconnect button just loops back to the settings page. Month-end is tomorrow and I cannot reconcile without the latest transactions.",
+   "input": null,
+   "output": {
+    "text": "{\"items\":[{\"kind\":\"pain_point\",\"pain_point\":\"Bank sync failure prevents the user from reconciling month-end transactions.\",\"quote\":\"Bank sync has failed since the weekend and the reconnect button just loops back to the settings page.\",\"use_case\":\"month-end reconciliation\",\"severity\":5,\"sentiment\":\"negative\"}]}"
+   },
+   "tokens": 604,
+   "latency_ms": 702,
+   "at_ms": 1227
+  },
+  {
+   "node": "extract",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": "TEXT:\nInterviewer: How do you use Ledgerly?\nParticipant (freelance designer): I send about ten invoices a month. It is the nicest invoicing tool I have used, the templates are great. What annoys me is that when a client pays, I have to match the payment to the invoice myself because the bank feed does not link them. A QuickBooks export would also help my accountant.",
+   "input": null,
+   "output": {
+    "text": "{\"items\":[{\"kind\":\"pain_point\",\"pain_point\":\"The user has to manually match payments to invoices because the bank feed does not link them.\",\"quote\":\"What annoys me is that when a client pays, I have to match the payment to the invoice myself because the bank feed does not link them.\",\"use_case\":\"invoicing\",\"severity\":3,\"sentiment\":\"negative\"}]}"
+   },
+   "tokens": 652,
+   "latency_ms": 578,
+   "at_ms": 2025
+  },
+  {
+   "node": "extract",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": "TEXT:\nScore 9: Fast to set up and the invoices look great.\nScore 4: Reconciliation is painful and support took four days to reply about my bank sync problem.\nScore 6: Good value, but I need to see who has approved what, the approvals feel like a black box.\nScore 5: Exporting my annual report timed out twice.",
+   "input": null,
+   "output": {
+    "text": "{\"items\":[{\"kind\":\"pain_point\",\"pain_point\":\"Reconciliation is painful and support took four days to reply about my bank sync problem.\",\"quote\":\"Reconciliation is painful and support took four days to reply about my bank sync problem\",\"use_case\":\"reconciliation\",\"severity\":4,\"sentiment\":\"negative\"},{\"kind\":\"feature_request\",\"pain_point\":\"Need to see who has approved what, approvals feel like a black box.\",\"quote\":\"I need to see who has approved what, the approvals feel like a black box\",\"use_case\":\"approval tracking\",\"severity\":3,\"sentiment\":\"negative\"},{\"kind\":\"pain_point\",\"pain_point\":\"Exporting my annual report timed out twice.\",\"quote\":\"Exporting my annual report timed out twice\",\"use_case\":\"annual report export\",\"severity\":4,\"sentiment\":\"negative\"}]}"
+   },
+   "tokens": 795,
+   "latency_ms": 577,
+   "at_ms": 2822
+  },
+  {
+   "node": "extract",
+   "status": "done",
+   "model_used": "gemini:gemini-3.5-flash-lite",
+   "prompt": "TEXT:\nSubjek: Masalah report export fails\n\nHai pasukan, Laporan eksport kehabisan masa setiap bulan. Fail CSV yang besar terputus separuh jalan. Tiada siapa tahu siapa yang perlu meluluskan invois. Terima kasih.",
+   "input": null,
+   "output": {
+    "text": "{\n  \"items\": [\n    {\n      \"kind\": \"pain_point\",\n      \"pain_point\": \"The monthly export report times out and large CSV files fail halfway through.\",\n      \"quote\": \"Laporan eksport kehabisan masa setiap bulan. Fail CSV yang besar terputus separuh jalan.\",\n      \"use_case\": \"monthly report export\",\n      \"severity\": 4,\n      \"sentiment\": \"negative\"\n    },\n    {\n      \"kind\": \"pain_point\",\n      \"pain_point\": \"It is unclear who needs to approve invoices.\",\n      \"quote\": \"Tiada siapa tahu siapa yang perlu meluluskan invois.\",\n      \"use_case\": \"invoice approval\",\n      \"severity\": 3,\n      \"sentiment\": \"negative\"\n    }\n  ]\n}"
+   },
+   "tokens": 629,
+   "latency_ms": 1217,
+   "at_ms": 4260
+  },
+  {
+   "node": "extract",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "items": 7,
+    "errors": 0,
+    "extracted_resources": 4
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 4337
+  },
+  {
+   "node": "embed",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 4414
+  },
+  {
+   "node": "embed",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "errors": 0,
+    "insight_ids": 7
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 6617
+  },
+  {
+   "node": "cluster",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 6695
+  },
+  {
+   "node": "decide",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": {
+    "candidates": [
+     {
+      "label": "Bank connection drops silently",
+      "theme_id": "@theme:bank",
+      "similarity": 0.844
+     },
+     {
+      "label": "Bank matching is unreliable",
+      "theme_id": "@theme:recon",
+      "similarity": 0.841
+     }
+    ],
+    "pain_point": "Bank sync failure prevents the user from reconciling month-end transactions."
+   },
+   "output": {
+    "step": 1,
+    "tool": "append_pain_point",
+    "result": "decided",
+    "arguments": {
+     "theme_id": "@theme:bank"
+    }
+   },
+   "tokens": 651,
+   "latency_ms": 390,
+   "at_ms": 7419
+  },
+  {
+   "node": "decide",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": {
+    "candidates": [
+     {
+      "label": "Bank matching is unreliable",
+      "theme_id": "@theme:recon",
+      "similarity": 0.885
+     },
+     {
+      "label": "Bank connection drops silently",
+      "theme_id": "@theme:bank",
+      "similarity": 0.821
+     }
+    ],
+    "pain_point": "The user has to manually match payments to invoices because the bank feed does not link them."
+   },
+   "output": {
+    "step": 1,
+    "tool": "append_pain_point",
+    "result": "decided",
+    "arguments": {
+     "theme_id": "@theme:recon"
+    }
+   },
+   "tokens": 655,
+   "latency_ms": 452,
+   "at_ms": 8117
+  },
+  {
+   "node": "decide",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": {
+    "candidates": [
+     {
+      "label": "Bank connection drops silently",
+      "theme_id": "@theme:bank",
+      "similarity": 0.866
+     },
+     {
+      "label": "Bank matching is unreliable",
+      "theme_id": "@theme:recon",
+      "similarity": 0.85
+     },
+     {
+      "label": "Missing accounting and payroll integrations",
+      "theme_id": "@theme:integrations",
+      "similarity": 0.821
+     }
+    ],
+    "pain_point": "Reconciliation is painful and support took four days to reply about my bank sync problem."
+   },
+   "output": {
+    "step": 1,
+    "tool": "append_pain_point",
+    "result": "decided",
+    "arguments": {
+     "theme_id": "@theme:bank"
+    }
+   },
+   "tokens": 822,
+   "latency_ms": 640,
+   "at_ms": 9009
+  },
+  {
+   "node": "decide",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": {
+    "candidates": [
+     {
+      "label": "Invoice approvals are opaque",
+      "theme_id": "@theme:approval",
+      "similarity": 0.87
+     }
+    ],
+    "pain_point": "Need to see who has approved what, approvals feel like a black box."
+   },
+   "output": {
+    "step": 1,
+    "tool": "append_pain_point",
+    "result": "decided",
+    "arguments": {
+     "theme_id": "@theme:approval"
+    }
+   },
+   "tokens": 531,
+   "latency_ms": 327,
+   "at_ms": 9583
+  },
+  {
+   "node": "decide",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": {
+    "candidates": [
+     {
+      "label": "Report exports time out",
+      "theme_id": "@theme:export",
+      "similarity": 0.889
+     }
+    ],
+    "pain_point": "Exporting my annual report timed out twice."
+   },
+   "output": {
+    "step": 1,
+    "tool": "append_pain_point",
+    "result": "decided",
+    "arguments": {
+     "theme_id": "@theme:export"
+    }
+   },
+   "tokens": 525,
+   "latency_ms": 531,
+   "at_ms": 10359
+  },
+  {
+   "node": "cluster",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "errors": 0,
+    "new_themes": 0,
+    "cluster_methods": 2,
+    "themed_insights": 7
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 10741
+  },
+  {
+   "node": "name_themes",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 10817
+  },
+  {
+   "node": "name_themes",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {},
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 10894
+  },
+  {
+   "node": "score",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 10969
+  },
+  {
+   "node": "score",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "scored_themes": 7,
+    "removed_themes": 0
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 11354
+  },
+  {
+   "node": "roadmap",
+   "status": "running",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": null,
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 11430
+  },
+  {
+   "node": "roadmap",
+   "status": "done",
+   "model_used": "groq-fast:openai/gpt-oss-20b",
+   "prompt": null,
+   "input": null,
+   "output": {
+    "text": "{\"items\":[{\"id\":\"@theme:templates\",\"title\":\"Revamp Invoice Templates\",\"description\":\"Provide a set of clean, professional invoice templates that customers can easily customize, enhancing the visual appeal of their billing documents.\",\"ease\":6}]}"
+   },
+   "tokens": 444,
+   "latency_ms": 390,
+   "at_ms": 14060
+  },
+  {
+   "node": "roadmap",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "roadmap_created": 1,
+    "roadmap_updated": 6
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 14310
+  },
+  {
+   "node": "run",
+   "status": "done",
+   "model_used": null,
+   "prompt": null,
+   "input": null,
+   "output": {
+    "errors": [],
+    "failed": 0,
+    "themed": 7,
+    "analysed": 4,
+    "insights": 7,
+    "selected": 4,
+    "remaining": 0,
+    "new_themes": 0,
+    "roadmap_created": 1,
+    "roadmap_updated": 6,
+    "how_themes_were_chosen": {
+     "agent": 5,
+     "threshold": 2
+    }
+   },
+   "tokens": 0,
+   "latency_ms": null,
+   "at_ms": 14385
+  }
+ ]
+}

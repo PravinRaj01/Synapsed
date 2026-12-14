@@ -12,7 +12,11 @@ from fastapi.testclient import TestClient
 
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
-from app.demo import embedded_texts, load_definition, load_embeddings, text_key
+import json
+import re
+
+from app.demo import PLACEHOLDER, STARTER_WORKFLOW, embedded_texts, load_definition, load_embeddings, load_recorded_run, text_key
+from app.models.canvas_docs import validated
 from app.main import app
 
 settings = get_settings()
@@ -90,6 +94,45 @@ def test_loading_the_demo_gives_a_finished_campaign(world):
     roadmap = world.get(f"/api/v1/campaigns/{cid}/roadmap").json()
     assert {item["horizon"] for item in roadmap} == {"now", "next", "later"} and all(item["ice_score"] > 0 for item in roadmap)
     assert all(item["theme"] for item in roadmap)
+
+
+def test_the_recorded_run_is_a_whole_run_with_agent_tool_calls_and_only_demo_references():
+    run = load_recorded_run()
+    events = run["events"]
+    assert (events[0]["node"], events[0]["status"]) == ("run", "running") and (events[-1]["node"], events[-1]["status"]) == ("run", "done")
+    assert [e["at_ms"] for e in events] == sorted(e["at_ms"] for e in events)
+    nodes = {e["node"] for e in events}
+    assert {"select", "extract", "embed", "cluster", "decide", "score", "roadmap"} <= nodes
+    tools = [e["output"]["tool"] for e in events if e["node"] == "decide" and "tool" in (e["output"] or {})]
+    assert tools and all(t in {"append_pain_point", "create_new_theme", "search_existing_clusters"} for t in tools)
+    text = json.dumps(events)
+    d = load_definition()
+    known = {"resource": {r["key"] for r in d["resources"]}, "theme": {t["key"] for t in d["themes"]}}
+    assert all(key in known[kind] for kind, key in PLACEHOLDER.findall(text))
+    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", text)  # demo ids are placeholders
+
+
+def test_the_saved_starter_workflow_is_a_valid_workflow_with_an_analyse_step():
+    doc = validated("workflow", STARTER_WORKFLOW)
+    assert any(n["id"] == "analyse-1" and n["type"] == "analyse" for n in doc["nodes"])
+
+
+@needs_database
+def test_the_demo_shows_the_recorded_run_on_the_main_workflow(world):
+    cid = new_campaign(world)
+    world.post(f"/api/v1/campaigns/{cid}/demo")
+    workflows = world.get(f"/api/v1/campaigns/{cid}/canvases", params={"kind": "workflow"}).json()
+    main = next(w for w in workflows if w["name"] == "Main")
+    runs = world.get("/api/v1/runs", params={"campaign_id": cid, "workflow_id": main["id"]}).json()
+    assert len(runs) == 1 and runs[0]["node_id"] == "analyse-1" and runs[0]["status"] == "done"
+    events = world.get(f"/api/v1/runs/{runs[0]['run_id']}").json()["events"]
+    assert len(events) == len(load_recorded_run()["events"])
+    themes = {t["id"] for t in world.get(f"/api/v1/campaigns/{cid}/themes").json()}
+    chosen = [e["output"]["arguments"]["theme_id"] for e in events
+              if e["node"] == "decide" and (e["output"] or {}).get("tool") == "append_pain_point"]
+    assert chosen and set(chosen) <= themes  # the agent's choices point at this campaign's own themes
+    sources = {s["id"] for s in world.get("/api/v1/resources", params={"campaign_id": cid}).json()}
+    assert set(events[0]["input"]["resource_ids"]) <= sources
 
 
 @needs_database

@@ -15,6 +15,7 @@ vi.mock('@/lib/api', () => ({
 
 import { auditSteps, clip } from '@/lib/runAudit'
 import { RunDetails } from './RunDetails'
+import recorded from '../../../../../backend/data/demo/recorded_run.json'
 
 const long = `${'A line of the prompt.\n'.repeat(60)}end`
 const event = (node: string, status: string, over = {}) => ({
@@ -96,5 +97,22 @@ describe('run audit helpers', () => {
     expect(steps.map((s) => s.node)).toEqual(['extract', 'score'])
     expect(steps[0].input).toContain('"text": "hello"')
     expect(steps[1].model).toBeNull()
+  })
+
+  it("shows the demo's recorded run: every pipeline step and each close call with the tool the agent called", async () => {
+    const events = recorded.events.map((e) => ({ ...e, created_at: '2026-01-01T00:00:00Z' }))
+    http.GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/runs') return { data: [runs[0]] }
+      return { data: { run_id: 'r2', status: 'done', tokens: 1, events } }
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><RunDetails campaignId="c1" workflowId="w1" nodeId="n1" /></QueryClientProvider>)
+    const section = await screen.findByRole('region', { name: 'Run details' })
+    for (const label of ['Choosing sources', 'Reading sources for pain points', 'Grouping into themes', 'Scoring impact', 'Drafting the roadmap']) {
+      expect((await within(section).findAllByText(label)).length).toBeGreaterThan(0)
+    }
+    const closeCalls = within(section).getAllByText('Settling close calls')
+    expect(closeCalls.length).toBe(recorded.events.filter((e) => e.node === 'decide').length)
+    expect(within(section).getAllByText(/"tool": "append_pain_point"/).length).toBeGreaterThan(0)
   })
 })
