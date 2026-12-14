@@ -9,12 +9,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ai_pipeline import chat as chat_logic
+from ai_pipeline import chat_agent
 from ai_pipeline.embedder import embed_texts
+from ai_pipeline.narrative import only_known_numbers
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.retrieval import Hit, hybrid_search
 from ai_pipeline.telemetry import record_completion
+from app.api.chat_tools import CampaignTools
 from app.api.common import require_campaign
 from app.core.auth import AuthUser, current_user
+from app.core.config import get_settings
 from app.core.database import user_tx
 from app.core.rate_limit import limited
 from app.core.language import detect_language
@@ -25,6 +29,10 @@ router = APIRouter(prefix="/api/v1", tags=["chat"])
 
 CONTEXT_CHUNKS = 6  # passages sent to the model
 SNIPPET_CHARS = 300
+NUMBERS_NOTE = (
+    "Your answer states a figure that is not in the data or the sources. Reply again in the same JSON format, using only "
+    "numbers that appear in them, with no new totals or percentages."
+)
 MIN_CHARS_TO_DETECT_LANGUAGE = 60  # language detection on a short question is a coin toss ("Why does login fail?" reads as Welsh)
 
 
@@ -51,9 +59,9 @@ def embed_query(text: str) -> list[float]:
     return embed_texts([text], task_type="RETRIEVAL_QUERY")[0]
 
 
-def call_llm(messages: list[dict], language: str | None) -> Completion:
-    """The model call for a chat turn; tests replace this."""
-    return complete(messages, chain_for(language), max_tokens=900)
+def call_llm(messages: list[dict], language: str | None, tools: list[dict] | None = None) -> Completion:
+    """The model call for a chat turn, with tools the model may call instead of answering; tests replace this."""
+    return complete(messages, chain_for(language), max_tokens=900, json_mode=tools is None, tools=tools)
 
 
 def _retrieve(user_id: UUID, campaign_id: UUID, text: str, source_ids, limit: int) -> tuple[list[Hit], bool]:
@@ -112,6 +120,13 @@ class CitationOut(BaseModel):
     verified: bool  # the offsets point at the quoted words, not just the retrieved passage
 
 
+class ToolUseOut(BaseModel):
+    tool: str  # search_sources | theme_stats | list_pain_points | segment_breakdown | get_roadmap | open_source
+    arguments: dict
+    ok: bool  # False when the call was refused (a bad argument) or failed
+    cached: bool  # the same call was made earlier in this answer, so its result was reused
+
+
 class AskedGroupOut(BaseModel):
     persona: str
     segment: str
@@ -131,6 +146,8 @@ class ChatOut(BaseModel):
     fallbacks: list[str]  # models that failed before the one that answered, e.g. "groq-fast: HTTP 429"
     retried: bool  # the first reply could not be grounded, so the model was asked once more
     keyword_only: bool = False  # the question could not be embedded, so passages were found by exact words only
+    tools_used: list[ToolUseOut] = []  # what the model looked up before answering, in order
+    data_used: list[str] = []  # the tools whose computed data the answer relies on (shown as "from campaign data")
 
 
 class SearchHitOut(BaseModel):
@@ -167,6 +184,13 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
     if not hits:
         return {**base, "answer": None, "refused": True, "reason": "no_sources", "message": refusal, "citations": []}
 
+    if get_settings().chat_tools and not persona and not req.source_ids:
+        # Tools see the whole campaign, so a narrowed question (a persona, or the context checklist) keeps the plain path.
+        try:
+            return _answer_with_tools(req, user, hits, base)
+        except AllProvidersFailed as exc:
+            logger.warning("Chat with tools unavailable, answering from the first search only: %s", exc)
+
     messages = chat_logic.build_messages(req.question, hits, [t.model_dump() for t in req.history], persona)
     try:
         completion = call_llm(messages, question_language(req.question))
@@ -196,6 +220,55 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
         "answer": result.answer, "refused": result.refused, "reason": result.reason,
         "message": refusal if result.refused else None,
         "citations": [asdict(c) for c in result.citations],
+    }
+
+
+def _check(text: str, tools: CampaignTools, question: str) -> tuple[chat_logic.ChatResult, bool]:
+    """The checked answer, and whether it was turned down for a figure that is not in the data or the sources."""
+    result = chat_logic.parse_answer(text, tools.hits, len(tools.data))
+    if result.refused or not result.data:
+        return result, False
+    plain = chat_logic._MARKER.sub("", result.answer)
+    if only_known_numbers(plain, [tools.data, [h.content for h in tools.hits], question]):
+        return result, False
+    return chat_logic.ChatResult(None, reason="ungrounded"), True
+
+
+def _answer_with_tools(req: ChatRequest, user: AuthUser, hits: list[Hit], base: dict) -> dict:
+    """The chat agent: look things up with tools, then answer with checked citations. Raises AllProvidersFailed."""
+    language = question_language(req.question)
+    tools = CampaignTools(user.id, req.campaign_id, lambda text, only, limit: _retrieve(user.id, req.campaign_id, text, only, limit)[0], hits)
+    messages = chat_agent.build_messages(req.question, hits, [t.model_dump() for t in req.history])
+    run = chat_agent.run(messages, tools, lambda m, t: call_llm(m, language, tools=t),
+                         max_steps=get_settings().chat_tool_max_steps, on_completion=lambda c: _record(user.id, req.campaign_id, c))
+    completion, completions = run.completion, list(run.completions)
+    result, bad_figure = _check(completion.text, tools, req.question)
+    retried = False
+    if result.reason == "ungrounded":
+        note = NUMBERS_NOTE if bad_figure else chat_logic.RETRY_NOTE
+        retry = chat_agent.plain_messages(run.messages) + [{"role": "assistant", "content": completion.text}, {"role": "user", "content": note}]
+        try:
+            again = call_llm(retry, language)
+        except AllProvidersFailed:
+            again = None
+        if again is not None:
+            _record(user.id, req.campaign_id, again)
+            completions.append(again)
+            retried = True
+            second, _ = _check(again.text, tools, req.question)
+            if not second.refused:
+                completion, result = again, second
+    for citation in result.citations:
+        citation.chunk_id = str(tools.chunk_for(citation.n, citation.start_offset))
+    return {
+        **base, "retrieved": [_describe(n, h) for n, h in enumerate(tools.hits, start=1)],
+        "model": f"{completion.provider}:{completion.model}", "tokens": sum(c.total_tokens for c in completions),
+        "latency_ms": sum(c.latency_ms for c in completions), "fallbacks": [f for c in completions for f in c.failed_before],
+        "retried": retried, "answer": result.answer, "refused": result.refused, "reason": result.reason,
+        "message": chat_logic.REFUSAL if result.refused else None,
+        "citations": [asdict(c) for c in result.citations],
+        "tools_used": [asdict(u) for u in run.uses],
+        "data_used": list(dict.fromkeys(tools.data[n - 1]["tool"] for n in result.data)),
     }
 
 

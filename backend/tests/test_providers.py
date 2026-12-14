@@ -223,6 +223,16 @@ def test_tools_are_sent_and_tool_calls_are_returned(net):
     assert (call.id, call.name, call.arguments) == ("c1", "create_new_theme", {"label": "Slow export"})
 
 
+def test_extra_content_on_a_tool_call_is_kept_so_it_can_be_sent_back(net):
+    # Gemini signs each tool call and refuses the next turn without the signature.
+    reply = tool_reply(("c1", "create_new_theme", "{}"))
+    body = reply.json()
+    body["choices"][0]["message"]["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "sig"}}
+    net({"groq": [httpx.Response(200, json=body)]})
+    call = p.complete(MESSAGES, ["groq-fast"], settings=settings(), tools=TOOLS).tool_calls[0]
+    assert call.extra == {"google": {"thought_signature": "sig"}}
+
+
 def test_bad_tool_arguments_become_an_empty_dict_but_keep_the_raw_text(net):
     net({"groq": [tool_reply(("c1", "create_new_theme", "{not json"), ("c2", "create_new_theme", "[1, 2]"))]})
     calls = p.complete(MESSAGES, ["groq-fast"], settings=settings(), tools=TOOLS).tool_calls
@@ -233,6 +243,24 @@ def test_gemini_json_mode_is_not_sent_together_with_tools(net):
     fake = net({"googleapis": [tool_reply(("c1", "create_new_theme", "{}"))]})
     p.complete(MESSAGES, ["gemini"], settings=settings(), tools=TOOLS)
     assert "response_format" not in fake.calls[0][1] and "tools" in fake.calls[0][1]
+
+
+def test_earlier_tool_calls_are_fitted_to_each_provider(net):
+    signed = {"google": {"thought_signature": "sig"}}
+    history = [*MESSAGES,
+               {"role": "assistant", "content": None, "tool_calls": [
+                   {"id": "fc_1", "type": "function", "function": {"name": "create_new_theme", "arguments": "{}"}},
+                   {"id": "c2", "type": "function", "function": {"name": "create_new_theme", "arguments": "{}"},
+                    "extra_content": signed}]},
+               {"role": "tool", "tool_call_id": "fc_1", "content": "ok"}, {"role": "tool", "tool_call_id": "c2", "content": "ok"}]
+    fake = net({"googleapis": [reply("ok")], "groq": [reply("ok")]})
+    p.complete(history, ["gemini"], settings=settings(), tools=TOOLS)
+    p.complete(history, ["groq-fast"], settings=settings(), tools=TOOLS)
+    to_gemini, to_groq = (call[1]["messages"][len(MESSAGES)]["tool_calls"] for call in fake.calls)
+    # Gemini refuses an unsigned call even when another provider made it, so that one gets the placeholder.
+    assert [c["extra_content"] for c in to_gemini] == [p.FOREIGN_SIGNATURE, signed]
+    assert all("extra_content" not in c for c in to_groq)
+    assert "extra_content" not in history[len(MESSAGES)]["tool_calls"][0]  # the caller's history is left alone
 
 
 def test_no_tools_means_no_tool_fields(net):

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     cluster_join_similarity: float = 0.90
     cluster_new_similarity: float = 0.81
     cluster_agent_max_steps: int = 4
+    # Chat may call read-only tools over the campaign (counts, rankings, the roadmap) before it answers.
+    chat_tools: bool = True
+    chat_tool_max_steps: int = 5
 
     # Per-user rate limits (see app/core/rate_limit.py). RATE_LIMITS overrides single buckets, e.g. {"chat": [30, 600]}
     # as [per minute, per day].
