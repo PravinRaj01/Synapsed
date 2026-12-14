@@ -9,6 +9,7 @@ How well Synapsed's chat finds the right customer evidence, whether its answers 
 | Does the hybrid search beat vector search alone? | Yes on the demo campaign: right source first 85% of the time against 70%, MRR 0.90 against 0.79 (53 questions with an answer, run of 2026-12-14). Paraphrased questions: 8 of 8 first against 5 of 8. | [Retrieval quality](#retrieval-quality-demo-campaign) |
 | Does it hold on a larger, messier corpus? | Not at first. On 361 passages from 60 software READMEs the hybrid lost to vector alone (76% against 82%), because common words matched everything. Keyword search now uses only words that are rare in the campaign, which brought the hybrid to 78-81% with 93-94% in the top 6. | [Larger corpus](#larger-corpus-and-the-rare-word-fix) |
 | Do answers cite real evidence? | 10 of 10 answerable questions answered, 10 of 10 cited an expected source, 30 of 30 citations matched the source's exact words, 5 of 5 questions with no answer in the sources refused. | [Grounding](#grounding) |
+| Do tools help with counts, segments and the roadmap? | Yes: 19 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions. Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 27 of 30 times; answers cost about 4 to 5 times the tokens. The usual grounding questions did not get worse. | [Chat with tools](#chat-with-tools) |
 | Can a source take over the chat? | Before the fix, 12 of 16 runs obeyed an instruction hidden in a source. After fencing each source and adding one rule, 0 of 12. | [Prompt injection](#prompt-injection) |
 | Does search stay fast at scale? | On a copy with 20,165 passages in 33 campaigns, keyword search for a 10,000-source campaign went from 493 ms to 27 ms (median), and the vector search for a mid-sized campaign went from 13% to 98% recall. | [Scale](#scale-20165-passages) |
 
@@ -21,6 +22,7 @@ Shipped because of these measurements: PR #234, #236, #238, #240, #246 and #260.
 | `eval_retrieval.py` | Rank of the first right source for 58 labelled questions on the demo campaign | None (cached vectors) |
 | `eval_bigcorpus.py` | The same, on 361 passages from 60 READMEs with 120 generated questions | Only to build the cache once |
 | `eval_grounding.py` | Whether the chat answers, refuses and cites correctly, through the app's real answer code | About 2 per question |
+| `eval_chat_tools.py` | Aggregate and grounding questions through the real chat route, with tools off and on: correct answers, tool choice, valid calls, tokens and time | About 1 per question without tools, 2 to 5 with them |
 | `eval_injection.py`, `eval_injection_extraction.py` | Whether instructions hidden in a source are obeyed | 1 per case |
 | `eval_pii.py` | Whether a lighter personal-detail scrubber finds exactly the same things, and what it saves | None |
 
@@ -101,6 +103,53 @@ Latest run, after the prompt-injection change (`grounding_fenced.json`):
 | Needed the retry | 0 of 15 |
 
 An earlier run found a real bug through this check: "What did support ticket 5130 say?" was refused because keyword search dropped digit-only words, so the ticket fell out of the top 6. Fixed in PR #234, after which it was answered and cited.
+
+## Chat with tools
+
+Since PR #315 the chat can look up campaign data with read-only tools (theme counts, the segment breakdown, the roadmap, pain-point filters, more searches) before it answers. `eval_chat_tools.py` sends questions through the real `/chat` route twice: with tools off (one search, then an answer, as before) and on.
+
+**Aggregate questions.** Ten questions about counts, segments and the roadmap, in `chat_tool_questions.json`. An answer is correct only when it contains every expected fact, for example "Enterprise" and "11" for the segment that raises export problems most. Every fact is checked against the demo's own data by `test_chat_tools_eval.py`, so none is taken on trust. Three runs of the ten questions in each mode, 2026-12-14 (`chat_tools1.json`, `chat_tools_agg2.json`, `chat_tools_agg3.json`):
+
+| | Tools off | Tools on |
+|---|---|---|
+| Correct answers | 0 of 30 | 19 of 30 (7, 5 and 7 per run) |
+| Refused | 20 of 30 | 4 of 30 |
+| Right tool chosen, with valid arguments | (no tools) | 27 of 30 |
+| Tool calls with valid arguments | (no tools) | 45 of 48 |
+| Lookups per answer (median) | 0 | 1 to 1.5 |
+| Tokens per answer (median) | about 1,000 | about 4,400 to 5,300 |
+| Time per answer (median) | 1.3 to 1.6 s | 3.5 to 5.9 s |
+
+Without tools the chat either refused or made up a count from the few passages it read: "There are 16 distinct themes" (the campaign has 7), or "4" sources about bank connections (24 pain points from 18 sources). Every one of those answers cited real passages, so the citation check could not catch the invented figure. That gap is what the tools close.
+
+Where tools still missed, three questions account for most of it:
+
+| Question | What happened | Runs |
+|---|---|---|
+| "How many sources mention bank connections dropping?" | The model searched and counted the passages it got back ("Three sources...") instead of asking `theme_stats`, which says 18 | 3 of 3 |
+| "Which theme do Enterprise customers raise most often?" | Right theme, without the count, so it fails the strict rule that every fact must be stated | 3 of 3 |
+| "Why is Fix large report exports in the Now lane?" | Gemini Flash-Lite looked the item up and then returned an empty answer, so it was refused. When Groq answered, it was correct | 2 of 3 |
+
+The rest were one-off, all in one run: a reply that was not valid JSON, a correct segment without its figure, and an answer that cited neither a source nor the data, refused after the retry. Asked again on its own, Gemini answered the Now-lane question correctly three times out of three ("an ICE score of 540, with an impact of 10, a confidence of 9, and an ease of 6"), so it is model variance, not a wrong tool result.
+
+The scripted multi-step flow (roadmap, then a second lookup, then a verified quote) was followed in 0 of 3 runs: the model answered after the roadmap lookup alone, correctly in 1 of the 3.
+
+Three tool calls had invalid arguments: a segment called "Enterprise customer", and twice a roadmap filter by an item name ("bank feed alerts") instead of a theme. Each error went back to the model with the valid names, and it corrected the call within the next two steps.
+
+**The usual questions did not get worse.** The 15 grounding questions in one run in each mode (`chat_tools1.json`):
+
+| Check | Tools off | Tools on |
+|---|---|---|
+| Answerable questions answered | 10 of 11 | 10 of 11 |
+| Answers citing an expected source | 9 of 10 | 10 of 10 |
+| Citations matching the source's exact words | 26 of 26 | 25 of 25 |
+| Questions with no answer in the sources, refused | 4 of 4 | 4 of 4 |
+
+Each mode missed a different question: without tools, one reply was not valid JSON; with tools, the Malay question about the Android app was refused. The split is 11 and 4, not 10 and 5 as in [Grounding](#grounding), because that Android question was relabelled as answerable when the question set gained its "related" category. Most of these questions needed no lookup at all: tools were used on 3 of 15, all searches.
+
+**Cost.** A tool answer uses about 4 to 5 times the tokens and takes 2 to 4 seconds longer, because each lookup sends the conversation again. Searches are capped at 8 passages for that reason.
+
+Read these as indicative: three runs of ten questions on free-tier models, which fall back between providers when one is rate-limited.
 
 ## Prompt injection
 

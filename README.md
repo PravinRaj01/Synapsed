@@ -252,6 +252,17 @@ What the measurements changed:
 
 The chat's answers are checked through the real answer code: on 15 questions, 10 of 10 answerable ones were answered with a citation to an expected source, all 30 citations matched the source's exact words, and 5 of 5 questions with no answer were refused.
 
+Chat with tools, on 10 questions about counts, segments and the roadmap (three runs each, 2026-12-14):
+
+| | Tools off | Tools on |
+|---|---|---|
+| Correct answers | 0 of 30 | 19 of 30 |
+| Refused | 20 of 30 | 4 of 30 |
+| Right tool chosen, with valid arguments | (no tools) | 27 of 30 |
+| Tokens per answer (median) | about 1,000 | about 4,400 to 5,300 |
+
+Without tools the chat refused, or invented a count from the passages it read ("16 distinct themes" for a campaign with 7) while citing real quotes. The usual grounding questions did not get worse with tools. The misses, such as a count taken from search results instead of the theme data, are in the [full report](evals/results/RESULTS.md#chat-with-tools).
+
 ---
 
 ## Tech stack
