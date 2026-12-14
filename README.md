@@ -228,7 +228,7 @@ What the measurements changed:
 | Finding | Change |
 |---|---|
 | A question about "ticket 5130" was refused because keyword search dropped digit-only words | Keep numbers and search source titles (PR #234) |
-| On 361 passages from 60 READMEs the hybrid lost to vector alone (76% against 82% first place), because common words matched almost every passage | Keyword search uses only words that are rare in the campaign; the hybrid went to 78-81% with 94% in the top 6 (PR #240) |
+| On 361 passages from 60 READMEs the hybrid lost to vector alone (76% against 82% first place), because common words matched almost every passage | Keyword search uses only words that are rare in the campaign; the hybrid went to 78-81% with 93-94% in the top 6 (PR #240) |
 | With 20,165 passages, a mid-sized campaign got 13% recall from the vector index, and keyword search took 493 ms for a large campaign | Iterative index scan: 98% recall (PR #238). Text-search columns per campaign: 27 ms (PR #236) |
 | An instruction hidden in a source was obeyed in 12 of 16 runs | Each source is fenced in the prompt and marked as never an instruction: 0 of 12 (PR #246) |
 
