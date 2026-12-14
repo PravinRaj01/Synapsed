@@ -9,7 +9,7 @@ How well Synapsed's chat finds the right customer evidence, whether its answers 
 | Does the hybrid search beat vector search alone? | Yes on the demo campaign: right source first 85% of the time against 70%, MRR 0.90 against 0.79 (53 questions with an answer, run of 2026-12-14). Paraphrased questions: 8 of 8 first against 5 of 8. | [Retrieval quality](#retrieval-quality-demo-campaign) |
 | Does it hold on a larger, messier corpus? | Not at first. On 361 passages from 60 software READMEs the hybrid lost to vector alone (76% against 82%), because common words matched everything. Keyword search now uses only words that are rare in the campaign, which brought the hybrid to 78-81% with 93-94% in the top 6. | [Larger corpus](#larger-corpus-and-the-rare-word-fix) |
 | Do answers cite real evidence? | 10 of 10 answerable questions answered, 10 of 10 cited an expected source, 30 of 30 citations matched the source's exact words, 5 of 5 questions with no answer in the sources refused. | [Grounding](#grounding) |
-| Do tools help with counts, segments and the roadmap? | Yes: 28 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions (19 of 30 as first shipped, before the misses the eval found were fixed). Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 28 of 30 times; answers cost about 5 times the tokens. The usual grounding questions did not get worse. | [Chat with tools](#chat-with-tools) |
+| Do tools help with counts, segments and the roadmap? | Yes: 28 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions (19 of 30 as first shipped, before the misses the eval found were fixed). Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 28 of 30 times; answers cost about 5 times the tokens. The usual grounding questions did not get worse. With the five analysis tools added (11 in all), those questions held at 18 of 20 in two comparable runs and analysis questions went from 2 of 12 to 9 of 12. | [Chat with tools](#chat-with-tools) |
 | Can a source take over the chat? | Before the fix, 12 of 16 runs obeyed an instruction hidden in a source. After fencing each source and adding one rule, 0 of 12. | [Prompt injection](#prompt-injection) |
 | Does search stay fast at scale? | On a copy with 20,165 passages in 33 campaigns, keyword search for a 10,000-source campaign went from 493 ms to 27 ms (median), and the vector search for a mid-sized campaign went from 13% to 98% recall. | [Scale](#scale-20165-passages) |
 
@@ -164,6 +164,25 @@ Read these as indicative: three runs of ten questions on free-tier models, which
 - The prompt rule did not stop the model counting search results for "how many sources mention bank connections dropping?" (still 0 of 3). The same sentence inside the search result did: the model searched, read it, then asked `theme_stats` and answered 18, in 3 of 3 runs. Where an instruction sits mattered more than how it was worded.
 - The two misses left in the last step were the Now-lane question answered by SEA-LION with no lookup at all, so without the ICE score.
 - Grounding questions in the last step (`chat_tools_hint1.json`): 10 of 11 answered, 9 of 10 citing an expected source, 24 of 24 citations verified, 4 of 4 negatives refused. The one source miss (q23, Malay) cited two other sources about the same problem, as it did without tools. The Malay question about the Android app was refused in 2 of the 3 tools-mode grounding runs, while chat without tools answered it; that one is worth watching.
+
+**Six tools against eleven (PR for #323).** The analysis tools (`recent_changes`, `forecast_trend`, `what_if_weights`, `opportunity_matrix`, `campaign_health`) were added only if a longer tool list did not cost accuracy, because smaller models choose tools worse as the list grows. Six analysis questions joined the ten. Each question was asked with 6 tools and then with 11, one after the other, three times (`chat_tools_all1-3.json`). A forecast's figures move with the calendar, so for that question they are read from the forecast tool when the eval runs, not written in the file.
+
+Groq had reached its daily limit, so runs 1 and 2 were answered mostly by Gemini, and run 3, with Gemini rate-limited too, entirely by SEA-LION. Runs 1 and 2:
+
+| | 6 tools | 11 tools |
+|---|---|---|
+| The ten questions above, correct | 18 of 20 | 18 of 20 |
+| ...right tool chosen | 18 of 20 | 18 of 20 |
+| Analysis questions, correct | 2 of 12 | 9 of 12 |
+| ...right tool chosen | 2 of 12 | 11 of 12 |
+| Tool calls with valid arguments | 50 of 51 | 37 of 37 |
+| Tokens per answer (median) | about 5,000 to 5,600 | about 5,900 to 6,100 |
+
+Accuracy on the first ten held, and the analysis questions went from mostly refused to mostly right. So the analysis tools are on by default (`CHAT_ANALYSIS_TOOLS`), at the price of about 600 to 900 more tokens an answer for the longer tool list. The grounding questions in run 1 did not get worse: with 11 tools, 11 of 11 answered, 10 of 11 citing an expected source, 24 of 24 citations verified, 4 of 4 negatives refused (with 6: 10 of 11, 9 of 10, 24 of 24, 4 of 4).
+
+What the analysis answers looked like: the forecast was called an estimate and given with its weekly range ("estimated at 5.74 (range 3.56 to 7.91)"), and the what-if named the theme that would move to first. Misses with 11 tools in runs 1 and 2: "How healthy is this campaign?" was refused as ungrounded twice, after a correct `campaign_health` lookup; it could not be reproduced afterwards because the providers were rate-limited, so it stays open. And once SEA-LION answered the critical-count question without any lookup.
+
+Run 3 shows a limit of the free tiers rather than of the tool list. SEA-LION, the last model in the chain, made no lookup in 23 of 32 answers, so with 6 tools only 2 of the ten were right (6 of 10 with 11). In a separate check, SEA-LION also wrote a health score of 72 and cited it as campaign data without calling any tool; the answer check refused it, because no data had been looked up. When Groq and Gemini are both rate-limited, chat with tools is closer to chat without them.
 
 ## Prompt injection
 

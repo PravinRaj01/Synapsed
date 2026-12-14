@@ -46,6 +46,11 @@ const TOOL_WORDS: Record<string, [string, string]> = {
   segment_breakdown: ['segment breakdown', 'segment breakdowns'],
   get_roadmap: ['roadmap', 'roadmap lookups'],
   open_source: ['full source', 'full sources'],
+  recent_changes: ['recent changes', 'recent changes lookups'],
+  forecast_trend: ['forecast', 'forecasts'],
+  what_if_weights: ['what-if', 'what-ifs'],
+  opportunity_matrix: ['opportunity matrix', 'opportunity matrix lookups'],
+  campaign_health: ['health score', 'health score lookups'],
 }
 
 /** A tool's name in words: "segment breakdown", or "2 searches" for several. */

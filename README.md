@@ -261,7 +261,7 @@ Chat with tools, on 10 questions about counts, segments and the roadmap (three r
 | Right tool chosen, with valid arguments | (no tools) | 28 of 30 |
 | Tokens per answer (median) | about 1,000 | about 4,900 |
 
-Without tools the chat refused, or invented a count from the passages it read ("16 distinct themes" for a campaign with 7) while citing real quotes. The usual grounding questions did not get worse with tools. As first shipped, tools got 19 of 30; the eval showed why (counting search results instead of reading the theme data, answers without their figure, empty answers after a lookup), and the fixes are measured step by step in the [full report](evals/results/RESULTS.md#chat-with-tools).
+Without tools the chat refused, or invented a count from the passages it read ("16 distinct themes" for a campaign with 7) while citing real quotes. The usual grounding questions did not get worse with tools. As first shipped, tools got 19 of 30; the eval showed why (counting search results instead of reading the theme data, answers without their figure, empty answers after a lookup), and the fixes are measured step by step in the [full report](evals/results/RESULTS.md#chat-with-tools). Adding five analysis tools (forecast, what-if, recent changes, opportunity matrix, health score) kept those questions at 18 of 20 in two comparable runs, and took six analysis questions from 2 of 12 to 9 of 12.
 
 ---
 
@@ -337,6 +337,7 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `MAX_UPLOAD_MB`, `ANALYZE_BATCH_SIZE`, `ANALYZE_STALE_MINUTES` | No | Upload and batch limits, and how long a run may go without finishing before it counts as dead |
 | `CLUSTER_JOIN_SIMILARITY`, `CLUSTER_NEW_SIMILARITY`, `CLUSTER_AGENT_MAX_STEPS` | No | When a pain point joins a theme, starts a new one, or is left to the agent, and how many steps the agent gets |
 | `CHAT_TOOLS`, `CHAT_TOOL_MAX_STEPS` | No | Whether chat may look up counts, rankings and the roadmap before it answers (on by default), and how many lookup rounds it gets |
+| `CHAT_ANALYSIS_TOOLS` | No | Whether chat may also use the forecast, what-if, recent changes, opportunity matrix and health score (on by default) |
 | `RATE_LIMIT_ENABLED`, `RATE_LIMITS` | No | Per-user rate limits; `RATE_LIMITS` overrides single buckets as JSON, for example `{"chat": [30, 600]}` (per minute, per day) |
 | `GITHUB_TOKEN` | No | A token with no scopes, for GitHub issues as a source; raises GitHub's limit from about 60 to 5,000 requests an hour |
 | `PUBLIC_API_URL` | Deployed only | The API's public address, used for the unsubscribe link in the weekly email |
@@ -449,7 +450,7 @@ The privacy policy and terms are part of the app, at `/privacy` and `/terms` (so
 
 ## Limitations
 
-- **Free tiers.** Analysis runs in batches and is rate limited because the model providers' free plans are the budget. A large backlog takes several batches.
+- **Free tiers.** Analysis runs in batches and is rate limited because the model providers' free plans are the budget. A large backlog takes several batches. When Groq and Gemini are both rate-limited, chat falls back to SEA-LION, which rarely uses the lookup tools, so counts and roadmap questions are answered less well until the limits reset.
 - **Hosting.** The API runs on Vercel Hobby, which allows 4 hours of active CPU a month, 300 seconds a request and scales to zero, so the first request after a pause takes about 10 seconds. Hobby is for non-commercial use.
 - **Scrubbing is best effort.** Names, emails and phone numbers are found by a model and a regex pass, so some personal details can be missed. Check sources before approving them.
 - **Estimates are estimates.** The forecast refuses to run on fewer than 4 complete weeks of data, and themes are only flagged as changed when there are at least two earlier weeks to compare against.

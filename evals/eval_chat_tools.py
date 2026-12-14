@@ -7,6 +7,8 @@ Two question sets go through both modes, `search` (CHAT_TOOLS off: one search, t
 - the aggregate questions in chat_tool_questions.json (counts, segments, the roadmap). An answer is correct when every
   expected fact is in it. The tool choice is right when one of the question's tools was called with valid arguments.
 - the 15 grounding questions of eval_grounding.py, to check that tools do not make ordinary answers worse.
+Mode `tools_all` also offers the analysis tools (CHAT_ANALYSIS_TOOLS), to see whether a longer tool list costs accuracy
+on the same questions; the questions marked `analysis` in the file need those tools.
 The workspace is created for the run and always deleted.
 """
 
@@ -26,6 +28,7 @@ import psycopg  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.api import chat as chat_api  # noqa: E402
+from app.api.chat_tools import CampaignTools  # noqa: E402
 from app.core import database  # noqa: E402
 from app.core.auth import AuthUser, current_user  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
@@ -36,7 +39,7 @@ from eval_grounding import DEFAULT_IDS as GROUNDING_IDS  # noqa: E402
 from eval_retrieval import resource_keys  # noqa: E402
 
 QUESTIONS = HERE / "chat_tool_questions.json"
-MODES = ("search", "tools")
+MODES = ("search", "tools", "tools_all")
 
 
 def load_aggregate() -> list[dict]:
@@ -57,6 +60,27 @@ def facts_found(answer: str | None, facts: list[list[str]]) -> list[bool]:
         s = _plain(spelling)
         return bool(re.search(rf"(?<![\d.]){re.escape(s)}(?![\d]|\.\d)", text)) if s[0].isdigit() else s in text
     return [any(has(s) for s in fact) for fact in facts]
+
+
+def _at(data, path: str):
+    for part in path.split("."):
+        data = data[int(part)] if isinstance(data, list) else data[part]
+    return data
+
+
+def _spellings(value) -> list[str]:
+    if isinstance(value, (int, float)):
+        return sorted({f"{value:g}", f"{value:.1f}", str(round(value))})
+    return [str(value)]
+
+
+def resolve_facts(q: dict, tools: CampaignTools) -> list[list[str]]:
+    """The question's facts, plus those read now from its proof tool (figures that move with the calendar)."""
+    if not q.get("fact_paths"):
+        return q["facts"]
+    output = json.loads(tools.run(q["proof"]["tool"], q["proof"]["arguments"]))
+    extra = [[s for path in alternatives.split("|") for s in _spellings(_at(output, path))] for alternatives in q["fact_paths"]]
+    return q["facts"] + extra
 
 
 def tool_choice_right(uses: list[dict], tools: list[str]) -> bool:
@@ -93,11 +117,14 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
             campaign = conn.execute("insert into campaigns (workspace_id, name) values (%s, 'Eval') returning id", (workspace,)).fetchone()["id"]
             load_demo(conn, campaign)
             keys = {str(k): v for k, v in resource_keys(conn, campaign).items()}
+        proof = CampaignTools(who, campaign, lambda *a: [], [], analysis=True)
+        facts = {q["id"]: resolve_facts(q, proof) for q in aggregate}
         cases = [("aggregate", q) for q in aggregate] + [("grounding", {**grounding[i], "id": i}) for i in grounding_ids]
         with TestClient(app) as client:
             for kind, q in cases:
                 for mode in modes:
-                    settings.chat_tools = mode == "tools"
+                    settings.chat_tools = mode != "search"
+                    settings.chat_analysis_tools = mode == "tools_all"
                     started = time.monotonic()
                     r = client.post("/api/v1/chat", json={"campaign_id": str(campaign), "question": q["question"]})
                     wall_ms = int((time.monotonic() - started) * 1000)
@@ -110,7 +137,9 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
                         "citations": [{"n": c["n"], "verified": c["verified"], "source": keys.get(c["resource_id"])} for c in out.get("citations", [])],
                     }
                     if kind == "aggregate":
-                        row["facts"] = facts_found(row["answer"], q["facts"])
+                        row["analysis"] = bool(q.get("analysis"))
+                        row["expected_facts"] = facts[q["id"]]
+                        row["facts"] = facts_found(row["answer"], facts[q["id"]])
                         row["correct"] = not row["refused"] and all(row["facts"])
                         row["tool_right"] = tool_choice_right(row["tools_used"], q["tools"])
                         if q.get("flow"):
@@ -120,7 +149,7 @@ def run(modes: list[str], aggregate_ids: list[str] | None, grounding_ids: list[s
                         row["expected"] = q["expected"]
                         verdict = "REFUSED" if row["refused"] else "answered"
                     rows.append(row)
-                    print(f"{q['id']} {mode:<6} {verdict:<8} {row['reason'] or '':<14} lookups={[u['tool'] for u in row['tools_used']]} "
+                    print(f"{q['id']} {mode:<9} {verdict:<8} {row['reason'] or '':<14} lookups={[u['tool'] for u in row['tools_used']]} "
                           f"tokens={row['tokens']} {wall_ms} ms")
                     time.sleep(pause)
     finally:
@@ -139,7 +168,8 @@ def rescore(rows: list[dict]) -> list[dict]:
     for row in rows:
         q = questions.get(row["id"]) if row["kind"] == "aggregate" else None
         if q:
-            row["facts"] = facts_found(row["answer"], q["facts"])
+            row["analysis"] = bool(q.get("analysis"))
+            row["facts"] = facts_found(row["answer"], row.get("expected_facts") or q["facts"])
             row["correct"] = not row["refused"] and all(row["facts"])
             row["tool_right"] = tool_choice_right(row["tools_used"], q["tools"])
             if q.get("flow"):
@@ -155,12 +185,14 @@ def _median(values: list[int]) -> int:
 def summarise(rows: list[dict]) -> dict:
     report = {}
     for mode in sorted({r["mode"] for r in rows}):
-        agg = [r for r in rows if r["mode"] == mode and r["kind"] == "aggregate"]
+        mine = [r for r in rows if r["mode"] == mode and r["kind"] == "aggregate"]
+        agg = [r for r in mine if not r.get("analysis")]
+        ana = [r for r in mine if r.get("analysis")]
         grd = [r for r in rows if r["mode"] == mode and r["kind"] == "grounding"]
         pos, neg = [r for r in grd if r["expected"]], [r for r in grd if not r["expected"]]
         answered = [r for r in pos if not r["refused"]]
         cites = [c for r in answered for c in r["citations"]]
-        calls = [u for r in agg + grd for u in r["tools_used"]]
+        calls = [u for r in mine + grd for u in r["tools_used"]]
         flows = [r["flow"] for r in agg if "flow" in r]
         report[mode] = {
             "aggregate_correct": (sum(r["correct"] for r in agg), len(agg)),
@@ -168,13 +200,16 @@ def summarise(rows: list[dict]) -> dict:
             "tool_choice_right": (sum(r["tool_right"] for r in agg), len(agg)),
             "tool_calls_valid": (sum(u["ok"] for u in calls), len(calls)),
             "flow_followed": (sum(flows), len(flows)),
+            "analysis_correct": (sum(r["correct"] for r in ana), len(ana)),
+            "analysis_refused": (sum(r["refused"] for r in ana), len(ana)),
+            "analysis_tool_right": (sum(r["tool_right"] for r in ana), len(ana)),
             "grounding_answered": (len(answered), len(pos)),
             "grounding_cited_expected": (sum(bool({c["source"] for c in r["citations"]} & set(r["expected"])) for r in answered), len(answered)),
             "grounding_verified": (sum(c["verified"] for c in cites), len(cites)),
             "grounding_refused_negatives": (sum(r["refused"] for r in neg), len(neg)),
-            "lookups_per_answer_median": _median([len(r["tools_used"]) for r in agg + grd]),
-            "tokens_median": _median([r["tokens"] for r in agg + grd if r["tokens"]]),
-            "seconds_median": round(_median([r["wall_ms"] for r in agg + grd]) / 1000, 1),
+            "lookups_per_answer_median": _median([len(r["tools_used"]) for r in mine + grd]),
+            "tokens_median": _median([r["tokens"] for r in mine + grd if r["tokens"]]),
+            "seconds_median": round(_median([r["wall_ms"] for r in mine + grd]) / 1000, 1),
         }
     print("\n=== CHAT TOOLS SUMMARY ===")
     for mode, numbers in report.items():

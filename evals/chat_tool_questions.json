@@ -1,5 +1,5 @@
 {
-  "about": "Aggregate questions on the demo campaign. An answer is correct when every fact appears in it (any one spelling of each). `proof` is the tool call whose output contains every fact; test_chat_tools_eval.py checks that against the demo, so no fact is taken on trust. `tools` are the tools that can answer the question; the choice counts as right when one of them is called with valid arguments.",
+  "about": "Aggregate questions on the demo campaign. An answer is correct when every fact appears in it (any one spelling of each). `proof` is the tool call whose output contains every fact; test_chat_tools_eval.py checks that against the demo, so no fact is taken on trust. `tools` are the tools that can answer the question; the choice counts as right when one of them is called with valid arguments. Questions marked `analysis` need the analysis tools (CHAT_ANALYSIS_TOOLS). `fact_paths` are facts read from the proof tool's output when the eval runs, for figures that move with the calendar (a forecast's weeks); each path's alternatives are separated by |.",
   "questions": [
     {
       "id": "a01",
@@ -71,6 +71,55 @@
       "facts": [["540"]],
       "proof": {"tool": "get_roadmap", "arguments": {"lane": "now"}},
       "flow": {"first": "get_roadmap", "then_any": ["theme_stats", "segment_breakdown", "search_sources", "list_pain_points"], "verified_citation": true}
+    },
+    {
+      "id": "b01",
+      "analysis": true,
+      "question": "What changed in the last week?",
+      "tools": ["recent_changes"],
+      "facts": [["dashboard"], ["export"]],
+      "proof": {"tool": "recent_changes", "arguments": {}}
+    },
+    {
+      "id": "b02",
+      "analysis": true,
+      "question": "What does the forecast say for the bank matching problem over the next few weeks?",
+      "tools": ["forecast_trend"],
+      "facts": [["estimate"]],
+      "fact_paths": ["forecast.0.estimate|forecast.0.low|forecast.0.high|forecast.1.estimate|forecast.2.estimate|forecast.3.estimate"],
+      "proof": {"tool": "forecast_trend", "arguments": {"theme": "Bank matching is unreliable"}}
+    },
+    {
+      "id": "b03",
+      "analysis": true,
+      "question": "If the Enterprise segment's weight were 6 instead of 3, which theme would rank first?",
+      "tools": ["what_if_weights"],
+      "facts": [["export"]],
+      "proof": {"tool": "what_if_weights", "arguments": {"weights": [{"segment": "Enterprise", "weight": 6}]}}
+    },
+    {
+      "id": "b04",
+      "analysis": true,
+      "question": "Which themes are in the lower impact, less frequent quadrant of the opportunity matrix?",
+      "tools": ["opportunity_matrix"],
+      "facts": [["invoice templates"], ["dashboard"]],
+      "proof": {"tool": "opportunity_matrix", "arguments": {}}
+    },
+    {
+      "id": "b05",
+      "analysis": true,
+      "question": "How healthy is this campaign?",
+      "tools": ["campaign_health"],
+      "facts": [["46"], ["at risk"]],
+      "proof": {"tool": "campaign_health", "arguments": {}}
+    },
+    {
+      "id": "b06",
+      "analysis": true,
+      "question": "How many critical pain points are there in total, with severity 4 or 5?",
+      "tools": ["campaign_health", "list_pain_points"],
+      "facts": [["53"]],
+      "proof": {"tool": "campaign_health", "arguments": {}}
     }
   ]
 }
