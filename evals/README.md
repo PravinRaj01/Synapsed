@@ -6,7 +6,7 @@ Scripts that measure Synapsed's search and chat against labelled questions. The 
 |---|---|
 | `eval_retrieval.py` | Ranks the demo campaign's sources for 58 labelled questions with each search method, and reports hit@k and MRR overall and by question type |
 | `retrieval_questions.json` | The labelled questions: category, language, the question, and every demo source that answers it (empty for questions with no answer) |
-| `retrieval_variants.py` | The search methods compared: the app's own, the same with one list switched off, and an outside baseline |
+| `retrieval_variants.py` | The search methods compared: the app's own, the same with one list switched off, and the variations that were measured and not shipped |
 | `metrics.py` | hit@k, MRR and the summary for questions with no answer |
 | `build_eval_embeddings.py` | Embeds the questions once and caches them in `query_embeddings.json.gz`, so runs make no model calls |
 | `eval_bigcorpus.py` | The same comparison on 361 passages from 60 package READMEs, with 120 generated questions |

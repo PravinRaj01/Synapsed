@@ -2,15 +2,7 @@
 
 from dataclasses import dataclass, field
 
-SHORT_MESSAGE_CHARS = 40  # the portfolio borrows the previous question for messages shorter than this
 KS = (1, 3, 6, 8)
-
-
-def expanded_query(question: str, previous: str | None) -> str:
-    """The portfolio's _retrieval_query: a short follow-up borrows the previous user question."""
-    if len(question) >= SHORT_MESSAGE_CHARS or not previous:
-        return question
-    return f"{previous}\n{question}".strip()
 
 
 @dataclass

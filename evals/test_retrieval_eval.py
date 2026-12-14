@@ -20,7 +20,7 @@ from app.core import database  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.demo import load_definition, load_demo, text_key  # noqa: E402
 from build_eval_embeddings import load_cache, load_questions, wanted_texts  # noqa: E402
-from metrics import SHORT_MESSAGE_CHARS, Summary, expanded_query, negative_summary, outcome  # noqa: E402
+from metrics import Summary, negative_summary, outcome  # noqa: E402
 from retrieval_variants import VARIANTS, Query, keyword_query_fixed  # noqa: E402
 
 settings = get_settings()
@@ -54,13 +54,6 @@ def test_summary_rates_and_mrr():
 def test_negative_summary_counts_empty_results_and_averages_the_best_scores():
     r = negative_summary([0, 8, 8], [None, 0.6, 0.7])
     assert r["returned_nothing"] == 1 and r["items"] == 3 and r["mean_top_similarity"] == pytest.approx(0.65)
-
-
-def test_short_messages_borrow_the_previous_question_and_long_ones_do_not():
-    assert expanded_query("why?", "What about exports?") == "What about exports?\nwhy?"
-    assert expanded_query("why?", None) == "why?"
-    long = "x" * SHORT_MESSAGE_CHARS
-    assert expanded_query(long, "earlier") == long
 
 
 def test_keyword_query_fixed_keeps_ticket_numbers_but_still_blocks_syntax():
@@ -112,14 +105,12 @@ def test_variants_find_an_exact_ticket_number_and_stay_inside_the_campaign():
 
             question = next(q for q in load_questions() if q["id"] == "q10")  # "What did support ticket 5130 say?" -> r8
             text = question["question"]
-            query = Query(text, cache[text_key(text)], text, cache[text_key(text)])
-            for name in ("portfolio", "portfolio_keyword", "synapsed_fixed"):
+            query = Query(text, cache[text_key(text)])
+            for name in ("synapsed", "synapsed_keyword", "synapsed_fixed"):
                 results = VARIANTS[name](conn, first, query)
                 assert results, name
                 assert not {r.resource_id for r in results} & other_ids, f"{name} leaked another campaign"
                 assert keys[results[0].resource_id] == "r8", name
-            floor = VARIANTS["portfolio_vector"](conn, first, Query("zzz", [1.0] + [0.0] * 767, "zzz", [1.0] + [0.0] * 767))
-            assert floor == []  # a vector far from everything is cut by the 0.55 cosine floor
     finally:
         if workspace is not None:
             with psycopg.connect(settings.database_url_admin) as admin:

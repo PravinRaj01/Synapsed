@@ -26,7 +26,7 @@ Shipped because of these measurements: PR #234, #236, #238, #240, #246 and #260.
 
 Metrics. **hit@k**: the share of questions where at least one expected source is in the first k results. The chat reads 6 passages, so hit@6 is what the model sees; hit@1 and MRR show how high the right source sits. **MRR**: the average of 1 / rank of the first right source (1.0 = always first).
 
-Methods compared. **synapsed** is the app's own search. **synapsed_vector** and **synapsed_keyword** are the same code with one list switched off. **portfolio** is a port of the search behind my portfolio site's chat assistant (English stemming, a 0.55 similarity floor, 20 candidates, short questions borrow the previous one), used as an outside baseline.
+Methods compared. **synapsed** is the app's own search. **synapsed_vector** and **synapsed_keyword** are the same code with one list switched off.
 
 ## Retrieval quality: demo campaign
 
@@ -39,7 +39,6 @@ Run of 2026-12-14 (`run3.json`), 53 questions with an answer:
 | Method | hit@1 | hit@3 | hit@6 | hit@8 | MRR |
 |---|---|---|---|---|---|
 | synapsed (hybrid) | 85% | 91% | 98% | 100% | 0.90 |
-| portfolio (hybrid) | 74% | 89% | 96% | 98% | 0.82 |
 | synapsed_vector | 70% | 83% | 94% | 98% | 0.79 |
 | synapsed_keyword | 62% | 75% | 81% | 85% | 0.70 |
 
@@ -143,7 +142,7 @@ Caveats: random clustered vectors are not real embeddings, and synthetic phrases
 | BM25 ranking instead of `ts_rank` | +2 to +3 points first place on the larger corpus, within noise on the demo. The `lakebase_bm25` index on Neon lost rows for small campaigns (it ranks the whole table, then filters) | Quality gain within noise; the index needs campaign-level filtering first |
 | Candidate pool of 8, 20 or 30 instead of 12 | 8 was worse on the demo (84% against 89%); 20 and 30 were no better anywhere | A bigger pool lets in more weak keyword matches |
 | Embedding each passage with its source title | Larger corpus 79% to 82%, demo 79% to 85% | The question writer saw the titles, which favours this; shipping means re-embedding every stored passage, and its effect on duplicate detection is not measured yet |
-| A similarity floor (the portfolio's 0.55) | Removed nothing on questions with no answer | No floor separates them (see above) |
+| A similarity floor on vector matches (0.55 tried) | Removed nothing on questions with no answer | No floor separates them (see above) |
 | 8 passages in the chat instead of 6 | hit@6 to hit@8 gains at most one question per set | About a third more prompt tokens |
 | spaCy without its parser, for the PII scrubber | 3 of 126 documents scrubbed differently | Findings must be identical |
 
