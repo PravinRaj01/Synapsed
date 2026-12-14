@@ -13,7 +13,7 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
-import { auditSteps, clip } from '@/lib/runAudit'
+import { auditSteps, clip, groupSteps } from '@/lib/runAudit'
 import { RunDetails } from './RunDetails'
 import recorded from '../../../../../backend/data/demo/recorded_run.json'
 
@@ -99,7 +99,34 @@ describe('run audit helpers', () => {
     expect(steps[1].model).toBeNull()
   })
 
-  it("shows the demo's recorded run: every pipeline step and each close call with the tool the agent called", async () => {
+  it('groups repeated steps, and puts a stage without a start marker inside the stage still running', () => {
+    const shape = (events: unknown[]) => groupSteps(events as never).map((g) => [g.node, g.steps.length, g.inner.map((i) => [i.node, i.steps.length])])
+    expect(shape(recorded.events)).toEqual([
+      ['select', 1, []], ['extract', 5, []], ['embed', 1, []], ['cluster', 1, [['decide', 5]]],
+      ['name_themes', 1, []], ['score', 1, []], ['roadmap', 2, []],
+    ])
+    // A stage that comes after the open one has finished is its own row, not inside it.
+    expect(shape(detail('r1').events)).toEqual([['extract', 1, []], ['score', 1, []]])
+  })
+
+  it('marks a group failed when one of its steps failed', async () => {
+    http.GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/runs') return { data: [runs[0]] }
+      return { data: { run_id: 'r2', status: 'error', tokens: 1, events: [
+        event('extract', 'running'), event('extract', 'done', { model_used: 'm', tokens: 5 }), event('extract', 'error', { model_used: 'm', tokens: 3 }),
+      ] } }
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><RunDetails campaignId="c1" workflowId="w1" nodeId="n1" /></QueryClientProvider>)
+    const section = await screen.findByRole('region', { name: 'Run details' })
+    const row = (await within(section).findByText('Reading sources for pain points')).closest('li')!
+    expect(within(row).getByText('(2)')).toBeInTheDocument()
+    expect(within(row).getByText('2 model calls · 8 tokens')).toBeInTheDocument()
+    expect(within(row).getByText('1 of 2')).toBeInTheDocument()
+    expect(row.querySelector('summary')!.textContent).toContain('Failed')
+  })
+
+  it("shows the demo's recorded run in 7 rows: repeats grouped, each close call inside grouping with its tool call", async () => {
     const events = recorded.events.map((e) => ({ ...e, created_at: '2026-01-01T00:00:00Z' }))
     http.GET.mockImplementation(async (path: string) => {
       if (path === '/api/v1/runs') return { data: [runs[0]] }
@@ -111,8 +138,12 @@ describe('run audit helpers', () => {
     for (const label of ['Choosing sources', 'Reading sources for pain points', 'Grouping into themes', 'Scoring impact', 'Drafting the roadmap']) {
       expect((await within(section).findAllByText(label)).length).toBeGreaterThan(0)
     }
-    const closeCalls = within(section).getAllByText('Settling close calls')
-    expect(closeCalls.length).toBe(recorded.events.filter((e) => e.node === 'decide').length)
+    expect(section.querySelector(':scope > ol')!.children).toHaveLength(7)
+    const grouping = within(section).getByText('Grouping into themes').closest('li')!
+    const closeCalls = within(grouping).getByText('Settling close calls').closest('li')!
+    const decides = recorded.events.filter((e) => e.node === 'decide').length
+    expect(within(closeCalls).getByText(`(${decides})`)).toBeInTheDocument()
+    expect(within(closeCalls).getAllByText(new RegExp(`^\\d of ${decides}$`))).toHaveLength(decides)
     expect(within(section).getAllByText(/"tool": "append_pain_point"/).length).toBeGreaterThan(0)
   })
 })

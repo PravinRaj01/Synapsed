@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { StatusChip } from './NodeResult'
-import { auditSteps, clip, useNodeRuns, useRunDetail, type AuditStep } from '@/lib/runAudit'
+import { allSteps, clip, groupSteps, useNodeRuns, useRunDetail, type AuditStep, type StepGroup } from '@/lib/runAudit'
 
 function Block({ title, text }: { title: string; text: string }) {
   const [all, setAll] = useState(false)
@@ -16,23 +16,63 @@ function Block({ title, text }: { title: string; text: string }) {
   )
 }
 
-function Step({ step }: { step: AuditStep }) {
-  const facts = [step.model, step.tokens != null ? `${step.tokens.toLocaleString()} tokens` : null, step.time].filter(Boolean)
+function StepBody({ step }: { step: AuditStep }) {
+  const facts = [step.model, step.tokens ? `${step.tokens.toLocaleString()} tokens` : null, step.time].filter(Boolean)
   return (
-    <li className="rounded-inner bg-inner p-2.5">
+    <>
+      <p className="mt-1 text-[11px] text-muted">{facts.length ? facts.join(' · ') : 'No model was used in this step.'}</p>
+      <div className="mt-2 space-y-2">
+        {step.prompt && <Block title="Prompt" text={step.prompt} />}
+        {step.input && <Block title="Input" text={step.input} />}
+        {step.output && <Block title="Output" text={step.output} />}
+      </div>
+    </>
+  )
+}
+
+const rowStyle = (nested: boolean) => `rounded-inner p-2.5 ${nested ? 'border border-line bg-card' : 'bg-inner'}`
+
+function Row({ title, count, error, nested, children }: { title: string; count?: number; error: boolean; nested: boolean; children: React.ReactNode }) {
+  return (
+    <li className={rowStyle(nested)}>
       <details>
         <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs text-ink">
-          <span className="font-medium">{step.label}</span>
-          <StatusChip status={step.status === 'error' ? 'error' : 'done'} />
+          <span className="font-medium">{title}{count ? <span className="font-normal text-muted"> ({count})</span> : null}</span>
+          <StatusChip status={error ? 'error' : 'done'} />
         </summary>
-        <p className="mt-1 text-[11px] text-muted">{facts.length ? facts.join(' · ') : 'No model was used in this step.'}</p>
-        <div className="mt-2 space-y-2">
-          {step.prompt && <Block title="Prompt" text={step.prompt} />}
-          {step.input && <Block title="Input" text={step.input} />}
-          {step.output && <Block title="Output" text={step.output} />}
-        </div>
+        {children}
       </details>
     </li>
+  )
+}
+
+/**
+ * One stage of the run. A stage stored once is one step; a repeated stage (one event per model call) opens to its
+ * numbered steps; a stage that ran others inside it (grouping, with its close calls) lists them beneath its own step.
+ */
+function Group({ group, nested = false }: { group: StepGroup; nested?: boolean }) {
+  const steps = allSteps(group)
+  const error = steps.some((s) => s.status === 'error')
+  const n = group.steps.length
+  if (n === 1 && !group.inner.length) {
+    return <Row title={group.label} error={error} nested={nested}><StepBody step={group.steps[0]} /></Row>
+  }
+  const calls = steps.filter((s) => s.model).length
+  const tokens = steps.reduce((t, s) => t + (s.tokens ?? 0), 0)
+  return (
+    <Row title={group.label} count={n > 1 ? n : undefined} error={error} nested={nested}>
+      {n === 1 ? <StepBody step={group.steps[0]} /> : (
+        <p className="mt-1 text-[11px] text-muted">{calls === 1 ? '1 model call' : `${calls} model calls`} · {tokens.toLocaleString()} tokens</p>
+      )}
+      {n > 1 && (
+        <ol className="mt-2 space-y-1.5">
+          {group.steps.map((s, i) => <Row key={i} title={`${i + 1} of ${n}`} error={s.status === 'error'} nested><StepBody step={s} /></Row>)}
+        </ol>
+      )}
+      {group.inner.length > 0 && (
+        <ol className="mt-2 space-y-1.5">{group.inner.map((g, i) => <Group key={`${g.node}-${i}`} group={g} nested />)}</ol>
+      )}
+    </Row>
   )
 }
 
@@ -43,7 +83,7 @@ export function RunDetails({ campaignId, workflowId, nodeId }: { campaignId: str
   const runId = picked ?? runs.data?.[0]?.run_id ?? null
   const detail = useRunDetail(runId)
   if (!workflowId || runs.isLoading || !runs.data?.length) return null
-  const steps = detail.data ? auditSteps(detail.data.events) : []
+  const groups = detail.data ? groupSteps(detail.data.events) : []
   return (
     <section aria-label="Run details" className="space-y-2 rounded-inner border border-line p-3">
       <div className="flex items-center justify-between gap-2">
@@ -60,8 +100,8 @@ export function RunDetails({ campaignId, workflowId, nodeId }: { campaignId: str
       )}
       {detail.isLoading && <p className="text-xs text-muted">Loading…</p>}
       {detail.isError && <p role="alert" className="text-xs text-negative">{detail.error.message}</p>}
-      {detail.data && steps.length === 0 && <p className="text-xs text-muted">This run stored no step details.</p>}
-      <ol className="space-y-1.5">{steps.map((s, i) => <Step key={`${s.node}-${i}`} step={s} />)}</ol>
+      {detail.data && groups.length === 0 && <p className="text-xs text-muted">This run stored no step details.</p>}
+      <ol className="space-y-1.5">{groups.map((g, i) => <Group key={`${g.node}-${i}`} group={g} />)}</ol>
     </section>
   )
 }
