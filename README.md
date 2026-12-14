@@ -325,6 +325,7 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `GROQ_MODEL_FAST`, `GROQ_MODEL_WHISPER`, `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `SEALION_MODEL`, `LLM_CHAIN_EN`, `LLM_CHAIN_OTHER`, `LLM_MAX_WAIT_SECONDS` | No | Model names and provider order |
 | `MAX_UPLOAD_MB`, `ANALYZE_BATCH_SIZE`, `ANALYZE_STALE_MINUTES` | No | Upload and batch limits, and how long a run may go without finishing before it counts as dead |
 | `CLUSTER_JOIN_SIMILARITY`, `CLUSTER_NEW_SIMILARITY`, `CLUSTER_AGENT_MAX_STEPS` | No | When a pain point joins a theme, starts a new one, or is left to the agent, and how many steps the agent gets |
+| `CHAT_TOOLS`, `CHAT_TOOL_MAX_STEPS` | No | Whether chat may look up counts, rankings and the roadmap before it answers (on by default), and how many lookup rounds it gets |
 | `RATE_LIMIT_ENABLED`, `RATE_LIMITS` | No | Per-user rate limits; `RATE_LIMITS` overrides single buckets as JSON, for example `{"chat": [30, 600]}` (per minute, per day) |
 | `GITHUB_TOKEN` | No | A token with no scopes, for GitHub issues as a source; raises GitHub's limit from about 60 to 5,000 requests an hour |
 | `PUBLIC_API_URL` | Deployed only | The API's public address, used for the unsubscribe link in the weekly email |

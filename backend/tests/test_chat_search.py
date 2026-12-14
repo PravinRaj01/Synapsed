@@ -101,7 +101,7 @@ def test_a_citation_without_any_quote_is_still_listed_unverified():
 
 def test_markers_for_sources_that_do_not_exist_are_removed():
     r = cl.parse_answer(reply(answer="Login fails [1] and billing too [7] [0].", sources=[]), HITS)
-    assert r.answer == "Login fails [1] and billing too ." and [c.n for c in r.citations] == [1]
+    assert r.answer == "Login fails [1] and billing too." and [c.n for c in r.citations] == [1]
 
 
 def test_missing_inline_markers_are_added_when_the_listed_quotes_are_really_in_the_sources():
@@ -203,7 +203,7 @@ def fakes(world, monkeypatch):
         w.embed_calls.append(text)
         return state.vectors.get(text, vec(0))
 
-    def llm(messages, language):
+    def llm(messages, language, tools=None):
         w.llm_calls.append((messages, language))
         if isinstance(state.reply, Exception):
             raise state.reply
