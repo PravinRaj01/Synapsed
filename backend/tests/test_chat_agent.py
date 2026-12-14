@@ -133,6 +133,7 @@ def test_every_model_call_is_reported():
 def test_the_tool_rules_are_added_to_the_grounded_prompt():
     system = start()[0]["content"]
     assert system.startswith(cl.SYSTEM_PROMPT) and "[D1]" in system and "never calculate new totals" in system
+    assert "Never count passages" in system and "State the figures that support the answer" in system
 
 
 # ---------------------------------------------------------------- data markers in the answer check

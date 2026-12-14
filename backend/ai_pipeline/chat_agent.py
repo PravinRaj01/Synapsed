@@ -35,12 +35,15 @@ TOOL_RULES = """
 You can also look things up in this campaign with tools before you answer.
 - Questions about how many, which is most or least, rankings, customer segments, scores or the roadmap need campaign data:
   call the matching tool even when the sources above mention the topic, because a few passages are not a count.
+- How many sources or mentions something has comes from theme_stats or segment_breakdown. Never count passages from
+  the sources or from search_sources: they are a sample, not every mention.
 - Questions about what customers said can be answered from the sources above, or with search_sources for more.
 - search_sources finds more passages. They come back numbered like the sources above and are cited the same way, [n].
 - list_pain_points also returns quotes numbered as sources, cited [n].
 - theme_stats, list_pain_points, segment_breakdown and get_roadmap return computed campaign data numbered D1, D2 and so on.
   Facts from it count as stated: cite them inline as [D1] right after the claim. Do not put data in the "sources" list,
   which is only for numbered sources you quote. Use only numbers that appear in the data; never calculate new totals or percentages.
+  State the figures that support the answer (the count, share or score), not only the conclusion.
 - open_source shows more of a source you already have, by its number.
 - A tool result that starts with "error" says what to fix; try once more or answer without it.
 When you have what you need, reply with the JSON answer (no tool call). If neither the sources nor the data answer the
