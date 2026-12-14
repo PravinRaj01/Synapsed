@@ -3,16 +3,18 @@ import { useMutation } from '@tanstack/react-query'
 import { MessageSquareText, Send, ShieldAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { components } from '@/api/schema'
+import { DataNote, LookedUp } from '@/components/chat/Lookups'
 import { Button } from '@/components/ui/Button'
 import { api, unwrap } from '@/lib/api'
+import type { ToolUse } from '@/lib/chat'
+import { historyFor, type Turn } from '@/lib/chatHistory'
 import { cn } from '@/lib/cn'
 
 type Citation = components['schemas']['CitationOut']
-import { historyFor, type Turn } from '@/lib/chatHistory'
 
 type Message =
   | { role: 'user'; content: string }
-  | { role: 'assistant'; content: string; citations: Citation[]; refused: boolean }
+  | { role: 'assistant'; content: string; citations: Citation[]; refused: boolean; lookups: ToolUse[]; dataFrom: string[] }
   | { role: 'error'; content: string }
 
 const SUGGESTIONS = ['What are customers struggling with most?', 'Which problems affect enterprise customers?', 'What do people like about the product?']
@@ -40,7 +42,7 @@ export function QuickChat({ campaignId, disabled }: { campaignId: string | null 
     setQuestion('')
     try {
       const r = await ask.mutateAsync({ text: trimmed, history })
-      setMessages((m) => [...m, { role: 'assistant', content: r.refused ? (r.message ?? 'I could not find that in your sources.') : (r.answer ?? ''), citations: r.citations, refused: r.refused }])
+      setMessages((m) => [...m, { role: 'assistant', content: r.refused ? (r.message ?? 'I could not find that in your sources.') : (r.answer ?? ''), citations: r.citations, refused: r.refused, lookups: r.tools_used ?? [], dataFrom: r.data_used ?? [] }])
     } catch (e) {
       setMessages((m) => [...m, { role: 'error', content: e instanceof Error ? e.message : 'Something went wrong. Please try again.' }])
     }
@@ -69,7 +71,7 @@ export function QuickChat({ campaignId, disabled }: { campaignId: string | null 
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <div>
               <Dialog.Title className="text-base font-semibold text-ink">Ask your data</Dialog.Title>
-              <Dialog.Description className="text-xs text-muted">Answers come only from your approved sources, with the quote behind them.</Dialog.Description>
+              <Dialog.Description className="text-xs text-muted">Answers come only from your approved sources, with the quote or the campaign data behind them.</Dialog.Description>
             </div>
             <Dialog.Close aria-label="Close" className="grid size-9 place-items-center rounded-full text-muted hover:bg-inner hover:text-ink">
               <X className="size-4" aria-hidden />
@@ -105,7 +107,9 @@ export function QuickChat({ campaignId, disabled }: { campaignId: string | null 
                       <ShieldAlert className="size-3.5" aria-hidden /> Not in your sources
                     </p>
                   )}
+                  <LookedUp uses={m.lookups} />
                   <p className="whitespace-pre-wrap">{m.content}</p>
+                  {!m.refused && <DataNote tools={m.dataFrom} />}
                   {m.citations.length > 0 && (
                     <ol className="mt-3 space-y-2 border-t border-line pt-3">
                       {m.citations.map((c) => (
@@ -123,7 +127,7 @@ export function QuickChat({ campaignId, disabled }: { campaignId: string | null 
             )}
             {ask.isPending && (
               <p role="status" className="text-sm text-muted">
-                Reading your sources…
+                Reading your sources… Questions about counts, segments or the roadmap look up campaign data too, which takes a few seconds more.
               </p>
             )}
             <div ref={endRef} />

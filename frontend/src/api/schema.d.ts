@@ -2434,6 +2434,16 @@ export interface components {
              * @default false
              */
             keyword_only: boolean;
+            /**
+             * Tools Used
+             * @default []
+             */
+            tools_used: components["schemas"]["ToolUseOut"][];
+            /**
+             * Data Used
+             * @default []
+             */
+            data_used: string[];
         };
         /** ChatRequest */
         ChatRequest: {
@@ -4843,6 +4853,19 @@ export interface components {
             w: number;
             /** H */
             h: number;
+        };
+        /** ToolUseOut */
+        ToolUseOut: {
+            /** Tool */
+            tool: string;
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Ok */
+            ok: boolean;
+            /** Cached */
+            cached: boolean;
         };
         /** TrendOut */
         TrendOut: {

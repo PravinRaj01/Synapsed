@@ -260,6 +260,19 @@ describe('quick chat', () => {
     expect(call[1].body).toEqual({ campaign_id: 'c1', question: 'What breaks for big accounts?', history: [] })
   })
 
+  it('says what it looked up and where figures without a quote came from', async () => {
+    const user = await openChat({
+      data: {
+        ...answer, answer: 'Two items are in Now.', citations: [], data_used: ['get_roadmap'],
+        tools_used: [{ tool: 'get_roadmap', arguments: { lane: 'now' }, ok: true, cached: false }],
+      },
+    })
+    await user.type(await screen.findByLabelText('Your question'), "What's in Now?")
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByTestId('looked-up')).toHaveTextContent('Looked up: roadmap')
+    expect(screen.getByText(/The figures come from campaign data \(roadmap\)/)).toBeInTheDocument()
+  })
+
   it('sends a suggestion as a question and sends earlier turns as history', async () => {
     const user = await openChat({ data: answer })
     await user.click(await screen.findByRole('button', { name: 'What are customers struggling with most?' }))
