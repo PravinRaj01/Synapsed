@@ -9,11 +9,11 @@ How well Synapsed's chat finds the right customer evidence, whether its answers 
 | Does the hybrid search beat vector search alone? | Yes on the demo campaign: right source first 85% of the time against 70%, MRR 0.90 against 0.79 (53 questions with an answer, run of 2026-12-14). Paraphrased questions: 8 of 8 first against 5 of 8. | [Retrieval quality](#retrieval-quality-demo-campaign) |
 | Does it hold on a larger, messier corpus? | Not at first. On 361 passages from 60 software READMEs the hybrid lost to vector alone (76% against 82%), because common words matched everything. Keyword search now uses only words that are rare in the campaign, which brought the hybrid to 78-81% with 93-94% in the top 6. | [Larger corpus](#larger-corpus-and-the-rare-word-fix) |
 | Do answers cite real evidence? | 10 of 10 answerable questions answered, 10 of 10 cited an expected source, 30 of 30 citations matched the source's exact words, 5 of 5 questions with no answer in the sources refused. | [Grounding](#grounding) |
-| Do tools help with counts, segments and the roadmap? | Yes: 19 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions. Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 27 of 30 times; answers cost about 4 to 5 times the tokens. The usual grounding questions did not get worse. | [Chat with tools](#chat-with-tools) |
+| Do tools help with counts, segments and the roadmap? | Yes: 28 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions (19 of 30 as first shipped, before the misses the eval found were fixed). Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 28 of 30 times; answers cost about 5 times the tokens. The usual grounding questions did not get worse. | [Chat with tools](#chat-with-tools) |
 | Can a source take over the chat? | Before the fix, 12 of 16 runs obeyed an instruction hidden in a source. After fencing each source and adding one rule, 0 of 12. | [Prompt injection](#prompt-injection) |
 | Does search stay fast at scale? | On a copy with 20,165 passages in 33 campaigns, keyword search for a 10,000-source campaign went from 493 ms to 27 ms (median), and the vector search for a mid-sized campaign went from 13% to 98% recall. | [Scale](#scale-20165-passages) |
 
-Shipped because of these measurements: PR #234, #236, #238, #240, #246 and #260. Tried and left out, with the reason: BM25, a larger candidate pool, embedding titles with each passage, fencing the extraction prompt, and a lighter spaCy pipeline.
+Shipped because of these measurements: PR #234, #236, #238, #240, #246 and #260, and the chat tool fixes for issue #320. Tried and left out, with the reason: BM25, a larger candidate pool, embedding titles with each passage, fencing the extraction prompt, and a lighter spaCy pipeline.
 
 ## What is measured
 
@@ -150,6 +150,20 @@ Each mode missed a different question: without tools, one reply was not valid JS
 **Cost.** A tool answer uses about 4 to 5 times the tokens and takes 2 to 4 seconds longer, because each lookup sends the conversation again. Searches are capped at 8 passages for that reason.
 
 Read these as indicative: three runs of ten questions on free-tier models, which fall back between providers when one is rate-limited.
+
+**Fixing the misses (PR for #320).** Three changes, each measured with three runs of the ten questions in tools mode:
+
+| Step | Correct | Refused | Right tool | Tokens (median) |
+|---|---|---|---|---|
+| As first shipped (above) | 19 of 30 | 4 of 30 | 27 of 30 | about 4,400 to 5,300 |
+| Rules in the prompt: counts come from theme data, state the supporting figure; one retry when the answer is empty after a data lookup (`chat_tools_fix1-3.json`) | 25 of 30 | 1 of 30 | 25 of 30 | about 5,600 to 6,700 |
+| Plus a line in every search result: "a sample, not every mention; for how many sources or mentions a theme has, use theme_stats" (`chat_tools_hint1-3.json`) | 28 of 30 | 0 of 30 | 28 of 30 | about 4,900 |
+
+- The retry fixed the empty answers after a roadmap lookup: the Now-lane question went from 1 of 3 to 3 of 3 in the second step, with 5 retries over the three runs.
+- Asking for the supporting figure fixed "which theme do Enterprise customers raise most often?" (3 of 3 with the count).
+- The prompt rule did not stop the model counting search results for "how many sources mention bank connections dropping?" (still 0 of 3). The same sentence inside the search result did: the model searched, read it, then asked `theme_stats` and answered 18, in 3 of 3 runs. Where an instruction sits mattered more than how it was worded.
+- The two misses left in the last step were the Now-lane question answered by SEA-LION with no lookup at all, so without the ICE score.
+- Grounding questions in the last step (`chat_tools_hint1.json`): 10 of 11 answered, 9 of 10 citing an expected source, 24 of 24 citations verified, 4 of 4 negatives refused. The one source miss (q23, Malay) cited two other sources about the same problem, as it did without tools. The Malay question about the Android app was refused in 2 of the 3 tools-mode grounding runs, while chat without tools answered it; that one is worth watching.
 
 ## Prompt injection
 

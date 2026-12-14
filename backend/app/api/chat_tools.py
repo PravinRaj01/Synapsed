@@ -38,7 +38,8 @@ def _string(description: str) -> dict:
 SCHEMAS = [
     {"type": "function", "function": {
         "name": "search_sources",
-        "description": "Search the approved sources for passages about a topic. Use it for what customers said.",
+        "description": "Search the approved sources for passages about a topic. Use it for what customers said. It returns a "
+                       "few passages, not every mention, so never count its results.",
         "parameters": {"type": "object", "properties": {
             "query": _string("What to look for, in a few words"),
             "segment": _string("Optional: only sources from this customer segment, by name"),
@@ -48,7 +49,8 @@ SCHEMAS = [
     {"type": "function", "function": {
         "name": "theme_stats",
         "description": "Themes (grouped problems) with mentions, sources, Business Impact (0-100), average severity, tone and "
-                       "the segments that raise them, strongest first. Use it for rankings and counts.",
+                       "the segments that raise them, strongest first. Use it for rankings, and for how many mentions or "
+                       "sources a theme has.",
         "parameters": {"type": "object", "properties": {
             "theme": _string("Optional: one theme, by name"),
             "segment": _string("Optional: rank themes by how often this segment raises them"),
@@ -178,7 +180,9 @@ class CampaignTools:
         found = self.retrieve(query[:300], only, limit)
         if not found:
             return f"No passages matched '{query}'."
-        return f"Passages for '{query}':\n\n" + self._fenced([self._source(h) for h in found])
+        # Said where the model is about to count: it ignored the same rule in the system prompt (evals, #320).
+        return (f"Passages for '{query}' ({len(found)} best matches, a sample, not every mention; for how many sources or "
+                f"mentions a theme has, use theme_stats):\n\n" + self._fenced([self._source(h) for h in found]))
 
     def _tool_theme_stats(self, args: dict) -> str:
         rows = report.list_themes(self.campaign_id, self.user)

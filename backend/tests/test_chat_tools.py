@@ -136,7 +136,7 @@ def test_search_asks_for_at_most_max_passages():
 def test_search_stays_in_the_campaign_can_narrow_to_a_segment_and_keeps_numbers(demo):
     tools = toolbox(demo)
     first = tools.run("search_sources", {"query": "export CSV timeout"})
-    assert first.startswith("Passages for 'export CSV timeout'") and tools.hits
+    assert first.startswith("Passages for 'export CSV timeout'") and "a sample, not every mention" in first and tools.hits
     with psycopg.connect(settings.database_url_admin) as admin:
         theirs = {r[0] for r in admin.execute("select id from resources where campaign_id = %s", (demo.other,)).fetchall()}
         free = {r[0] for r in admin.execute(
@@ -257,6 +257,31 @@ def test_a_retry_that_fixes_the_figure_is_used(demo, model):
     model.replies = [tool_reply("theme_stats"), answer("It has 9999 mentions [D1]."), fixed]
     out = ask(demo, "Which problem matters most to our customers?")
     assert not out["refused"] and str(mentions) in out["answer"] and out["retried"]
+
+
+def test_an_empty_answer_after_a_data_lookup_gets_one_retry(demo, model):
+    theme, mentions = top_theme(demo)
+
+    def again(messages, tools):
+        assert messages[-1]["content"] == api.DATA_NOTE and tools is None
+        return answer(f"{theme} has {mentions} mentions [D1].")
+
+    model.replies = [tool_reply("theme_stats"), answer(None), again]
+    out = ask(demo, "Which problem matters most to our customers?")
+    assert not out["refused"] and out["retried"] and str(mentions) in out["answer"] and model.offered == [True, True, False]
+
+
+def test_an_unreadable_reply_after_a_data_lookup_gets_the_retry_and_may_still_refuse(demo, model):
+    unreadable = Completion("not json at all", "groq-fast", "gpt-oss", 900, 60, 700)
+    model.replies = [tool_reply("get_roadmap", lane="now"), unreadable, answer(None)]
+    out = ask(demo, "What's in Now?")
+    assert out["refused"] and out["reason"] == "unreadable_reply" and out["retried"] and model.offered == [True, True, False]
+
+
+def test_an_empty_answer_without_a_data_lookup_is_refused_without_a_retry(demo, model):
+    model.replies = [answer(None)]
+    out = ask(demo, "What do customers say about dark mode?")
+    assert out["refused"] and out["reason"] == "not_in_sources" and not out["retried"] and model.offered == [True]
 
 
 def test_quotes_found_by_a_tool_are_cited_and_checked(demo, model):

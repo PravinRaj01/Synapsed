@@ -256,12 +256,12 @@ Chat with tools, on 10 questions about counts, segments and the roadmap (three r
 
 | | Tools off | Tools on |
 |---|---|---|
-| Correct answers | 0 of 30 | 19 of 30 |
-| Refused | 20 of 30 | 4 of 30 |
-| Right tool chosen, with valid arguments | (no tools) | 27 of 30 |
-| Tokens per answer (median) | about 1,000 | about 4,400 to 5,300 |
+| Correct answers | 0 of 30 | 28 of 30 |
+| Refused | 20 of 30 | 0 of 30 |
+| Right tool chosen, with valid arguments | (no tools) | 28 of 30 |
+| Tokens per answer (median) | about 1,000 | about 4,900 |
 
-Without tools the chat refused, or invented a count from the passages it read ("16 distinct themes" for a campaign with 7) while citing real quotes. The usual grounding questions did not get worse with tools. The misses, such as a count taken from search results instead of the theme data, are in the [full report](evals/results/RESULTS.md#chat-with-tools).
+Without tools the chat refused, or invented a count from the passages it read ("16 distinct themes" for a campaign with 7) while citing real quotes. The usual grounding questions did not get worse with tools. As first shipped, tools got 19 of 30; the eval showed why (counting search results instead of reading the theme data, answers without their figure, empty answers after a lookup), and the fixes are measured step by step in the [full report](evals/results/RESULTS.md#chat-with-tools).
 
 ---
 

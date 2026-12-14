@@ -33,6 +33,11 @@ NUMBERS_NOTE = (
     "Your answer states a figure that is not in the data or the sources. Reply again in the same JSON format, using only "
     "numbers that appear in them, with no new totals or percentages."
 )
+DATA_NOTE = (
+    "You looked up campaign data but gave no answer. Reply again in the same JSON format, answering from the data with "
+    "its [D1] markers and stating the figures that support the answer. Set \"answer\" to null only if the data and the "
+    "sources really do not answer the question."
+)
 MIN_CHARS_TO_DETECT_LANGUAGE = 60  # language detection on a short question is a coin toss ("Why does login fail?" reads as Welsh)
 
 
@@ -244,8 +249,10 @@ def _answer_with_tools(req: ChatRequest, user: AuthUser, hits: list[Hit], base: 
     completion, completions = run.completion, list(run.completions)
     result, bad_figure = _check(completion.text, tools, req.question)
     retried = False
-    if result.reason == "ungrounded":
-        note = NUMBERS_NOTE if bad_figure else chat_logic.RETRY_NOTE
+    # An empty or unreadable reply after a data lookup is a slip, not a refusal: the data is there to answer from.
+    empty_after_data = result.reason in ("not_in_sources", "unreadable_reply") and bool(tools.data)
+    if result.reason == "ungrounded" or empty_after_data:
+        note = DATA_NOTE if empty_after_data else NUMBERS_NOTE if bad_figure else chat_logic.RETRY_NOTE
         retry = chat_agent.plain_messages(run.messages) + [{"role": "assistant", "content": completion.text}, {"role": "user", "content": note}]
         try:
             again = call_llm(retry, language)
