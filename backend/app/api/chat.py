@@ -1,6 +1,7 @@
 """Chat with the approved sources, and search across them."""
 
 import logging
+import re
 from dataclasses import asdict
 from typing import Literal
 from uuid import UUID
@@ -12,7 +13,7 @@ from ai_pipeline import chat as chat_logic
 from ai_pipeline import chat_agent
 from ai_pipeline.embedder import embed_texts
 from ai_pipeline.narrative import only_known_numbers
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, parse_json_reply
 from ai_pipeline.retrieval import Hit, hybrid_search
 from ai_pipeline.telemetry import record_completion
 from app.api.chat_tools import CampaignTools
@@ -37,6 +38,10 @@ DATA_NOTE = (
     "You looked up campaign data but gave no answer. Reply again in the same JSON format, answering from the data with "
     "its [D1] markers and stating the figures that support the answer. Set \"answer\" to null only if the data and the "
     "sources really do not answer the question."
+)
+CITE_DATA_NOTE = (
+    "Your answer cites nothing. Reply again in the same JSON format with the same answer, putting the [D1] marker of the "
+    "data it comes from (or the [n] of a source it quotes) after each claim."
 )
 MIN_CHARS_TO_DETECT_LANGUAGE = 60  # language detection on a short question is a coin toss ("Why does login fail?" reads as Welsh)
 
@@ -239,6 +244,17 @@ def _check(text: str, tools: CampaignTools, question: str) -> tuple[chat_logic.C
     return chat_logic.ChatResult(None, reason="ungrounded"), True
 
 
+def _cites_nothing(reply: str) -> bool:
+    """True when a readable reply has no [n] or [Dn] marker in its answer and lists no sources."""
+    try:
+        parsed = parse_json_reply(reply)
+    except ValueError:
+        return False
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("answer"), str):
+        return False
+    return not parsed.get("sources") and not re.search(r"\[D?\d+\]|【", parsed["answer"], re.IGNORECASE)
+
+
 def _answer_with_tools(req: ChatRequest, user: AuthUser, hits: list[Hit], base: dict) -> dict:
     """The chat agent: look things up with tools, then answer with checked citations. Raises AllProvidersFailed."""
     language = question_language(req.question)
@@ -254,7 +270,10 @@ def _answer_with_tools(req: ChatRequest, user: AuthUser, hits: list[Hit], base: 
     # An empty or unreadable reply after a data lookup is a slip, not a refusal: the data is there to answer from.
     empty_after_data = result.reason in ("not_in_sources", "unreadable_reply") and bool(tools.data)
     if result.reason == "ungrounded" or empty_after_data:
-        note = DATA_NOTE if empty_after_data else NUMBERS_NOTE if bad_figure else chat_logic.RETRY_NOTE
+        # An answer that cites nothing after a data lookup is told so, not that its quotes were not found.
+        uncited = not bad_figure and bool(tools.data) and _cites_nothing(completion.text)
+        note = (DATA_NOTE if empty_after_data else NUMBERS_NOTE if bad_figure else CITE_DATA_NOTE if uncited
+                else chat_logic.RETRY_NOTE)
         retry = chat_agent.plain_messages(run.messages) + [{"role": "assistant", "content": completion.text}, {"role": "user", "content": note}]
         try:
             again = call_llm(retry, language)
