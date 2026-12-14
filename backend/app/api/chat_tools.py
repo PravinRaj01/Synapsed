@@ -425,7 +425,8 @@ class CampaignTools:
         return self._data("campaign_health", {
             "health_score": health["score"], "label": health["label"], "how": HEALTH_FORMULA,
             "negative_pain_points": health["negative"], "pain_points_and_requests": len(rows),
-            "critical_severity_4_or_5": sum(1 for r in rows if r["severity"] >= 4),
+            # The threshold sits in a value, not only in the key: the figure check reads values, and answers name it.
+            "critical_pain_points": sum(1 for r in rows if r["severity"] >= 4), "critical_means": "severity 4 or 5, of 5",
             "feature_requests": sum(1 for r in rows if r["kind"] == "feature_request"),
             "approved_sources": counts["sources"], "themes": counts["themes"], "segments": counts["segments"],
         })

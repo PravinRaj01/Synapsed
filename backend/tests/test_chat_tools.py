@@ -141,7 +141,8 @@ def test_campaign_health_and_the_matrix_match_the_pages(demo):
     tools = toolbox(demo, analysis=True)
     health = data(tools.run("campaign_health", {}))
     assert 0 <= health["health_score"] <= 100 and health["label"] and health["how"].startswith("100 minus")
-    assert health["pain_points_and_requests"] >= health["critical_severity_4_or_5"] > 0 and health["themes"] >= 2
+    assert health["pain_points_and_requests"] >= health["critical_pain_points"] > 0 and health["themes"] >= 2
+    assert health["critical_means"] == "severity 4 or 5, of 5"
     matrix = data(tools.run("opportunity_matrix", {}))
     assert len(matrix["themes"]) == health["themes"] and {t["quadrant"] for t in matrix["themes"]}
     assert [t["business_impact"] for t in matrix["themes"]] == sorted((t["business_impact"] for t in matrix["themes"]), reverse=True)
@@ -314,6 +315,15 @@ def test_a_retry_that_fixes_the_figure_is_used(demo, model):
     model.replies = [tool_reply("theme_stats"), answer("It has 9999 mentions [D1]."), fixed]
     out = ask(demo, "Which problem matters most to our customers?")
     assert not out["refused"] and str(mentions) in out["answer"] and out["retried"]
+
+
+def test_a_health_answer_may_name_the_severity_threshold(demo, model):
+    health = data(toolbox(demo, analysis=True).run("campaign_health", {}))
+    text = (f"The campaign is {health['label']}, with a health score of {health['health_score']} [D1]. "
+            f"{health['critical_pain_points']} pain points are critical (severity 4 or 5) [D1].")
+    model.replies = [tool_reply("campaign_health"), answer(text)]
+    out = ask(demo, "Which problem matters most to our customers, and how healthy is the campaign?")  # words the first search finds
+    assert not out["refused"] and not out["retried"] and "4 or 5" in out["answer"]
 
 
 def test_an_empty_answer_after_a_data_lookup_gets_one_retry(demo, model):
