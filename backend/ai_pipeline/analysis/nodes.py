@@ -72,6 +72,7 @@ def extract_node(state: RunState, deps: Deps) -> dict:
         deps.trace(
             "extract", "done", model_used=f"{completion.provider}:{completion.model}",
             prompt=messages[-1]["content"], output=completion.text,
+            input={"fallback_from": completion.failed_before} if completion.failed_before else None,
             tokens=completion.total_tokens, latency_ms=completion.latency_ms,
         )
 

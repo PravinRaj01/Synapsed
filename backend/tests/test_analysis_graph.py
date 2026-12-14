@@ -260,6 +260,7 @@ def test_trace_reports_each_node_and_each_llm_call(world):
     assert rec.statuses("extract") == ["running", "done", "done"]  # started, one LLM call, finished
     call = next(details for n, s, details in rec.events if n == "extract" and details.get("model_used"))
     assert call["model_used"] == "gemini:flash-lite" and call["tokens"] == 520 and "TEXT:" in call["prompt"]
+    assert call["input"] == {"fallback_from": ["groq-fast: HTTP 429"]}  # the provider the chain moved past is on record
 
 
 def test_db_trace_persists_events_for_the_laboratory(world):
@@ -273,8 +274,10 @@ def test_db_trace_persists_events_for_the_laboratory(world):
         ("select", "running"), ("select", "done"), ("extract", "running"), ("extract", "done"),
         ("extract", "done"), ("embed", "running"), ("embed", "done"),
         ("cluster", "running"), ("cluster", "done"), ("name_themes", "running"), ("name_themes", "done"),
-        ("score", "running"), ("score", "done"), ("roadmap", "running"), ("roadmap", "done"),
-    ]
+        ("name_themes", "done"), ("score", "running"), ("score", "done"), ("roadmap", "running"), ("roadmap", "done"),
+        ("roadmap", "done"),
+    ]  # naming and the roadmap plan each record their model call, like extraction
+    assert [r["node"] for r in rows if r["model_used"]] == ["extract", "name_themes", "roadmap"]
     call = next(r for r in rows if r["model_used"])
     assert call["tokens"] == 520 and call["prompt"].startswith("TEXT:")
 

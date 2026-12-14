@@ -68,6 +68,19 @@ def _record(state: RunState, action: str):
     return hook
 
 
+def _record_and_trace(state: RunState, deps: Deps, action: str, node: str):
+    """Telemetry, plus a trace event like extraction's, so the Laboratory shows this call and any provider it fell back from."""
+    record = _record(state, action)
+
+    def hook(completion: Completion) -> None:
+        record(completion)
+        deps.trace(node, "done", model_used=f"{completion.provider}:{completion.model}", output=completion.text,
+                   input={"fallback_from": completion.failed_before} if completion.failed_before else None,
+                   tokens=completion.total_tokens, latency_ms=completion.latency_ms)
+
+    return hook
+
+
 # ---------------------------------------------------------------- cluster
 
 NEAREST_SQL = """
@@ -241,7 +254,7 @@ def _ask_for_names(state: RunState, deps: Deps, prompt: str, payload: list[dict]
     named: dict[str, dict] = {}
     try:
         completion = deps.llm([{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps({"themes": payload})}], None)
-        _record(state, action)(completion)
+        _record_and_trace(state, deps, action, "name_themes")(completion)
         for entry in parse_json_reply(completion.text).get("themes", []):
             if isinstance(entry, dict) and str(entry.get("id")) in ids:
                 label = " ".join(str(entry.get("label", "")).split())[:MAX_LABEL]
@@ -400,7 +413,7 @@ def plan_items(llm, themes: list[dict], context: dict, on_completion=None) -> di
 def _plan_new_items(state: RunState, deps: Deps, themes: list[dict], context: dict) -> dict[str, dict]:
     """plan_items for the themes that have no card yet; a failure leaves the fallbacks in place."""
     try:
-        return plan_items(deps.llm, themes, context, _record(state, "roadmap_plan"))
+        return plan_items(deps.llm, themes, context, _record_and_trace(state, deps, "roadmap_plan", "roadmap"))
     except (AllProvidersFailed, ValueError, AttributeError) as exc:
         logger.warning("Roadmap planning failed, using theme labels and ease %s: %s", DEFAULT_EASE, exc)
         deps.trace("roadmap", "error", output={"error": str(exc)[:300]})
