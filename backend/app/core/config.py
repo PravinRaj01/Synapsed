@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     chat_tools: bool = True
     chat_tool_max_steps: int = 5
     # Also offer the analysis tools (forecast, what-if, recent changes, matrix, health); see evals/results/RESULTS.md.
-    chat_analysis_tools: bool = False
+    chat_analysis_tools: bool = True
 
     # Per-user rate limits (see app/core/rate_limit.py). RATE_LIMITS overrides single buckets, e.g. {"chat": [30, 600]}
     # as [per minute, per day].
