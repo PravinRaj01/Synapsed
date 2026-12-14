@@ -136,7 +136,7 @@ def test_search_asks_for_at_most_max_passages():
 def test_search_stays_in_the_campaign_can_narrow_to_a_segment_and_keeps_numbers(demo):
     tools = toolbox(demo)
     first = tools.run("search_sources", {"query": "export CSV timeout"})
-    assert first.startswith("Passages for 'export CSV timeout'") and tools.hits
+    assert first.startswith("Passages for 'export CSV timeout'") and "a sample, not every mention" in first and tools.hits
     with psycopg.connect(settings.database_url_admin) as admin:
         theirs = {r[0] for r in admin.execute("select id from resources where campaign_id = %s", (demo.other,)).fetchall()}
         free = {r[0] for r in admin.execute(

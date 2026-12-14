@@ -180,7 +180,9 @@ class CampaignTools:
         found = self.retrieve(query[:300], only, limit)
         if not found:
             return f"No passages matched '{query}'."
-        return f"Passages for '{query}':\n\n" + self._fenced([self._source(h) for h in found])
+        # Said where the model is about to count: it ignored the same rule in the system prompt (evals, #320).
+        return (f"Passages for '{query}' ({len(found)} best matches, a sample, not every mention; for how many sources or "
+                f"mentions a theme has, use theme_stats):\n\n" + self._fenced([self._source(h) for h in found]))
 
     def _tool_theme_stats(self, args: dict) -> str:
         rows = report.list_themes(self.campaign_id, self.user)
