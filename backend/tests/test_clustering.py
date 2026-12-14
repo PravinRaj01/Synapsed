@@ -184,3 +184,25 @@ def test_with_the_agent_switched_off_the_grey_zone_is_settled_by_similarity_and_
 def test_a_clear_match_or_miss_is_the_same_whether_or_not_the_agent_is_on():
     assert run([Candidate("t", "x", 0.95)], max_steps=0)[0].method == "threshold"
     assert run([Candidate("t", "x", 0.50)], max_steps=0)[0].method == "threshold"
+
+
+def test_a_provider_the_chain_moved_past_is_shown_on_the_agent_step():
+    first = Completion("", "gemini", "flash-lite", 100, 20, 500, failed_before=["groq-fast: HTTP 429"],
+                       tool_calls=[call("append_pain_point", theme_id="t-export")])
+    decision, events = run([EXPORT, LOGIN], Script(first))
+    assert decision.action == "join"
+    step = next(d for n, s, d in events.items if n == "decide")
+    assert step["output"]["fallback_from"] == ["groq-fast: HTTP 429"]
+
+
+def test_each_agent_step_shows_the_themes_it_weighed():
+    decision, events = run([EXPORT, LOGIN], Script(reply(call("append_pain_point", theme_id="t-export"))))
+    step = next(d for n, s, d in events.items if n == "decide")
+    assert step["input"]["candidates"] == [{"theme_id": "t-export", "label": "Slow export", "similarity": 0.85},
+                                           {"theme_id": "t-login", "label": "Login problems", "similarity": 0.83}]
+
+
+def test_an_agent_step_with_no_fallback_carries_no_fallback_field():
+    decision, events = run([EXPORT, LOGIN], Script(reply(call("append_pain_point", theme_id="t-export"))))
+    step = next(d for n, s, d in events.items if n == "decide")
+    assert "fallback_from" not in step["output"]

@@ -117,10 +117,13 @@ def decide(
     if clear == "new":
         return Decision("new", None, None, "threshold", similarity)
 
+    # What the trace shows for every step: the pain point and the themes it was weighed against.
+    shown = {"pain_point": pain_point, "candidates": [
+        {"theme_id": c.theme_id, "label": c.label, "similarity": round(c.similarity, 3)} for c in candidates]}
     if max_steps <= 0:  # the agent is switched off: the closer line settles the grey zone, with no model call
         decision = fallback_decision(best, join, new)
         decision.note = "agent switched off"
-        trace("decide", "done", input={"pain_point": pain_point}, output={"note": "agent switched off", "fallback": decision.action})
+        trace("decide", "done", input=shown, output={"note": "agent switched off", "fallback": decision.action})
         return decision
 
     known = {c.theme_id for c in candidates}
@@ -133,17 +136,18 @@ def decide(
             completion = llm(messages, TOOLS)
         except AllProvidersFailed as exc:
             logger.warning("Grey-zone agent unavailable: %s", exc)
-            trace("decide", "error", input={"pain_point": pain_point}, output={"error": str(exc)[:300], "step": step})
+            trace("decide", "error", input=shown, output={"error": str(exc)[:300], "step": step})
             decision = fallback_decision(best, join, new)
             decision.steps, decision.note = step - 1, "no provider answered"
             return decision
         if on_completion:
             on_completion(completion)
         model = f"{completion.provider}:{completion.model}"
+        failed = {"fallback_from": completion.failed_before} if completion.failed_before else {}  # providers skipped or failed first, as telemetry records them
 
         if not completion.tool_calls:
-            trace("decide", "done", model_used=model, input={"pain_point": pain_point},
-                  output={"step": step, "note": "no tool call", "text": completion.text[:300]},
+            trace("decide", "done", model_used=model, input=shown,
+                  output={"step": step, "note": "no tool call", "text": completion.text[:300], **failed},
                   tokens=completion.total_tokens, latency_ms=completion.latency_ms)
             messages += [{"role": "assistant", "content": completion.text}, {"role": "user", "content": NUDGE}]
             continue
@@ -177,8 +181,8 @@ def decide(
         else:
             result = {"error": f"unknown function '{call.name[:40]}'"}
 
-        trace("decide", "done", model_used=model, input={"pain_point": pain_point},
-              output={"step": step, "tool": call.name, "arguments": args, "result": result if outcome is None else "decided"},
+        trace("decide", "done", model_used=model, input=shown,
+              output={"step": step, "tool": call.name, "arguments": args, "result": result if outcome is None else "decided", **failed},
               tokens=completion.total_tokens, latency_ms=completion.latency_ms)
         if outcome:
             return outcome
@@ -187,6 +191,6 @@ def decide(
 
     decision = fallback_decision(best, join, new)
     decision.steps, decision.note = max_steps, "step limit reached"
-    trace("decide", "done", input={"pain_point": pain_point},
+    trace("decide", "done", input=shown,
           output={"note": "step limit reached", "fallback": decision.action})
     return decision

@@ -4,14 +4,21 @@ data/demo/demo.json holds invented interviews, tickets and surveys (English and 
 roadmap an analysis run would produce. data/demo/embeddings.json.gz holds their vectors, built once by
 scripts/build_demo_embeddings.py, so search and chat work on the demo as on real data. Text without a stored vector is
 loaded without one: it simply does not turn up in similarity search.
+
+data/demo/recorded_run.json is one real analysis run on four demo sources, recorded by scripts/record_demo_run.py. It
+is loaded as the run history of the campaign's "Main" workflow, so the Laboratory shows every step the pipeline took and
+each close call the grouping agent settled with a tool call. It is shown as recorded and never re-run.
 """
 
 import gzip
 import hashlib
 import json
+import re
 from pathlib import Path
+from uuid import uuid4
 
 from pgvector import Vector
+from psycopg.types.json import Jsonb
 
 from ai_pipeline.analysis import scoring
 from ai_pipeline.analysis.theme_nodes import EVIDENCE_SQL, score_themes
@@ -21,6 +28,35 @@ from app.ingestion.cleaning import content_hash
 DATA = Path(__file__).resolve().parent.parent / "data" / "demo"
 SUMMARY_CHARS = 200
 DAY_SPREAD = 1.2  # days between demo sources, so the dashboard has a recent past to compare
+RUN_HOURS_AGO = 2  # the recorded run is placed this long before the demo is loaded
+PLACEHOLDER = re.compile(r"@(resource|theme):(\w+)")
+
+# The workflow the Laboratory starts a campaign with (frontend/src/lib/workflow/starter.ts), saved so the recorded run
+# has an Analyse step to belong to.
+STARTER_WORKFLOW = {
+    "v": 1,
+    "nodes": [
+        {"id": "source-1", "type": "source", "position": {"x": 0, "y": 280},
+         "config": {"mode": "all", "resource_ids": [], "segment_ids": [], "source_types": [], "languages": []}},
+        {"id": "analyse-1", "type": "analyse", "position": {"x": 300, "y": 280},
+         "config": {"join_similarity": None, "new_similarity": None, "agent_max_steps": None, "batch_size": None, "roadmap": True}},
+        {"id": "themes-1", "type": "themes", "position": {"x": 600, "y": 0}, "config": {"limit": 8, "measure": "impact"}},
+        {"id": "roadmap-1", "type": "roadmap", "position": {"x": 960, "y": 0},
+         "config": {"horizons": ["now", "next", "later"], "limit": 10}},
+        {"id": "chart-1", "type": "chart", "position": {"x": 600, "y": 320},
+         "config": {"spec": {"type": "stacked_bar", "x": "segment", "y": "insights", "split_by": "sentiment", "filters": [],
+                             "limit": 8, "title": "Sentiment by customer segment"}}},
+        {"id": "forecast-1", "type": "forecast", "position": {"x": 600, "y": 640},
+         "config": {"metric": "insights", "theme_id": None, "segment_id": None, "horizon_weeks": 4, "narrative": False}},
+    ],
+    "edges": [
+        {"id": "link-1", "source": "source-1", "target": "analyse-1"},
+        {"id": "link-2", "source": "analyse-1", "target": "themes-1"},
+        {"id": "link-3", "source": "themes-1", "target": "roadmap-1"},
+        {"id": "link-4", "source": "analyse-1", "target": "chart-1"},
+        {"id": "link-5", "source": "analyse-1", "target": "forecast-1"},
+    ],
+}
 
 
 class DemoError(Exception):
@@ -33,6 +69,11 @@ def text_key(text: str) -> str:
 
 def load_definition() -> dict:
     return json.loads((DATA / "demo.json").read_text(encoding="utf-8"))
+
+
+def load_recorded_run() -> dict | None:
+    path = DATA / "recorded_run.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def load_embeddings() -> dict[str, list[float]]:
@@ -142,6 +183,7 @@ def load_demo(conn, campaign_id) -> dict:
 
     score_themes(conn, campaign_id)
     roadmap = _build_roadmap(conn, campaign_id, definition, themes)
+    _load_recorded_run(conn, campaign_id, {k: str(v["id"]) for k, v in resources.items()}, {k: str(v) for k, v in themes.items()})
     return {"resources": count, "insights": len(definition["insights"]), "themes": len(themes), "roadmap_items": roadmap}
 
 
@@ -165,3 +207,45 @@ def _build_roadmap(conn, campaign_id, definition: dict, themes: dict[str, str]) 
             (campaign_id, tid, s["plan"]["title"], s["plan"]["plan"], horizon[tid], s["impact"], s["confidence"], s["ease"]),
         )
     return len(scored)
+
+
+def _analyse_step(conn, campaign_id) -> dict | None:
+    """The workflow step a recorded run belongs to: the first Analyse step of a saved workflow ("Main" first),
+    or the starter workflow saved as "Main". None when "Main" exists but has no Analyse step."""
+    workflows = conn.execute(
+        "select id, name, doc from canvases where campaign_id = %s and kind = 'workflow' order by (name = 'Main') desc, created_at",
+        (campaign_id,)).fetchall()
+    for workflow in workflows:
+        step = next((n["id"] for n in workflow["doc"].get("nodes", []) if n.get("type") == "analyse"), None)
+        if step:
+            return {"workflow_id": str(workflow["id"]), "node_id": step}
+    if any(w["name"] == "Main" for w in workflows):
+        return None
+    workflow_id = conn.execute(
+        "insert into canvases (campaign_id, kind, name, doc) values (%s, 'workflow', 'Main', %s) returning id",
+        (campaign_id, Jsonb(STARTER_WORKFLOW))).fetchone()["id"]
+    return {"workflow_id": str(workflow_id), "node_id": "analyse-1"}
+
+
+def _load_recorded_run(conn, campaign_id, resources: dict[str, str], themes: dict[str, str]) -> int:
+    """Insert the recorded run's events under a new run id, timed as recorded and starting RUN_HOURS_AGO before now."""
+    recorded = load_recorded_run()
+    if not recorded or not recorded["events"]:
+        return 0
+    ids = {"resource": resources, "theme": themes}
+    events = json.loads(PLACEHOLDER.sub(lambda m: ids[m[1]].get(m[2], m[0]), json.dumps(recorded["events"])))
+    origin = _analyse_step(conn, campaign_id)
+    run_id = str(uuid4())
+    for event in events:
+        given = event["input"]
+        if event["node"] == "run" and event["status"] == "running" and origin and isinstance(given, dict):
+            given = {**given, "origin": origin}
+        conn.execute(
+            """insert into agent_runs (campaign_id, run_id, node, status, model_used, prompt, input, output, tokens, latency_ms,
+                                       created_at)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now() - make_interval(hours => %s) + make_interval(secs => %s))""",
+            (campaign_id, run_id, event["node"], event["status"], event["model_used"], event["prompt"],
+             Jsonb(given) if given is not None else None, Jsonb(event["output"]) if event["output"] is not None else None,
+             event["tokens"] or 0, event["latency_ms"], RUN_HOURS_AGO, event["at_ms"] / 1000),
+        )
+    return len(events)

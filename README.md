@@ -165,6 +165,24 @@ sequenceDiagram
 
 The graph is `select -> extract -> embed -> cluster -> name_themes -> score -> roadmap`, built with LangGraph for control flow and streaming. The nodes call the project's own provider layer, so no LangChain model wrappers are used.
 
+Every step, model call and agent turn is stored, and the Laboratory shows it under the Analyse step's **Run details**: the model, tokens, time, prompt and reply, and any provider the chain moved past. The demo campaign includes one real run, recorded on four of its sources (`backend/data/demo/recorded_run.json`, made by `backend/scripts/record_demo_run.py`). One of its close calls, as recorded:
+
+```json
+{
+  "input": {
+    "pain_point": "Reconciliation is painful and support took four days to reply about my bank sync problem.",
+    "candidates": [
+      {"label": "Bank connection drops silently", "similarity": 0.866},
+      {"label": "Bank matching is unreliable", "similarity": 0.85},
+      {"label": "Missing accounting and payroll integrations", "similarity": 0.821}
+    ]
+  },
+  "output": {"step": 1, "tool": "append_pain_point", "arguments": {"theme_id": "<Bank connection drops silently>"}}
+}
+```
+
+The nearest theme was at 0.866, between the new-theme line (0.81) and the join line (0.90), so code did not decide and the agent did. It weighed a sync failure against a matching problem and put the pain point with the bank connection. Theme ids are shortened to their labels here.
+
 ### Where the model is, and where it is not
 
 The model is used where language is the job, and kept out of the numbers.
