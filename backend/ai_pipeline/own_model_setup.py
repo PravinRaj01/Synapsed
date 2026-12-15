@@ -10,6 +10,7 @@ batch, so a step that is cut off (a serverless time limit, a deploy) loses at mo
 
 import io
 import json
+import logging
 import time
 import wave
 from dataclasses import dataclass, replace
@@ -17,9 +18,14 @@ from dataclasses import dataclass, replace
 from ai_pipeline import own_model
 from ai_pipeline.embedder import DIMENSIONS, embed_own, embed_texts
 from ai_pipeline.own_model import OwnModel
-from ai_pipeline.providers import AllProvidersFailed, _http, complete, parse_json_reply
+from ai_pipeline.providers import AllProvidersFailed, complete, parse_json_reply
+
+logger = logging.getLogger("synapsed.own_model")
 
 STEP_SECONDS = 40
+# A step holds the row this long, so two browsers never run one at once. Longer than a step can take (its last batch may
+# start just before STEP_SECONDS and wait up to a request timeout), so it only lapses when a step died part way.
+LEASE_SECONDS = 150
 BATCH = 50
 # A 1x1 white PNG: enough to see whether the endpoint accepts an image at all.
 PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
@@ -137,13 +143,15 @@ def run_checks(model: OwnModel) -> tuple[OwnModel, list[Check]]:
         if model.transcribe_model:
             audio = Check("transcription", "Transcribes recordings", False)
             try:
-                response = _http().post(
-                    f"{model.base_url}/audio/transcriptions", files={"file": ("silence.wav", _silence_wav())},
+                response = own_model.post(
+                    f"{model.base_url}/audio/transcriptions", model.api_key,
+                    files={"file": ("silence.wav", _silence_wav())},
                     data={"model": model.transcribe_model, "response_format": "text"},
-                    headers={"Authorization": f"Bearer {model.api_key}"},
                 )
                 audio.ok = response.status_code == 200
                 audio.detail = f"{model.transcribe_model} answered." if audio.ok else f"HTTP {response.status_code}"
+            except own_model.OwnModelError as exc:
+                audio.detail = exc.message
             except Exception as exc:  # httpx errors
                 audio.detail = type(exc).__name__
             checks.append(audio)
@@ -188,18 +196,26 @@ def reembed_step(tx, workspace_id: str, target: OwnModel | None, identity: str, 
     from pgvector import Vector
     from psycopg.types.json import Jsonb
 
+    from app.api.notifications import notify_workspace
+
     deadline = clock() + STEP_SECONDS
     with tx() as conn:
-        row = conn.execute("select reembed_state, reembed_cursor, reembed_done from workspace_models where workspace_id = %s",
-                           (workspace_id,)).fetchone()
-    if row is None or row["reembed_state"] == "idle":
-        return {"state": "idle"}
+        row = conn.execute(
+            """update workspace_models set reembed_lease_until = now() + make_interval(secs => %s)
+               where workspace_id = %s and reembed_state <> 'idle'
+                 and (reembed_lease_until is null or reembed_lease_until < now())
+               returning reembed_cursor, reembed_done, version""", (LEASE_SECONDS, workspace_id)).fetchone()
+        if row is None:
+            state = conn.execute("select reembed_state from workspace_models where workspace_id = %s", (workspace_id,)).fetchone()
+            return {"state": "idle" if state is None or state["reembed_state"] == "idle" else "busy"}
+    version = row["version"]
+    link = "/settings/ai-models"
     cursor = row["reembed_cursor"] or {"table": _ORDER[0], "after": _FIRST_ID}
     done = row["reembed_done"]
     previous = own_model.current()
     own_model.use(target)
     try:
-        while clock() < deadline:
+        while True:  # at least one batch a step, then as many as fit before the deadline
             table, select = _TABLES[cursor["table"]]
             with tx() as conn:
                 rows = conn.execute(select, (workspace_id, cursor["after"], BATCH)).fetchall()
@@ -209,9 +225,12 @@ def reembed_step(tx, workspace_id: str, target: OwnModel | None, identity: str, 
                     with tx() as conn:
                         conn.execute(
                             """update workspace_models set reembed_state = 'idle', reembed_cursor = null, reembed_error = null,
-                                   embedded_with = %s, reembed_done = reembed_total where workspace_id = %s""",
+                                   embedded_with = %s, reembed_done = reembed_total, reembed_lease_until = null
+                               where workspace_id = %s""",
                             (identity, workspace_id),
                         )
+                        notify_workspace(conn, workspace_id, f"reembed:{version}:done", "Sources re-read with the new AI models",
+                                         "Chat, search and analysis are back.", link)
                     return {"state": "idle"}
                 cursor = {"table": _ORDER[position + 1], "after": _FIRST_ID}
                 continue
@@ -226,12 +245,21 @@ def reembed_step(tx, workspace_id: str, target: OwnModel | None, identity: str, 
                            reembed_error = null where workspace_id = %s""",
                     (Jsonb(cursor), done, workspace_id),
                 )
-        return {"state": "running"}
+            if clock() >= deadline:
+                return {"state": "running"}
     except Exception as exc:
         reason = _reason(exc)[:300]
         with tx() as conn:
-            conn.execute("update workspace_models set reembed_state = 'failed', reembed_error = %s where workspace_id = %s",
-                         (reason, workspace_id))
+            conn.execute("""update workspace_models set reembed_state = 'failed', reembed_error = %s, reembed_lease_until = null
+                            where workspace_id = %s""", (reason, workspace_id))
+            notify_workspace(conn, workspace_id, f"reembed:{version}:failed", "Re-reading sources with the new AI models stopped",
+                             f"{reason.rstrip('.')}. Chat, search and analysis stay paused until an owner continues it in Settings, AI models.",
+                             link)
         return {"state": "failed", "error": reason}
     finally:
         own_model.use(previous)
+        try:
+            with tx() as conn:  # free the row for the next step (already done when it finished or failed)
+                conn.execute("update workspace_models set reembed_lease_until = null where workspace_id = %s", (workspace_id,))
+        except Exception:  # the lease lapses by itself
+            logger.warning("Could not release the re-embed lease of workspace %s", workspace_id)

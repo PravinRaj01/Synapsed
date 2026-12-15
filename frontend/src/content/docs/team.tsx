@@ -104,7 +104,7 @@ export const TEAM: DocGroup = {
         {
           id: 'what',
           title: 'What changes',
-          body: <p>By default the shared models (Groq, Gemini and SEA-LION) answer for every workspace. An owner can point a workspace at its own endpoint instead: any API that speaks the OpenAI chat-completions and embeddings format. Chat, analysis, PRDs, personas, the executive report and embeddings then go to that endpoint only.</p>,
+          body: <p>By default the shared models (Groq, Gemini and SEA-LION) answer for every workspace. An owner can point a workspace at its own endpoint instead: any API that speaks the OpenAI chat-completions and embeddings format. Chat, analysis, PRDs, personas, the executive report and embeddings then go to that endpoint only. Everyone in the workspace gets a notification when the models change.</p>,
         },
         {
           id: 'switch',
@@ -114,7 +114,7 @@ export const TEAM: DocGroup = {
               items={[
                 { title: 'Open Settings, then AI models', text: 'Owners see a form. Enter the address, the API key, a chat model and an embedding model.' },
                 { title: 'Test the connection', text: 'Synapsed checks that the endpoint answers, replies in JSON, calls tools and gives embeddings of 768 numbers. Image reading and transcription are tested too if you turn them on.' },
-                { title: 'Switch', text: 'Every source and pain point is re-read with your embedding model. Chat, search and analysis pause until that finishes, usually a few minutes.' },
+                { title: 'Switch', text: 'Every source and pain point is re-read with your embedding model. Chat, search and analysis pause until that finishes, usually a few minutes. Anyone in the workspace who has Settings, Chat or the Vault open keeps it moving; if it stops, an owner continues it from Settings.' },
               ]}
             />
           ),

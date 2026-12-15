@@ -29,19 +29,15 @@ def _groq() -> Groq:
 
 
 def _transcribe_with_own_model(model: own_model.OwnModel, name: str, data: bytes) -> str:
-    from ai_pipeline.providers import _http
-
     if not model.transcribe_model:
         raise IngestError(
             "This workspace uses its own model and has no transcription model set, so recordings cannot be read. "
             "Name one in Settings → AI models, or upload a transcript."
         )
     try:
-        own_model.check_endpoint(model.base_url)
-        response = _http().post(
-            f"{model.base_url}/audio/transcriptions", files={"file": (name, data)},
+        response = own_model.post(
+            f"{model.base_url}/audio/transcriptions", model.api_key, files={"file": (name, data)},
             data={"model": model.transcribe_model, "response_format": "text"},
-            headers={"Authorization": f"Bearer {model.api_key}"},
         )
     except own_model.OwnModelError as exc:
         raise IngestError(f"This workspace's own model could not be reached: {exc.message}") from exc

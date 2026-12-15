@@ -11,10 +11,13 @@ A new thread does not inherit context variables, so work started in a thread (an
 
 import ipaddress
 import socket
+import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 from uuid import UUID
+
+import httpx
 
 from app.core.config import get_settings
 from app.core.database import user_tx
@@ -61,9 +64,11 @@ def use(model: OwnModel | None) -> None:
     _current.set(model)
 
 
-def check_endpoint(url: str) -> None:
+def check_endpoint(url: str) -> str:
     """Refuse anything but an https URL whose host resolves only to public addresses (so a workspace cannot make the
-    server call its own network, a cloud metadata address or localhost). Checked before every call, not only on save."""
+    server call its own network, a cloud metadata address or localhost). Checked before every call, not only on save.
+
+    Returns the address to connect to: `post` uses it instead of looking the name up again (#343)."""
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise OwnModelError("The endpoint must be an https:// address.", 422)
@@ -77,6 +82,46 @@ def check_endpoint(url: str) -> None:
         raise OwnModelError(
             f"{parsed.hostname} is a private or local address. Synapsed can only call endpoints on the public internet.", 422
         )
+    return infos[0][4][0]
+
+
+REQUEST_TIMEOUT = 90.0
+_clients: dict[tuple[str, str], httpx.Client] = {}
+_clients_lock = threading.Lock()
+
+
+def _client(host: str, ip: str) -> httpx.Client:
+    """One client per host and checked address. Its kept TLS connections were verified for that host, so one is never
+    reused for a different host that shares the address (two endpoints behind the same CDN, say)."""
+    with _clients_lock:
+        client = _clients.get((host, ip))
+        if client is None:
+            if len(_clients) >= 64:
+                _clients.clear()  # dropped, not closed: another thread may still be using one
+            client = _clients[(host, ip)] = httpx.Client(timeout=REQUEST_TIMEOUT)
+        return client
+
+
+def post(url: str, api_key: str, *, json: dict | None = None, files=None, data=None) -> httpx.Response:
+    """POST to the workspace's endpoint at the address `check_endpoint` approved, never at a second DNS answer.
+
+    A host whose DNS answer changes between the check and the connection (DNS rebinding) would otherwise reach a
+    private address. The connection goes to the checked IP; TLS (SNI and the certificate check) and the Host header
+    still use the host name, so a certificate for that name is required as before."""
+    ip = check_endpoint(url)
+    parsed = urlparse(url)
+    netloc = f"[{ip}]" if ":" in ip else ip
+    if parsed.port:
+        netloc += f":{parsed.port}"
+    pinned = urlunparse(parsed._replace(netloc=netloc))
+    request = {"json": json, "files": files, "data": data,
+               "headers": {"Authorization": f"Bearer {api_key}", "Host": parsed.netloc},
+               "extensions": {"sni_hostname": parsed.hostname}}
+    client = _client(parsed.hostname, ip)
+    try:
+        return client.post(pinned, **request)
+    except (httpx.RemoteProtocolError, httpx.ConnectError):
+        return client.post(pinned, **request)  # a kept connection gone stale while idle: once more on a fresh one
 
 
 def normalize_url(url: str) -> str:

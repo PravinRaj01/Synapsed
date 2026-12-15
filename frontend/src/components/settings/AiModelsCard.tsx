@@ -1,5 +1,5 @@
-import { CheckCircle2, Cpu, KeyRound, RefreshCw, ShieldCheck, XCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CheckCircle2, Cpu, KeyRound, ShieldCheck, XCircle } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -7,10 +7,11 @@ import { Chip } from '@/components/ui/Chip'
 import { Field, inputClass } from '@/components/ui/Field'
 import { SkeletonText } from '@/components/ui/Skeleton'
 import {
-  percentDone, useAiModels, useContinueReembed, useTestAiModels, useUseOwnModels, useUseSharedModels,
+  useAiModels, useTestAiModels, useUseOwnModels, useUseSharedModels,
   type Check, type ConnectionTest, type ModelSettings, type ModelSettingsIn,
 } from '@/lib/aiModels'
 import { relativeDay } from '@/lib/dates'
+import { ReembedProgress } from './ReembedProgress'
 
 const fail = (e: unknown, fallback: string) => toast.error(e instanceof Error ? e.message : fallback)
 
@@ -25,47 +26,6 @@ const toBody = (f: Form): ModelSettingsIn => ({
   base_url: f.base_url.trim(), api_key: f.api_key.trim() || null, chat_model: f.chat_model.trim(),
   embed_model: f.embed_model.trim(), vision: f.vision, transcribe_model: f.transcribe_model.trim() || null,
 })
-
-/** Re-reading the workspace's sources with the new model: a bar, and (for an owner) the steps that move it along. */
-function Reembed({ workspaceId, settings }: { workspaceId: string; settings: ModelSettings }) {
-  const step = useContinueReembed(workspaceId)
-  const { mutate, isPending, isError, submittedAt } = step
-  const running = settings.reembed_state === 'running'
-  // The server re-embeds in steps of about 40 seconds; while this page is open, an owner's browser asks for the next one.
-  // A step that errors stops the loop (the settings are fetched again and show why) until the owner continues by hand.
-  // `submittedAt` changes with every step, so the next one is asked for even if no render showed the last one pending.
-  useEffect(() => {
-    if (running && settings.can_manage && !isPending && !isError) mutate()
-  }, [running, settings.can_manage, isPending, isError, submittedAt, mutate])
-
-  if (settings.reembed_state === 'idle') return null
-  const percent = percentDone(settings)
-  return (
-    <div className="space-y-2 rounded-inner bg-inner p-3" role="status" aria-live="polite">
-      <p className="flex items-center gap-2 text-sm font-medium text-ink">
-        <RefreshCw className={running ? 'size-4 animate-spin text-accent' : 'size-4 text-negative'} aria-hidden />
-        {running ? 'Re-reading your sources with the new model' : 'Re-reading stopped'}
-      </p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Re-reading progress">
-        <div className="h-full rounded-full bg-accent-gradient transition-[width] duration-300 ease-out" style={{ width: `${percent}%` }} />
-      </div>
-      <p className="text-xs text-muted">
-        {(settings.reembed_done ?? 0).toLocaleString()} of {(settings.reembed_total ?? 0).toLocaleString()} passages and pain points ({percent}%).
-        {' '}Chat, search and analysis come back when it finishes{settings.can_manage && running ? '; keep this page open' : ''}.
-      </p>
-      {settings.reembed_state === 'failed' && (
-        <div className="space-y-2">
-          <p role="alert" className="text-xs text-negative wrap-anywhere">{settings.reembed_error ?? 'The model did not answer.'}</p>
-          {settings.can_manage && (
-            <Button size="sm" variant="secondary" loading={isPending} onClick={() => mutate(undefined, { onError: (e) => fail(e, 'It could not continue.') })}>
-              Continue from where it stopped
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** Which models answer for this workspace today. */
 function Status({ workspaceId, settings }: { workspaceId: string; settings: ModelSettings }) {
@@ -103,7 +63,7 @@ function Status({ workspaceId, settings }: { workspaceId: string; settings: Mode
         </dl>
       )}
       {own && settings.tested_at && <p className="mb-4 flex items-center gap-1.5 text-xs text-muted"><ShieldCheck className="size-3.5 text-positive" aria-hidden /> Last connection test passed: {relativeDay(settings.tested_at)}.</p>}
-      <Reembed workspaceId={workspaceId} settings={settings} />
+      <ReembedProgress workspaceId={workspaceId} settings={settings} inSettings />
       {own && settings.can_manage && settings.reembed_state !== 'running' && (confirming ? (
         <div className="mt-4 space-y-2">
           <p className="text-sm text-muted">Go back to the shared models? The stored key is deleted, your sources are re-read with the shared embedding model, and text from this workspace goes to the shared providers again.</p>

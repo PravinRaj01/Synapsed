@@ -126,9 +126,9 @@ describe('re-reading sources after a switch', () => {
       .mockResolvedValueOnce({ data: { ...OWN, reembed_state: 'running', reembed_done: 50, reembed_total: 120 } })
       .mockResolvedValueOnce({ data: { ...OWN, reembed_state: 'idle', reembed_done: 120, reembed_total: 120 } })
     show({ ...OWN, reembed_state: 'running', reembed_done: 0, reembed_total: 120 })
-    expect(await screen.findByText('Re-reading your sources with the new model')).toBeInTheDocument()
+    expect(await screen.findByText('Re-reading your sources with the new AI models')).toBeInTheDocument()
     await waitFor(() => expect(http.POST).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.queryByText('Re-reading your sources with the new model')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Re-reading your sources with the new AI models')).not.toBeInTheDocument())
     expect(http.POST).toHaveBeenCalledWith('/api/v1/workspaces/{workspace_id}/models/reembed', expect.anything())
   })
 
@@ -153,28 +153,6 @@ describe('re-reading sources after a switch', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, use the shared models' }))
     await waitFor(() => expect(http.DELETE).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Shared models')).toBeInTheDocument()
-  })
-})
-
-describe('a member who is not an owner', () => {
-  it('sees the re-embed move on by looking again every 30 seconds', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      http.GET
-        .mockResolvedValueOnce({ data: { ...OWN, can_manage: false, reembed_state: 'running', reembed_done: 10, reembed_total: 100 } })
-        .mockResolvedValue({ data: { ...OWN, can_manage: false, reembed_state: 'running', reembed_done: 60, reembed_total: 100 } })
-      render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <AiModelsCard workspaceId="w1" />
-        </QueryClientProvider>,
-      )
-      expect(await screen.findByRole('progressbar', { name: 'Re-reading progress' })).toHaveAttribute('aria-valuenow', '10')
-      await vi.advanceTimersByTimeAsync(30_000)
-      await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Re-reading progress' })).toHaveAttribute('aria-valuenow', '60'))
-      expect(http.POST).not.toHaveBeenCalled() // only an owner moves it along
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 

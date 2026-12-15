@@ -9,6 +9,7 @@ import socket
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import psycopg
 import pytest
 from cryptography.fernet import Fernet
@@ -22,6 +23,7 @@ from app.ingestion.parsers import IngestError
 
 OWN = "https://llm.acme.example/v1"
 OWN_HOST = "llm.acme.example"
+OWN_IP = "93.184.216.34"
 SHARED_HOSTS = ("api.groq.com", "generativelanguage.googleapis.com", "api.sea-lion.ai")
 MODEL = OwnModel("w1", OWN, "sk-own-1234", "acme-chat", "acme-embed")
 
@@ -43,8 +45,12 @@ class FakeEndpoint:
         self.calls: list[tuple[str, dict | None]] = []  # answered requests
         self.failed: list[str] = []  # requests answered with the `fail` status
         self.shared: list[str] = []
+        self.pinned: list[tuple[str, str]] = []  # (Host header, SNI name) of each call made at the checked address
 
-    def post(self, url, json=None, headers=None, files=None, data=None):
+    def post(self, url, json=None, headers=None, files=None, data=None, extensions=None):
+        if url.startswith(f"https://{OWN_IP}/"):  # the workspace's endpoint, reached at the address that was checked
+            self.pinned.append((headers["Host"], extensions["sni_hostname"]))
+            url = f"https://{headers['Host']}" + url[len(f"https://{OWN_IP}"):]
         if not url.startswith(OWN):
             self.shared.append(url)
             raise AssertionError(f"request to a shared provider: {url}")
@@ -72,13 +78,13 @@ class FakeEndpoint:
 @pytest.fixture
 def endpoint(monkeypatch):
     fake = FakeEndpoint()
-    monkeypatch.setattr(providers, "_http", lambda: fake)
-    monkeypatch.setattr(own_model_setup, "_http", lambda: fake)
+    monkeypatch.setattr(providers, "_http", lambda: fake)  # the shared providers: any call is a leak
+    monkeypatch.setattr(own_model, "_client", lambda host, ip: fake)
     real = socket.getaddrinfo
 
     def resolve(host, *args, **kwargs):
         if host == OWN_HOST:
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (OWN_IP, 443))]
         return real(host, *args, **kwargs)
 
     monkeypatch.setattr(own_model.socket, "getaddrinfo", resolve)
@@ -117,6 +123,54 @@ def test_a_name_that_resolves_to_a_private_address_is_refused(monkeypatch):
     monkeypatch.setattr(own_model.socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("10.1.2.3", 443))])
     with pytest.raises(OwnModelError, match="private or local"):
         own_model.check_endpoint(OWN)
+
+
+def wire(monkeypatch, answers):
+    """Send own_model.post through httpx's mock transport; `answers` are the DNS replies, one per lookup."""
+    seen, lookups = [], []
+
+    def resolve(host, port, *args, **kwargs):
+        lookups.append(host)
+        return [(socket.AF_INET6 if ":" in answers[len(lookups) - 1] else socket.AF_INET, socket.SOCK_STREAM, 6, "",
+                 (answers[len(lookups) - 1], port))]
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(own_model.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(own_model, "_client", lambda host, ip: httpx.Client(transport=httpx.MockTransport(handler)))
+    return seen, lookups
+
+
+def test_the_endpoint_is_called_at_the_address_that_was_checked(monkeypatch):
+    # A rebinding name: public when checked, private if asked again. There is no second lookup to win (#343).
+    seen, lookups = wire(monkeypatch, [OWN_IP, "10.0.0.5"])
+    assert own_model.post(f"{OWN}/embeddings", "sk-own-1234", json={"input": ["x"]}).status_code == 200
+    request = seen[0]
+    assert lookups == [OWN_HOST]
+    assert str(request.url) == f"https://{OWN_IP}/v1/embeddings"
+    assert request.headers["host"] == OWN_HOST and request.extensions["sni_hostname"] == OWN_HOST  # TLS checks the name
+    assert request.headers["authorization"] == "Bearer sk-own-1234"
+
+
+def test_an_ipv6_address_and_a_port_are_kept(monkeypatch):
+    seen, _ = wire(monkeypatch, ["2606:4700::6810:84e5"])
+    own_model.post(f"https://{OWN_HOST}:8443/v1/chat/completions", "k", json={})
+    assert str(seen[0].url) == "https://[2606:4700::6810:84e5]:8443/v1/chat/completions"
+    assert seen[0].headers["host"] == f"{OWN_HOST}:8443"
+
+
+def test_a_private_answer_is_refused_before_any_connection(monkeypatch):
+    seen, _ = wire(monkeypatch, ["10.0.0.5"])
+    with pytest.raises(OwnModelError, match="private or local"):
+        own_model.post(f"{OWN}/embeddings", "k", json={})
+    assert seen == []
+
+
+def test_hosts_that_share_an_address_do_not_share_connections():
+    assert own_model._client("a.example", OWN_IP) is own_model._client("a.example", OWN_IP)
+    assert own_model._client("a.example", OWN_IP) is not own_model._client("b.example", OWN_IP)
 
 
 # ---------------------------------------------------------------- calls go to the workspace's endpoint only
@@ -318,6 +372,8 @@ def test_turning_it_on_re_embeds_and_then_nothing_reaches_a_shared_provider(worl
     assert "event: summary" in events or "event: error" in events
 
     assert world.endpoint.shared == []  # the promise of #306
+    # Every call reached the endpoint at the address that was checked, with TLS and Host still on its name (#343).
+    assert len(world.endpoint.pinned) == len(world.endpoint.calls) and set(world.endpoint.pinned) == {(OWN_HOST, OWN_HOST)}
     assert len(world.endpoint.calls) > before + 8
     assert calls[-1].status_code == 422 and "no transcription model" in calls[-1].text  # refused, not sent to Groq
 
@@ -381,6 +437,77 @@ def test_an_owner_whose_endpoint_died_mid_re_embed_can_go_back_and_every_vector_
     # Some vectors may already be the endpoint's, so all are redone even though `embedded_with` still says shared.
     assert back.json()["reembed_state"] == "running" and back.json()["reembed_total"] > 0
     assert finish_reembed(world)["reembed_state"] == "idle"
+
+
+def notes(world):
+    with psycopg.connect(settings.database_url_admin) as admin:
+        return {r[0]: (r[1], r[2]) for r in admin.execute(
+            "select dedupe_key, title, link from notifications where campaign_id = %s and kind = 'info'", (world.campaign,))}
+
+
+def set_role(world, role):
+    with psycopg.connect(settings.database_url_admin) as admin:
+        admin.execute("update workspace_members set role = %s where workspace_id = %s", (role, world.workspace))
+
+
+@needs_db
+def test_any_member_moves_a_running_re_embed_along_but_only_an_owner_restarts_a_failed_one(world, monkeypatch):
+    c, w = world.client, world.workspace
+    monkeypatch.setattr(own_model_setup, "STEP_SECONDS", 0.01)  # one small batch a step, so it is still running after one
+    monkeypatch.setattr(own_model_setup, "BATCH", 5)
+    assert c.put(f"/api/v1/workspaces/{w}/models", json=settings_body()).status_code == 200
+    set_role(world, "viewer")  # #341: the people waiting on chat and search can keep it going
+    step = c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    assert step.status_code == 200 and step.json()["can_manage"] is False
+    assert step.json()["reembed_state"] == "running" and step.json()["reembed_done"] == 5
+    world.endpoint.fail = 503
+    assert c.post(f"/api/v1/workspaces/{w}/models/reembed").json()["reembed_state"] == "failed"
+    world.endpoint.fail = None
+    refused = c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    assert refused.status_code == 403 and "owner" in refused.json()["detail"]
+    set_role(world, "owner")
+    monkeypatch.setattr(own_model_setup, "STEP_SECONDS", 40)
+    assert finish_reembed(world)["reembed_state"] == "idle"
+
+
+@needs_db
+def test_a_step_already_running_elsewhere_is_not_run_twice(world):
+    c, w = world.client, world.workspace
+    assert c.put(f"/api/v1/workspaces/{w}/models", json=settings_body()).status_code == 200
+    with psycopg.connect(settings.database_url_admin) as admin:  # another browser's step holds the row
+        admin.execute("update workspace_models set reembed_lease_until = now() + interval '1 minute' where workspace_id = %s", (w,))
+    before = len(world.endpoint.calls)
+    busy = c.post(f"/api/v1/workspaces/{w}/models/reembed").json()
+    assert busy["reembed_busy"] is True and busy["reembed_done"] == 0 and len(world.endpoint.calls) == before
+    with psycopg.connect(settings.database_url_admin) as admin:  # that step died: its lease lapses
+        admin.execute("update workspace_models set reembed_lease_until = now() - interval '1 second' where workspace_id = %s", (w,))
+    moved = c.post(f"/api/v1/workspaces/{w}/models/reembed").json()
+    assert moved["reembed_busy"] is False and moved["reembed_done"] > 0
+    with psycopg.connect(settings.database_url_admin) as admin:
+        lease = admin.execute("select reembed_lease_until from workspace_models where workspace_id = %s", (w,)).fetchone()[0]
+    assert lease is None  # released when the step ended
+
+
+@needs_db
+def test_the_workspace_is_told_when_its_models_change_and_when_re_reading_ends(world, monkeypatch):
+    c, w = world.client, world.workspace
+    monkeypatch.setattr(embedder, "_embed_batch", lambda texts, task: [[0.2] * 768 for _ in texts])  # the shared model
+    version = c.put(f"/api/v1/workspaces/{w}/models", json=settings_body())
+    assert version.status_code == 200
+    world.endpoint.fail = 503
+    c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    world.endpoint.fail = None
+    finish_reembed(world)
+    c.delete(f"/api/v1/workspaces/{w}/models")
+    finish_reembed(world)
+    titles = {key: title for key, (title, link) in notes(world).items()}
+    assert all(link == "/settings/ai-models" for _title, link in notes(world).values())
+    assert titles["models:1"] == "This workspace now uses its own AI models"
+    assert titles["reembed:1:failed"] == "Re-reading sources with the new AI models stopped"
+    assert titles["reembed:1:done"] == "Sources re-read with the new AI models"
+    assert titles["models:2"] == "This workspace is back on the shared AI models"
+    assert titles["reembed:2:done"] == "Sources re-read with the new AI models"
+    assert len(titles) == 5  # once each, however many steps it took
 
 
 def test_the_api_never_returns_the_key():

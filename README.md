@@ -283,7 +283,7 @@ Without tools the chat refused, or invented a count from the passages it read ("
 | Agents | **LangGraph** | Control flow, streaming and a diagram of the graph |
 | Models | **Groq**, **Google Gemini**, **SEA-LION** over one provider layer | Free tiers with automatic failover; Gemini also does embeddings and OCR, Groq does transcription |
 | Privacy | **Presidio**, **spaCy**, a Malay name model run on **PyTorch** (CPU) | Names found locally, before anything leaves the server |
-| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 1,061 backend tests, 1,192 frontend tests, 14 end-to-end spec files |
+| Tests | **pytest**, **Vitest**, **Testing Library**, **Playwright** | 1,179 backend tests, 1,219 frontend tests, 14 end-to-end spec files |
 
 ---
 
@@ -459,7 +459,7 @@ The privacy policy and terms are part of the app, at `/privacy` and `/terms` (so
 - **Scrubbing is best effort.** Names, emails and phone numbers are found by a model and a regex pass, so some personal details can be missed. Check sources before approving them.
 - **Estimates are estimates.** The forecast refuses to run on fewer than 4 complete weeks of data, and themes are only flagged as changed when there are at least two earlier weeks to compare against.
 - **Languages.** English and Malay are supported and tested; other languages are detected but have no specific handling.
-- **Own models** must be reachable from the internet over `https` (private networks are refused) and give 768-number embeddings, or accept a `dimensions` setting. Switching pauses chat, search and analysis while the sources are re-read, which runs in about 40-second steps while an owner has Settings open. Data is still stored in Synapsed's database.
+- **Own models** must be reachable from the internet over `https` (private networks are refused) and give 768-number embeddings, or accept a `dimensions` setting. Switching pauses chat, search and analysis while the sources are re-read, which runs in about 40-second steps while anyone in the workspace has Settings, Chat or the Vault open. Data is still stored in Synapsed's database.
 - **Jira and Notion** each need their own OAuth app registered by whoever runs the server.
 - **Invitations** are emailed only when SMTP is configured. Otherwise the link is shown once when it is made and cannot be shown again; sending it again makes a new link and ends the old one.
 - **The landing examples** are a frozen sample of the demo sandbox. If the sandbox changes, rebuild it with `scripts/build_landing_sample.py` (run from `backend/`).
