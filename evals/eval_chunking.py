@@ -19,6 +19,7 @@ import gzip
 import json
 import pathlib
 import sys
+import time
 from uuid import uuid4
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -33,7 +34,8 @@ from app.core.config import get_settings  # noqa: E402
 from app.demo import load_definition, load_demo, load_embeddings, text_key  # noqa: E402
 from app.ingestion.chunking import chunk_text  # noqa: E402
 from build_eval_embeddings import load_cache, load_questions  # noqa: E402
-from eval_bigcorpus import build_cache, paced_embed  # noqa: E402
+from ai_pipeline.embedder import embed_texts  # noqa: E402
+from eval_bigcorpus import build_cache  # noqa: E402
 from eval_retrieval import resource_keys  # noqa: E402
 from metrics import KS, Summary, outcome  # noqa: E402
 from retrieval_variants import VARIANTS, Query  # noqa: E402
@@ -56,24 +58,49 @@ def save_vectors(cache: dict) -> None:
         json.dump(cache, handle, separators=(",", ":"))
 
 
+BATCH, PAUSE = 40, 40.0  # the free tier allows 30,000 embedding tokens a minute and 1,000 embedding requests a day
+
+
+class QuotaSpent(Exception):
+    pass
+
+
 def ensure_vectors(texts: list[str], cache: dict) -> int:
-    """Embed the passages not cached yet, saving after each batch so a stopped run keeps its work. Returns how many."""
+    """Embed the passages not cached yet, saving after every batch so no paid call is lost. Returns how many.
+
+    Raises QuotaSpent when the daily embedding quota runs out; what was embedded so far is kept."""
     missing = list(dict.fromkeys(t for t in texts if text_key(t) not in cache))
-    for i in range(0, len(missing), 200):
-        batch = missing[i : i + 200]
-        for text, vector in zip(batch, paced_embed(batch, "RETRIEVAL_DOCUMENT")):
+    for i in range(0, len(missing), BATCH):
+        if i:
+            time.sleep(PAUSE)
+        batch = missing[i : i + BATCH]
+        try:
+            vectors = embed_texts(batch, task_type="RETRIEVAL_DOCUMENT")
+        except Exception as exc:
+            if "RESOURCE_EXHAUSTED" in str(exc) or "429" in str(exc):
+                raise QuotaSpent(f"embedding quota spent with {len(missing) - i} passages still to embed") from exc
+            raise
+        for text, vector in zip(batch, vectors):
             cache[text_key(text)] = [round(x, 5) for x in vector]
         save_vectors(cache)
+        print(f"  embedded {i + len(batch)}/{len(missing)}", flush=True)
     return len(missing)
 
 
-def prepare(texts: list[str], settings: list[tuple[int, int]], cache: dict) -> dict:
-    """Embed every setting's new passages before any database work, so no transaction waits on the paced API calls."""
-    embedded = {}
+def prepare(texts: list[str], settings: list[tuple[int, int]], cache: dict) -> tuple[dict, list[tuple[int, int]]]:
+    """Embed every setting's new passages before any database work, so no transaction waits on the paced API calls.
+
+    Returns the passages embedded per setting and the settings that are ready; if the quota runs out, the rest wait."""
+    embedded, ready = {}, []
     for size, overlap in settings:
         passages = [c.content for t in texts for c in chunk_text(t, size, overlap)]
-        embedded[f"{size}/{overlap}"] = ensure_vectors(passages, cache)
-    return embedded
+        try:
+            embedded[f"{size}/{overlap}"] = ensure_vectors(passages, cache)
+        except QuotaSpent as exc:
+            print(f"{size}/{overlap} skipped: {exc}; run again after the daily reset", flush=True)
+            continue
+        ready.append((size, overlap))
+    return embedded, ready
 
 
 def rechunk(conn, campaign, size: int, overlap: int, cache: dict) -> dict:
@@ -106,7 +133,7 @@ def demo_run(cache: dict, settings: list[tuple[int, int]]) -> dict:
     vectors = load_cache()
     for text, vector in load_embeddings().items():
         cache.setdefault(text, vector)  # the demo's own vectors of its 1,200 / 150 passages, keyed by text_key
-    embedded = prepare([r["content"] for r in load_definition()["resources"]], settings, cache)
+    embedded, settings = prepare([r["content"] for r in load_definition()["resources"]], settings, cache)
     user, workspace, results = uuid4(), None, {}
     try:
         with database.user_tx(user) as conn:
@@ -129,7 +156,7 @@ def big_run(cache: dict, settings: list[tuple[int, int]]) -> dict:
     big = build_cache()
     for text, vector in big["chunk_vectors"].items():
         cache.setdefault(text, vector)  # already keyed by text_key of the 1,200 / 150 passages
-    embedded = prepare([d["text"] for d in big["docs"]], settings, cache)
+    embedded, settings = prepare([d["text"] for d in big["docs"]], settings, cache)
     user, workspace, results = uuid4(), None, {}
     try:
         with database.user_tx(user) as conn:
