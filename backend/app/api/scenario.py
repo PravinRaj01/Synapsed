@@ -221,7 +221,7 @@ def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = De
                 raise HTTPException(422, "That segment is not part of this campaign")
             names["segment"] = row["name"]
         rows = conn.execute(
-            f"""select (i.created_at at time zone 'utc')::date as day,
+            f"""select (i.occurred_at at time zone 'utc')::date as day,  -- when the customer said it (schema section 32)
                       case when %(metric)s::text = 'impact' then coalesce(s.weight, 1) * i.severity else 1 end as value
                from insights i left join segments s on s.id = i.segment_id
                where i.campaign_id = %(campaign)s and (%(theme)s::uuid is null or i.theme_id = %(theme)s)

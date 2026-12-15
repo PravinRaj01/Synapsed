@@ -189,8 +189,8 @@ def world():
 
             def insight(theme_id, seg, use_case, sev, sentiment, kind, res, when):
                 iid = conn.execute(
-                    "insert into insights (campaign_id, theme_id, segment_id, use_case, summary_text, severity, sentiment, kind, created_at) "
-                    "values (%s, %s, %s, %s, 'x', %s, %s, %s, %s) returning id", (cid, theme_id, seg, use_case, sev, sentiment, kind, when)).fetchone()["id"]
+                    "insert into insights (campaign_id, theme_id, segment_id, use_case, summary_text, severity, sentiment, kind, created_at, occurred_at) "
+                    "values (%s, %s, %s, %s, 'x', %s, %s, %s, %s, %s) returning id", (cid, theme_id, seg, use_case, sev, sentiment, kind, when, when)).fetchone()["id"]
                 if res:
                     conn.execute("insert into citations (insight_id, resource_id, text_snippet, start_offset, end_offset) values (%s, %s, 'q', 0, 1)", (iid, res))
 

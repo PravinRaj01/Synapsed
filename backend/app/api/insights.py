@@ -171,7 +171,7 @@ def chart_facets(campaign_id: UUID, user: AuthUser = Depends(current_user)):
         sources = conn.execute(
             """select distinct r.source_type, r.language from resources r
                where r.campaign_id = %s and exists (select 1 from citations c where c.resource_id = r.id)""", (campaign_id,)).fetchall()
-        span = conn.execute("select min(created_at) as first_at, max(created_at) as last_at from insights where campaign_id = %s", (campaign_id,)).fetchone()
+        span = conn.execute("select min(occurred_at) as first_at, max(occurred_at) as last_at from insights where campaign_id = %s", (campaign_id,)).fetchone()
     return {
         "themes": themes, "segments": segments, "use_cases": use_cases,
         "source_types": sorted({s["source_type"] for s in sources}),

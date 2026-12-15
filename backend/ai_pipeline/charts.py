@@ -40,7 +40,7 @@ DIMENSION_SQL = {
     "severity": "i.severity::text",
     "source_type": "coalesce(src.source_type, 'unknown')",
     "language": "coalesce(src.language, 'unknown')",
-    "week": "to_char(date_trunc('week', i.created_at at time zone 'utc'), 'YYYY-MM-DD')",
+    "week": "to_char(date_trunc('week', i.occurred_at at time zone 'utc'), 'YYYY-MM-DD')",  # when the customer said it
 }
 MEASURE_SQL = {
     "insights": "count(*)",
@@ -137,10 +137,10 @@ def run_chart(conn: psycopg.Connection, campaign_id, spec: ChartSpec) -> dict:
         clauses.append(f"and lower({DIMENSION_SQL[flt.field]}) = any(%(f{n})s)")
     if spec.since:
         params["since"] = spec.since
-        clauses.append("and (i.created_at at time zone 'utc')::date >= %(since)s")
+        clauses.append("and (i.occurred_at at time zone 'utc')::date >= %(since)s")
     if spec.until:
         params["until"] = spec.until
-        clauses.append("and (i.created_at at time zone 'utc')::date <= %(until)s")
+        clauses.append("and (i.occurred_at at time zone 'utc')::date <= %(until)s")
     if spec.resources:
         params["resources"] = spec.resources
         clauses.append("and exists (select 1 from citations sc where sc.insight_id = i.id and sc.resource_id = any(%(resources)s::uuid[]))")
