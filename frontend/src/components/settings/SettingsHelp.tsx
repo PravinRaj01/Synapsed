@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { ImpactHelp } from '@/components/ui/ScoringHelp'
 import { Card } from '@/components/ui/Card'
 
-export type SettingsView = 'workspace' | 'members' | 'campaign' | 'integrations' | 'notifications'
+export type SettingsView = 'workspace' | 'members' | 'campaign' | 'integrations' | 'ai-models' | 'notifications'
 
 const HELP: Record<SettingsView, { title: string; points: string[] }> = {
   workspace: {
@@ -47,6 +47,15 @@ const HELP: Record<SettingsView, { title: string; points: string[] }> = {
       'Only an owner or PM can connect or disconnect.',
     ],
   },
+  'ai-models': {
+    title: 'About AI models',
+    points: [
+      'By default the shared models answer. An owner can point the workspace at any OpenAI-compatible endpoint instead.',
+      'Your research is still stored in Synapsed and scrubbed before it is sent to any model.',
+      'If your endpoint does not answer, Synapsed says so. It never falls back to the shared models.',
+      'Switching re-reads your sources with the new embedding model, which must give 768 numbers.',
+    ],
+  },
 }
 
 /** The docs page that explains each settings view in full. */
@@ -55,6 +64,7 @@ const DOC: Record<SettingsView, string> = {
   members: 'roles-and-members',
   campaign: 'how-scores-work',
   integrations: 'jira-and-notion',
+  'ai-models': 'own-ai-models',
   notifications: 'notifications-and-email',
 }
 

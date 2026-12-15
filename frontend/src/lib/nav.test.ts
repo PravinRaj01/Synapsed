@@ -9,7 +9,7 @@ describe('the navigation', () => {
     expect(NAV_SECTIONS.map((s) => s.id)).toEqual(['dashboard', 'vault', 'chat', 'roadmap', 'laboratory'])
     expect(section('roadmap').children!.map((c) => c.slug)).toEqual(['problem-space', 'personas', 'insights', 'board', 'executive-report'])
     expect(section('vault').children).toBeUndefined() // one page: uploads and the list share the same sources
-    expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'members', 'campaign', 'integrations', 'notifications'])
+    expect(SETTINGS_SECTION.children!.map((c) => c.slug)).toEqual(['workspace', 'members', 'campaign', 'integrations', 'ai-models', 'notifications'])
   })
 
   it('keeps the pain points under Problem space instead of giving them an entry', () => {

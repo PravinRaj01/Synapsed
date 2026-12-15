@@ -6,6 +6,7 @@ import { CampaignForm } from '@/components/settings/CampaignForm'
 import { DeleteCampaign } from '@/components/settings/DeleteCampaign'
 import { SettingsHelp } from '@/components/settings/SettingsHelp'
 import { JiraCard } from '@/components/settings/JiraCard'
+import { AiModelsCard } from '@/components/settings/AiModelsCard'
 import { NotionCard } from '@/components/settings/NotionCard'
 import { NotificationsCard } from '@/components/settings/NotificationsCard'
 import { WorkspaceForm } from '@/components/settings/WorkspaceForm'
@@ -16,8 +17,8 @@ import { useCampaigns } from '@/lib/campaigns'
 import { useActiveWorkspaceId, useCanManage, useWorkspaces } from '@/lib/workspaces'
 import { useCampaign } from '@/stores/campaign'
 
-type View = 'workspace' | 'members' | 'campaign' | 'integrations' | 'notifications'
-const TITLE: Record<View, string> = { workspace: 'Workspace', members: 'Members', campaign: 'Campaign', integrations: 'Integrations', notifications: 'Notifications' }
+type View = 'workspace' | 'members' | 'campaign' | 'integrations' | 'ai-models' | 'notifications'
+const TITLE: Record<View, string> = { workspace: 'Workspace', members: 'Members', campaign: 'Campaign', integrations: 'Integrations', 'ai-models': 'AI models', notifications: 'Notifications' }
 
 const RETURN_MESSAGES: Record<string, ['success' | 'error' | 'info', string]> = {
   connected: ['success', 'Atlassian is connected.'],
@@ -46,7 +47,7 @@ export default function Settings() {
   const notionResult = params.get('notion')
   const view = useParams().view
   // The sub-page is in the address so a reload keeps it; coming back from Atlassian lands on Integrations.
-  const tab: View = view === 'members' || view === 'campaign' || view === 'integrations' || view === 'notifications' ? view : 'workspace'
+  const tab: View = view === 'members' || view === 'campaign' || view === 'integrations' || view === 'ai-models' || view === 'notifications' ? view : 'workspace'
 
   // Coming back from Atlassian or Notion: say how it went once, then tidy the address.
   useEffect(() => {
@@ -67,6 +68,7 @@ export default function Settings() {
   else if (tab === 'members') body = <MembersCard workspaceId={workspaceId} myRole={workspace.role} />
   else if (tab === 'campaign') body = campaign ? <div className="space-y-4"><CampaignForm campaign={campaign} canManage={canManage} />{canManage && <DeleteCampaign campaign={campaign} />}</div> : <Card><p className="text-sm text-muted">There is no campaign yet. Start one from the dashboard.</p></Card>
   else if (tab === 'notifications') body = <NotificationsCard />
+  else if (tab === 'ai-models') body = <AiModelsCard workspaceId={workspaceId} />
   else body = <div className="space-y-6"><JiraCard workspaceId={workspaceId} /><NotionCard workspaceId={workspaceId} /></div>
 
   return (
