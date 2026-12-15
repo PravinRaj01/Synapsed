@@ -12,8 +12,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from ai_pipeline import own_model
 from ai_pipeline import forecast, forecast_prompt, narrative
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, failure_message
 from ai_pipeline.telemetry import record_completion
 from app.api.common import require_campaign
 from app.core.auth import AuthUser
@@ -184,6 +185,7 @@ def interpret_forecast(campaign_id: UUID, body: InterpretRequest, user: AuthUser
     still come from the plain forecast code when the caller asks for the forecast.
     """
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
         themes = conn.execute("select id, label from themes where campaign_id = %s order by business_impact desc limit 30", (campaign_id,)).fetchall()
         segments = conn.execute("select id, name from segments where campaign_id = %s order by name limit 20", (campaign_id,)).fetchall()
@@ -194,7 +196,7 @@ def interpret_forecast(campaign_id: UUID, body: InterpretRequest, user: AuthUser
         raise HTTPException(422, str(exc)) from exc
     except AllProvidersFailed as exc:
         logger.warning("Forecast interpretation unavailable: %s", exc)
-        raise HTTPException(502, "The forecast service is unavailable right now. Try again shortly.") from exc
+        raise HTTPException(502, failure_message(exc, "The forecast service is unavailable right now. Try again shortly.")) from exc
     try:
         with user_tx(user.id) as conn:
             for completion in used:
@@ -208,6 +210,7 @@ def interpret_forecast(campaign_id: UUID, body: InterpretRequest, user: AuthUser
 def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = Depends(limited("forecast"))):
     """Weekly history of insights (or Business Impact) for the campaign, a theme or a segment, and a short forecast."""
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
         names = {}
         if body.theme_id:
@@ -245,6 +248,7 @@ def forecast_trend(campaign_id: UUID, body: ForecastRequest, user: AuthUser = De
 def scenario(campaign_id: UUID, body: ScenarioRequest, user: AuthUser = Depends(limited("forecast"))):
     """What if the customer segments counted differently, or we heard more about a theme? Impact and rank before and after."""
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id)
     if not body.segment_weights and not body.extra_insights:
         raise HTTPException(422, "Change at least one segment weight or add some insights")
     with user_tx(user.id) as conn:

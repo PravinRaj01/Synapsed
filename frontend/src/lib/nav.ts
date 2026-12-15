@@ -19,7 +19,7 @@ export const NAV_SECTIONS: NavSection[] = [
 /** Pinned to the bottom of the panel. */
 export const SETTINGS_SECTION: NavSection = {
   id: 'settings', label: 'Settings', to: '/settings', icon: Settings,
-  children: [{ slug: 'workspace', label: 'Workspace' }, { slug: 'members', label: 'Members' }, { slug: 'campaign', label: 'Campaign' }, { slug: 'integrations', label: 'Integrations' }, { slug: 'notifications', label: 'Notifications' }],
+  children: [{ slug: 'workspace', label: 'Workspace' }, { slug: 'members', label: 'Members' }, { slug: 'campaign', label: 'Campaign' }, { slug: 'integrations', label: 'Integrations' }, { slug: 'ai-models', label: 'AI models' }, { slug: 'notifications', label: 'Notifications' }],
 }
 
 export const ALL_SECTIONS = [...NAV_SECTIONS, SETTINGS_SECTION]
@@ -39,7 +39,7 @@ export const isFullBleed = (pathname: string) => pathname === '/laboratory/build
 const LEGACY_TABS: Record<string, Record<string, string>> = {
   roadmap: { report: 'problem-space', insights: 'insights', board: 'board', personas: 'personas' },
   laboratory: { pipeline: 'builder', scenario: 'scenario', builder: 'builder' }, // the Pipeline page is gone: its old links open the builder
-  settings: { workspace: 'workspace', members: 'members', campaign: 'campaign', integrations: 'integrations', notifications: 'notifications' },
+  settings: { workspace: 'workspace', members: 'members', campaign: 'campaign', integrations: 'integrations', 'ai-models': 'ai-models', notifications: 'notifications' },
 }
 
 /**

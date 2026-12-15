@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from ai_pipeline.own_model import OwnModelError
+from ai_pipeline.providers import OwnModelFailed
 from app.api.canvas_files import router as canvas_files_router
 from app.api.canvas_versions import router as canvas_versions_router
 from app.api.canvases import router as canvases_router
@@ -29,6 +31,7 @@ from app.api.runs import router as runs_router
 from app.api.shares import router as shares_router
 from app.api.scenario import router as scenario_router
 from app.api.sources import router as sources_router
+from app.api.workspace_models import router as workspace_models_router
 from app.api.workspaces import router as workspaces_router
 from app.core import database, name_models
 from app.core.config import get_settings
@@ -85,7 +88,20 @@ app.include_router(report_router)
 app.include_router(runs_router)
 app.include_router(scenario_router)
 app.include_router(sources_router)
+app.include_router(workspace_models_router)
 app.include_router(workspaces_router)
+
+
+@app.exception_handler(OwnModelError)
+async def own_model_error(request: Request, exc: OwnModelError) -> JSONResponse:
+    """The workspace's own model cannot serve this request (it is re-embedding, its key cannot be read, ...)."""
+    return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+
+
+@app.exception_handler(OwnModelFailed)
+async def own_model_failed(request: Request, exc: OwnModelFailed) -> JSONResponse:
+    """The workspace's own model did not answer, and a handler did not say so itself."""
+    return JSONResponse(status_code=502, content={"detail": exc.user_message})
 
 
 @app.exception_handler(Exception)

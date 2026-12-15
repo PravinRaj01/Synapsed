@@ -5,10 +5,11 @@ from fastapi import HTTPException
 from app.core.database import user_tx
 
 
+OWNER_ROLES = ("owner",)
 MANAGER_ROLES = ("owner", "pm")
 # Everyone who may add and judge evidence: sources, analysis, personas, PRDs. A viewer only reads, asks questions and exports.
 CONTRIBUTOR_ROLES = ("owner", "pm", "researcher")
-_WHO = {MANAGER_ROLES: "an owner or PM", CONTRIBUTOR_ROLES: "an owner, PM or researcher"}
+_WHO = {OWNER_ROLES: "an owner", MANAGER_ROLES: "an owner or PM", CONTRIBUTOR_ROLES: "an owner, PM or researcher"}
 
 
 def require_role(conn, workspace_id: UUID, user_id: UUID, roles: tuple[str, ...], what: str = "change this") -> None:

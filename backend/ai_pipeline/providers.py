@@ -18,6 +18,7 @@ from typing import Callable
 
 import httpx
 
+from ai_pipeline import own_model
 from app.core.config import Settings, get_settings
 
 logger = logging.getLogger("synapsed.llm")
@@ -34,6 +35,20 @@ class AllProvidersFailed(Exception):
     def __init__(self, failures: list[str]):
         super().__init__("; ".join(failures) or "no provider is configured for this request")
         self.failures = failures
+
+
+class OwnModelFailed(AllProvidersFailed):
+    """The workspace's own model did not answer. Nothing else is tried: its text must not reach the shared providers."""
+
+    @property
+    def user_message(self) -> str:
+        reason = self.failures[0].removeprefix("workspace: ") if self.failures else "no answer"
+        return f"This workspace's own model did not answer ({reason}). Check it in Settings → AI models."
+
+
+def failure_message(exc: AllProvidersFailed, default: str) -> str:
+    """What to tell the user when no model answered: the shared default, or why the workspace's own model failed."""
+    return exc.user_message if isinstance(exc, OwnModelFailed) else default
 
 
 @dataclass
@@ -117,6 +132,7 @@ class Provider:
     extra_body: dict
     budget: Budget
     cooldown_until: float = 0.0
+    json_object: bool = False  # send response_format json_object when a JSON reply is wanted
 
     @property
     def configured(self) -> bool:
@@ -142,6 +158,7 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
         "gemini": Provider(
             "gemini", "https://generativelanguage.googleapis.com/v1beta/openai", settings.gemini_model,
             settings.google_api_key, {}, Budget(rpm=None, tpm=None),  # no published free limits: rely on 429s
+            json_object=True,  # without it Flash-Lite often answers with an empty list
         ),
     }
 
@@ -152,6 +169,24 @@ def get_providers() -> dict[str, Provider]:
         if _providers is None:
             _providers = build_providers(get_settings())
         return _providers
+
+
+_own: dict[own_model.OwnModel, Provider] = {}
+
+
+def _own_provider(own: own_model.OwnModel) -> Provider:
+    """The workspace's endpoint as a provider, kept per exact settings so its 429 cooldown is its own (the connection
+    test tries the same endpoint with and without JSON mode, so the settings, not just the workspace, are the key)."""
+    with _providers_lock:
+        provider = _own.get(own)
+        if provider is None:
+            if len(_own) > 256:
+                _own.clear()
+            provider = _own[own] = Provider(
+                "workspace", own.base_url, own.chat_model, own.api_key, {}, Budget(rpm=None, tpm=None),
+                json_object=own.json_mode,
+            )
+        return provider
 
 
 def chain_for(language: str | None, settings: Settings | None = None) -> list[str]:
@@ -243,8 +278,8 @@ def _call(
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
-    if json_mode and not tools and provider.name == "gemini":
-        body["response_format"] = {"type": "json_object"}  # without it Flash-Lite often answers with an empty list
+    if json_mode and not tools and provider.json_object:
+        body["response_format"] = {"type": "json_object"}
     provider.budget.record(estimate)
     started = time.monotonic()
     try:
@@ -286,6 +321,14 @@ def complete(
     With `tools` (OpenAI function schemas) the reply may carry `tool_calls` instead of text.
     """
     settings = settings or get_settings()
+    own = own_model.current()
+    if own is not None:  # the workspace's own endpoint, and nothing else
+        try:
+            own_model.check_endpoint(own.base_url)
+            return _call(_own_provider(own), messages, max_tokens, json_mode, settings.llm_max_wait_seconds, tools)
+        except (ProviderUnavailable, own_model.OwnModelError) as exc:
+            logger.warning("Workspace model %s failed: %s", own.workspace_id, exc)
+            raise OwnModelFailed([f"workspace: {exc}"]) from exc
     providers = get_providers()
     failures: list[str] = []
     for name in chain:

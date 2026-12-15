@@ -10,9 +10,10 @@ from fastapi.responses import PlainTextResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from ai_pipeline import own_model
 from ai_pipeline import prd as prd_logic
 from ai_pipeline.context import product_context
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, failure_message
 from ai_pipeline.telemetry import record_completion
 from app.api.common import CONTRIBUTOR_ROLES, require_campaign_roles, require_manager, require_role_for_row
 from app.api.integrations import mark_reconnect, ready_connection
@@ -109,6 +110,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
         if item is None:
             raise HTTPException(404, "Roadmap item not found")
         require_campaign_roles(conn, item["campaign_id"], user.id, CONTRIBUTOR_ROLES, "draft a PRD")
+        own_model.use_for_campaign(user.id, item["campaign_id"], conn=conn)
         if item["theme_id"] is None:
             raise HTTPException(422, "This item has no theme, so there is no customer evidence to write a PRD from")
         theme = conn.execute("select label, description from themes where id = %s", (item["theme_id"],)).fetchone()
@@ -135,7 +137,7 @@ def generate_prd(item_id: UUID, user: AuthUser = Depends(limited("prd"))):
         content = prd_logic.generate(item, theme, evidence, call_llm, record, context, personas)
     except AllProvidersFailed as exc:
         logger.warning("PRD generation unavailable: %s", exc)
-        raise HTTPException(502, "The PRD writer is unavailable right now. Try again shortly.") from exc
+        raise HTTPException(502, failure_message(exc, "The PRD writer is unavailable right now. Try again shortly.")) from exc
     except ValueError as exc:
         logger.warning("PRD generation failed: %s", exc)
         raise HTTPException(502, "The PRD writer returned something unusable. Try again.") from exc

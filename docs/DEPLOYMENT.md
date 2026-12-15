@@ -25,7 +25,7 @@ Set these in the Vercel project (Production). Values live in your own `.env`; ne
 | `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_ACCESS_KEY`, `NEON_STORAGE_SECRET_KEY`, `NEON_STORAGE_BUCKET` | Neon Object Storage |
 | `GROQ_API_KEY`, `GOOGLE_API_KEY`, `SEALION_API_KEY` | Model providers |
 | `FRONTEND_ORIGIN` | The deployed frontend's origin(s), for CORS: no trailing slash, several separated by commas (the project's short and long Vercel addresses both work) |
-| `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI`, `INTEGRATIONS_SECRET_KEY` | Optional; Jira per workspace (see below). Settings says Jira is not set up while any is blank |
+| `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI`, `INTEGRATIONS_SECRET_KEY` | Optional; Jira per workspace (see below). Settings says Jira is not set up while any is blank. `INTEGRATIONS_SECRET_KEY` is also needed for workspaces' own AI models |
 
 **Do not set `DATABASE_URL_ADMIN`.** It is the database owner's connection string, used only for migrations and tests. The server never needs it, and a leaked owner credential bypasses row-level security.
 
@@ -43,6 +43,12 @@ Synapsed registers one Atlassian app; each workspace's owner or PM then signs in
 6. Run the `jira_connections` section of `schema.sql` on the database (section 17).
 
 Tokens are stored encrypted. Atlassian refresh tokens rotate on every use, so a refresh holds a row lock; a connection unused for 90 days expires and shows "Reconnect Jira".
+
+## Own AI models (per workspace)
+
+Nothing to register. An owner sets the endpoint in Settings, AI models; the API key is encrypted with `INTEGRATIONS_SECRET_KEY`, so that variable must be set (without it, saving returns 503). Changing the key makes stored model keys unreadable: those workspaces' model calls fail until an owner saves the key again or goes back to the shared models.
+
+The table is `workspace_models` (section 33 of `backend/schema.sql`). Re-reading sources after a switch runs in steps of about 40 seconds, each one request, so it fits the 300-second function limit.
 
 ## Saved canvases (workflows and dashboards)
 

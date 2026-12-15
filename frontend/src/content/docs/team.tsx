@@ -97,6 +97,54 @@ export const TEAM: DocGroup = {
       ],
     },
     {
+      slug: 'own-ai-models',
+      title: 'Your own AI models',
+      summary: 'Send a workspace’s model calls to an OpenAI-compatible endpoint you run or rent.',
+      sections: [
+        {
+          id: 'what',
+          title: 'What changes',
+          body: <p>By default the shared models (Groq, Gemini and SEA-LION) answer for every workspace. An owner can point a workspace at its own endpoint instead: any API that speaks the OpenAI chat-completions and embeddings format. Chat, analysis, PRDs, personas, the executive report and embeddings then go to that endpoint only.</p>,
+        },
+        {
+          id: 'switch',
+          title: 'Switching',
+          body: (
+            <Steps
+              items={[
+                { title: 'Open Settings, then AI models', text: 'Owners see a form. Enter the address, the API key, a chat model and an embedding model.' },
+                { title: 'Test the connection', text: 'Synapsed checks that the endpoint answers, replies in JSON, calls tools and gives embeddings of 768 numbers. Image reading and transcription are tested too if you turn them on.' },
+                { title: 'Switch', text: 'Every source and pain point is re-read with your embedding model. Chat, search and analysis pause until that finishes, usually a few minutes.' },
+              ]}
+            />
+          ),
+        },
+        {
+          id: 'needs',
+          title: 'What the endpoint needs',
+          body: (
+            <Ul
+              items={[
+                'An https address that can be reached from the internet. Private networks and local addresses are refused.',
+                'A chat model that supports tool calls.',
+                <>An embedding model that gives 768 numbers, or accepts a <code>dimensions</code> setting.</>,
+                'Optionally, a chat model that reads images and a transcription model for audio and video. Without them those uploads are refused, not sent elsewhere.',
+              ]}
+            />
+          ),
+        },
+        {
+          id: 'privacy',
+          title: 'Privacy and failures',
+          body: (
+            <Note title="No silent fallback">
+              Your research is still stored in Synapsed and scrubbed before it is sent to your endpoint. The API key is encrypted, and only its last four characters are shown again. If your endpoint does not answer, Synapsed says so and does not use the shared models instead.
+            </Note>
+          ),
+        },
+      ],
+    },
+    {
       slug: 'notifications-and-email',
       title: 'Notifications and the weekly email',
       summary: 'Control what Synapsed tells you, and when.',

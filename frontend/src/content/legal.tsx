@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Ul } from '@/components/public/Ul'
 
-export const LEGAL_UPDATED = '25 October 2026'
+export const LEGAL_UPDATED = '15 December 2026'
 export const ISSUES_URL = 'https://github.com/PravinRaj01/Synapsed/issues'
 
 export type LegalSection = { id: string; title: string; body: ReactNode }
@@ -60,6 +60,7 @@ export const PRIVACY: LegalSection[] = [
                 ['Neon', 'Database, sign-in and file storage', 'Everything Synapsed stores'],
                 ['Vercel', 'Hosts the website and the API', 'Requests to the app'],
                 ['Groq, Google (Gemini), AI Singapore (SEA-LION)', 'AI models that transcribe audio, analyse research, answer chat questions and write PRDs', 'The scrubbed text or audio being processed, one request at a time'],
+                ['Your own AI endpoint, only if a workspace owner sets one', 'Replaces the AI models above for that workspace', 'The same scrubbed text, images or audio, sent to the address the owner chose'],
                 ['Google', 'Sign in with Google, and the sender of sign-in emails', 'Your email address and basic profile'],
                 ['Atlassian', 'Jira, only if you connect it', 'The PRD you choose to send, as an issue'],
                 ['Notion', 'Notion, only if you connect it', 'The PRD or executive report you choose to send, as a page'],

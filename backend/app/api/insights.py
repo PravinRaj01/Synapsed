@@ -8,8 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from ai_pipeline import own_model
 from ai_pipeline import charts
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, failure_message
 from ai_pipeline.telemetry import record_completion
 from app.api.common import require_campaign
 from app.core.auth import AuthUser, current_user
@@ -187,6 +188,7 @@ def chart_from_prompt(campaign_id: UUID, body: PromptChartRequest, user: AuthUse
     The model only chooses from fixed options; the server builds and runs the query.
     """
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id)
     with user_tx(user.id) as conn:
         themes = [r["label"] for r in conn.execute(
             "select label from themes where campaign_id = %s order by business_impact desc limit 30", (campaign_id,)).fetchall()]
@@ -199,7 +201,7 @@ def chart_from_prompt(campaign_id: UUID, body: PromptChartRequest, user: AuthUse
         raise HTTPException(422, str(exc)) from exc
     except AllProvidersFailed as exc:
         logger.warning("Chart service unavailable: %s", exc)
-        raise HTTPException(502, "The chart service is unavailable right now. Try again shortly.") from exc
+        raise HTTPException(502, failure_message(exc, "The chart service is unavailable right now. Try again shortly.")) from exc
 
     try:
         with user_tx(user.id) as conn:

@@ -1789,6 +1789,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Models
+         * @description Which models the workspace uses, and how far a re-embed has got.
+         */
+        get: operations["get_models_api_v1_workspaces__workspace_id__models_get"];
+        /**
+         * Use Own Models
+         * @description Test the endpoint again (the browser's word is not enough), then use it for everything in the workspace.
+         */
+        put: operations["use_own_models_api_v1_workspaces__workspace_id__models_put"];
+        post?: never;
+        /**
+         * Use Shared Models
+         * @description Go back to Synapsed's shared models. The stored key is deleted.
+         */
+        delete: operations["use_shared_models_api_v1_workspaces__workspace_id__models_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/models/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Models
+         * @description Try the endpoint with a few small calls. Saves nothing.
+         */
+        post: operations["test_models_api_v1_workspaces__workspace_id__models_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/models/reembed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Reembed
+         * @description Re-embed for up to about 40 seconds, then report progress. Call again until the state is 'idle'.
+         */
+        post: operations["continue_reembed_api_v1_workspaces__workspace_id__models_reembed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces": {
         parameters: {
             query?: never;
@@ -2462,6 +2530,19 @@ export interface components {
             history?: components["schemas"]["Turn"][];
             /** Persona Id */
             persona_id?: string | null;
+        };
+        /** CheckOut */
+        CheckOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Required */
+            required: boolean;
+            /** Ok */
+            ok: boolean;
+            /** Detail */
+            detail: string;
         };
         /** CitationOut */
         CitationOut: {
@@ -3315,6 +3396,77 @@ export interface components {
             joined_at: string;
             /** Is You */
             is_you: boolean;
+        };
+        /** ModelSettingsIn */
+        ModelSettingsIn: {
+            /** Base Url */
+            base_url: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Chat Model */
+            chat_model: string;
+            /** Embed Model */
+            embed_model: string;
+            /**
+             * Vision
+             * @default false
+             */
+            vision: boolean;
+            /** Transcribe Model */
+            transcribe_model?: string | null;
+        };
+        /** ModelSettingsOut */
+        ModelSettingsOut: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "shared" | "own";
+            /** Base Url */
+            base_url?: string | null;
+            /** Key Hint */
+            key_hint?: string | null;
+            /** Chat Model */
+            chat_model?: string | null;
+            /** Embed Model */
+            embed_model?: string | null;
+            /**
+             * Vision
+             * @default false
+             */
+            vision: boolean;
+            /** Transcribe Model */
+            transcribe_model?: string | null;
+            /** Tested At */
+            tested_at?: string | null;
+            /**
+             * Test Report
+             * @default []
+             */
+            test_report: components["schemas"]["CheckOut"][];
+            /**
+             * Reembed State
+             * @default idle
+             * @enum {string}
+             */
+            reembed_state: "idle" | "running" | "failed";
+            /**
+             * Reembed Done
+             * @default 0
+             */
+            reembed_done: number;
+            /**
+             * Reembed Total
+             * @default 0
+             */
+            reembed_total: number;
+            /** Reembed Error */
+            reembed_error?: string | null;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
         };
         /** ModelUsageOut */
         ModelUsageOut: {
@@ -4705,6 +4857,13 @@ export interface components {
             fallbacks: number;
             /** By Model */
             by_model: components["schemas"]["ModelUsageOut"][];
+        };
+        /** TestOut */
+        TestOut: {
+            /** Passed */
+            passed: boolean;
+            /** Checks */
+            checks: components["schemas"]["CheckOut"][];
         };
         /** ThemeDetailOut */
         ThemeDetailOut: {
@@ -8546,6 +8705,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkSegmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_models_api_v1_workspaces__workspace_id__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_own_models_api_v1_workspaces__workspace_id__models_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_shared_models_api_v1_workspaces__workspace_id__models_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_models_api_v1_workspaces__workspace_id__models_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_reembed_api_v1_workspaces__workspace_id__models_reembed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettingsOut"];
                 };
             };
             /** @description Validation Error */

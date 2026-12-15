@@ -11,12 +11,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
+from ai_pipeline import own_model
 from ai_pipeline import anomalies
 from app.api.notifications import anomalies_for
 from ai_pipeline.analysis.scoring import DEFAULT_SEGMENT_WEIGHT, clamp_score, confidence_parts, theme_sentiment
 from ai_pipeline.analysis.theme_nodes import plan_items
 from ai_pipeline.context import product_context
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, failure_message
 from ai_pipeline.telemetry import record_completion
 from app.api.common import MANAGER_ROLES, require_campaign, require_campaign_manager, require_campaign_roles
 from app.api.runs import RUN_NODE, _status
@@ -626,6 +627,7 @@ def reword_roadmap(campaign_id: UUID, user: AuthUser = Depends(limited("prd"))):
     """
     with user_tx(user.id) as conn:
         require_campaign_manager(conn, campaign_id, user.id, "reword roadmap cards")
+        own_model.use_for_campaign(user.id, campaign_id, conn=conn)
         context = product_context(conn, campaign_id)
         untouched = conn.execute(
             "select r.id, t.id as theme_id, t.label, t.description from roadmap_items r join themes t on t.id = r.theme_id "
@@ -640,7 +642,7 @@ def reword_roadmap(campaign_id: UUID, user: AuthUser = Depends(limited("prd"))):
         try:
             planned = plan_items(call_llm, themes, context, record)
         except AllProvidersFailed as exc:
-            raise HTTPException(502, "The card writer is unavailable right now. Try again shortly.") from exc
+            raise HTTPException(502, failure_message(exc, "The card writer is unavailable right now. Try again shortly.")) from exc
         except ValueError as exc:
             raise HTTPException(502, "The card writer returned something unusable. Try again.") from exc
         with user_tx(user.id) as conn:

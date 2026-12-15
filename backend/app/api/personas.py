@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from ai_pipeline import own_model
 from ai_pipeline import personas as logic
 from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
@@ -127,6 +128,7 @@ def generate_personas(campaign_id: UUID, body: GenerateRequest | None = None, us
     Personas added by hand are never touched. One segment failing does not stop the others.
     """
     require_campaign_role(user.id, campaign_id, CONTRIBUTOR_ROLES, "write personas")
+    own_model.use_for_campaign(user.id, campaign_id)
     wanted = body.segment_ids if body else None
     with user_tx(user.id) as conn:
         segments = conn.execute(
