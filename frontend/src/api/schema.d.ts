@@ -2073,6 +2073,8 @@ export interface components {
             text_column?: string | null;
             /** Segment Column */
             segment_column?: string | null;
+            /** Date Column */
+            date_column?: string | null;
             /** Segment Id */
             segment_id?: string | null;
         };
@@ -4675,6 +4677,8 @@ export interface components {
             text_column?: string | null;
             /** Segment Column */
             segment_column?: string | null;
+            /** Date Column */
+            date_column?: string | null;
             /** Segment Id */
             segment_id?: string | null;
         };

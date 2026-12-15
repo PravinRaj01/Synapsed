@@ -459,6 +459,15 @@ describe('adding sources', () => {
     expect(screen.getByRole('button', { name: 'Add file' })).toBeDisabled()
   })
 
+  it('asks for a spreadsheet\'s text, date and segment columns together, only once a spreadsheet is chosen', async () => {
+    const user = setup([source('a')])
+    await user.click(await screen.findByRole('button', { name: 'Add sources' }))
+    expect(screen.queryByRole('group', { name: 'Spreadsheet columns' })).not.toBeInTheDocument()
+    await user.upload(await screen.findByLabelText('Choose files'), new File(['Date,Feedback\n2025-01-06,slow'], 'survey.csv', { type: 'text/csv' }))
+    const columns = await screen.findByRole('group', { name: 'Spreadsheet columns' })
+    expect(within(columns).getAllByRole('textbox').map((box) => box.getAttribute('placeholder'))).toEqual(['Feedback', 'Date', 'Plan'])
+  })
+
   it('uploads a valid file through a presigned URL and then stages it', async () => {
     const put = vi.fn()
     class FakeXhr {
@@ -487,7 +496,7 @@ describe('adding sources', () => {
     expect(toast.success).toHaveBeenCalledWith('Added 1 source for review.')
     expect(put).toHaveBeenCalledWith('open', 'PUT', 'https://store/put')
     expect(posts('/api/v1/uploads')[0][1].body).toMatchObject({ campaign_id: 'c1', filename: 'notes.txt' })
-    expect(posts('/api/v1/ingest/stored')[0][1].body).toEqual({ campaign_id: 'c1', key: 'c1/abc/notes.txt', segment_id: 's1', source_type: 'ticket', text_column: null, segment_column: null })
+    expect(posts('/api/v1/ingest/stored')[0][1].body).toEqual({ campaign_id: 'c1', key: 'c1/abc/notes.txt', segment_id: 's1', source_type: 'ticket', text_column: null, segment_column: null, date_column: null })
     vi.unstubAllGlobals()
   })
 

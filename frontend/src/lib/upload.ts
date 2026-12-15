@@ -8,6 +8,8 @@ export type UploadOptions = {
   segmentId?: string | null
   textColumn?: string
   segmentColumn?: string
+  /** A spreadsheet column holding when each row was said; its dates become the insights' dates. */
+  dateColumn?: string
   /** Relabel a text, JSON or spreadsheet file (the API checks it is allowed for that file). */
   sourceType?: string | null
 }
@@ -64,6 +66,7 @@ export async function uploadSource(file: File, opts: UploadOptions, onProgress: 
     source_type: opts.sourceType || null,
     text_column: opts.textColumn?.trim() || null,
     segment_column: opts.segmentColumn?.trim() || null,
+    date_column: opts.dateColumn?.trim() || null,
   })
   onProgress(1)
   return result

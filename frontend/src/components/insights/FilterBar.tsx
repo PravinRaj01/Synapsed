@@ -79,12 +79,12 @@ export function FilterBar({ page, facets, onChange, cross, onClearCross }: BarPr
         ))}
         <div className="flex shrink-0 items-center gap-1.5">
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-            Analysed from
-            <input type="date" aria-label="Analysed from" value={page.since ?? ''} min={facets?.first_at?.slice(0, 10)} max={page.until ?? facets?.last_at?.slice(0, 10)} onChange={(e) => onChange({ ...page, since: e.target.value || null })} className={dateInput} />
+            Dated from
+            <input type="date" aria-label="Dated from" title="The date in the sheet's date column, or the day it was analysed" value={page.since ?? ''} min={facets?.first_at?.slice(0, 10)} max={page.until ?? facets?.last_at?.slice(0, 10)} onChange={(e) => onChange({ ...page, since: e.target.value || null })} className={dateInput} />
           </label>
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
             to
-            <input type="date" aria-label="Analysed to" value={page.until ?? ''} min={page.since ?? facets?.first_at?.slice(0, 10)} max={facets?.last_at?.slice(0, 10)} onChange={(e) => onChange({ ...page, until: e.target.value || null })} className={dateInput} />
+            <input type="date" aria-label="Dated to" title="The date in the sheet's date column, or the day it was analysed" value={page.until ?? ''} min={page.since ?? facets?.first_at?.slice(0, 10)} max={facets?.last_at?.slice(0, 10)} onChange={(e) => onChange({ ...page, until: e.target.value || null })} className={dateInput} />
           </label>
         </div>
         {count > 0 && (

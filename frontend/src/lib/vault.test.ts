@@ -136,11 +136,11 @@ describe('uploadSource', () => {
       stage: vi.fn(async () => (calls.push('stage'), staged)),
     }
     const seen: number[] = []
-    const result = await uploadSource(file, { campaignId: 'c1', segmentId: 's1', sourceType: 'ticket', textColumn: ' Feedback ', segmentColumn: '' }, (f) => seen.push(f), undefined, deps)
+    const result = await uploadSource(file, { campaignId: 'c1', segmentId: 's1', sourceType: 'ticket', textColumn: ' Feedback ', segmentColumn: '', dateColumn: ' Said on ' }, (f) => seen.push(f), undefined, deps)
     expect(calls).toEqual(['ticket', 'put', 'stage'])
     expect(deps.ticket).toHaveBeenCalledWith({ campaign_id: 'c1', filename: 'call notes.txt', size: 11 })
     expect(deps.put.mock.calls[0][0]).toBe('https://store/put')
-    expect(deps.stage).toHaveBeenCalledWith({ campaign_id: 'c1', key: 'c1/abc/call notes.txt', segment_id: 's1', source_type: 'ticket', text_column: 'Feedback', segment_column: null })
+    expect(deps.stage).toHaveBeenCalledWith({ campaign_id: 'c1', key: 'c1/abc/call notes.txt', segment_id: 's1', source_type: 'ticket', text_column: 'Feedback', segment_column: null, date_column: 'Said on' })
     expect(result).toBe(staged)
     expect(seen.at(-1)).toBe(1)
     expect(seen.every((n, i) => i === 0 || n >= seen[i - 1])).toBe(true) // never goes backwards
