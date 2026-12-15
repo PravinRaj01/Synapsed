@@ -13,6 +13,7 @@ import pytest
 from pgvector import Vector
 
 from ai_pipeline.analysis.graph import build_graph, run_analysis
+from ai_pipeline.analysis.nodes import _said_at
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from ai_pipeline.analysis.trace import DbTrace
@@ -177,6 +178,13 @@ def test_a_quote_from_a_dated_spreadsheet_row_takes_that_row_s_date(world):
                          "order by c.start_offset")
     assert rows[0]["occurred_at"] == datetime(2025, 1, 6, 12, tzinfo=timezone.utc)  # what the customer said, and when
     assert rows[1]["occurred_at"] == rows[1]["created_at"]  # an undated row is dated by the run, as before
+
+
+def test_a_row_dated_in_the_future_is_dated_by_the_run_instead():
+    text = "Row 2 (6 Jan 2052): The export times out"
+    assert _said_at(text, text.index("The")) is None
+    text = "Row 2 (6 Jan 2025): The export times out"
+    assert _said_at(text, text.index("The")) == datetime(2025, 1, 6, 12, tzinfo=timezone.utc)
 
 
 def test_invented_quotes_never_become_insights(world):

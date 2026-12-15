@@ -99,9 +99,13 @@ def extract_node(state: RunState, deps: Deps) -> dict:
 
 
 def _said_at(content: str, start: int) -> datetime | None:
-    """When the customer wrote the quote, if its spreadsheet row was dated: midday UTC, so no time zone moves the day."""
+    """When the customer wrote the quote, if its spreadsheet row was dated: midday UTC, so no time zone moves the day.
+
+    A date after today is a typo in the sheet (nobody has said it yet), so the quote is dated by the run instead."""
     day = row_date_at(content, start)
-    return datetime.combine(day, time(12), tzinfo=timezone.utc) if day else None
+    if day is None or day > datetime.now(timezone.utc).date():
+        return None
+    return datetime.combine(day, time(12), tzinfo=timezone.utc)
 
 
 def _chunk_for(chunks: list[dict], start: int, end: int) -> str | None:
