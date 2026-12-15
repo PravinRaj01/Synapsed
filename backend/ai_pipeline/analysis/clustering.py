@@ -98,9 +98,13 @@ def _describe(candidates: list[Candidate]) -> list[dict]:
 
 
 def _assistant_turn(completion: Completion, call) -> dict:
-    """The assistant message to replay: only the one call we act on, so every call id gets a reply."""
+    """The assistant message to replay: only the one call we act on, so every call id gets a reply.
+
+    Gemini's own thought_signature goes back with the call: without it the provider layer sends a placeholder, which
+    Gemini accepts but which can lower the quality of its next step."""
     return {"role": "assistant", "content": completion.text or None, "tool_calls": [{
         "id": call.id, "type": "function", "function": {"name": call.name, "arguments": call.raw_arguments or "{}"},
+        **({"extra_content": call.extra} if call.extra else {}),
     }]}
 
 
