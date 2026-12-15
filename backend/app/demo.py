@@ -165,9 +165,9 @@ def load_demo(conn, campaign_id) -> dict:
         segment_id = segments.get(insight["segment"].lower()) if insight["segment"] else None
         insight_id = conn.execute(
             """insert into insights (campaign_id, theme_id, segment_id, use_case, summary_text, severity, sentiment, kind,
-                                     confidence_score, embedding, created_at)
+                                     confidence_score, embedding, created_at, occurred_at)
                values (%(c)s, %(theme)s, %(seg)s, %(use)s, %(summary)s, %(sev)s, %(sent)s, %(kind)s, %(conf)s, %(emb)s,
-                       now() - make_interval(secs => %(age)s))
+                       now() - make_interval(secs => %(age)s), now() - make_interval(secs => %(age)s))
                returning id""",
             {"c": campaign_id, "theme": themes[insight["theme"]], "seg": segment_id, "use": insight["use_case"],
              "summary": insight["summary"], "sev": insight["severity"], "sent": insight["sentiment"], "kind": insight["kind"],

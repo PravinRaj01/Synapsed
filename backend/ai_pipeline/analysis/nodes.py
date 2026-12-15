@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from dataclasses import asdict
+from datetime import datetime, time, timezone
 
 from pgvector import Vector
 
@@ -11,6 +12,7 @@ from ai_pipeline.analysis.state import Deps, RunState
 from ai_pipeline.providers import AllProvidersFailed, Completion
 from ai_pipeline.telemetry import record_completion
 from app.core.database import user_tx
+from app.ingestion.parsers import row_date_at
 
 logger = logging.getLogger("synapsed.analysis")
 
@@ -96,6 +98,12 @@ def extract_node(state: RunState, deps: Deps) -> dict:
     return {"items": items, "extracted_resources": extracted, "errors": errors}
 
 
+def _said_at(content: str, start: int) -> datetime | None:
+    """When the customer wrote the quote, if its spreadsheet row was dated: midday UTC, so no time zone moves the day."""
+    day = row_date_at(content, start)
+    return datetime.combine(day, time(12), tzinfo=timezone.utc) if day else None
+
+
 def _chunk_for(chunks: list[dict], start: int, end: int) -> str | None:
     """The chunk that holds the whole quote if there is one, else the one covering most of it."""
     for chunk in chunks:
@@ -131,15 +139,16 @@ def embed_node(state: RunState, deps: Deps) -> dict:
                     "select id, start_offset, end_offset from resource_chunks where resource_id = %s order by chunk_index",
                     (resource_id,),
                 ).fetchall()
+                content = conn.execute("select content from resources where id = %s", (resource_id,)).fetchone()["content"]
                 for item, vector in zip(items, vectors):
                     insight_id = conn.execute(
                         """insert into insights (campaign_id, segment_id, use_case, summary_text, severity,
-                                                 sentiment, kind, confidence_score, embedding)
-                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                                                 sentiment, kind, confidence_score, embedding, occurred_at)
+                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, timezone('utc', now()))) returning id""",
                         (state["campaign_id"], item["segment_id"], item["use_case"] or None, item["pain_point"],
                          item["severity"], item["sentiment"], item["kind"],
                          1.00 if item["exact"] else 0.90,  # how sure we are the quote is the customer's words
-                         Vector(vector)),
+                         Vector(vector), _said_at(content, item["start"])),
                     ).fetchone()["id"]
                     conn.execute(
                         """insert into citations (insight_id, resource_id, chunk_id, text_snippet, start_offset, end_offset)
