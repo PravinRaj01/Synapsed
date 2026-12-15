@@ -396,12 +396,14 @@ def test_when_no_provider_can_use_tools_chat_answers_from_the_first_search(demo,
 
 
 def test_a_narrowed_question_never_offers_tools(demo, model):
-    with psycopg.connect(settings.database_url_admin) as admin:
-        source = admin.execute("select id from resources where campaign_id = %s and content ilike '%%export%%' limit 1",
-                               (demo.campaign,)).fetchone()[0]
+    question = "What do customers say about exports?"
+    # A source the narrowed search can find: most sources that mention exports have no passage the keyword search
+    # returns for this question, and chat refuses those before asking the model at all (#338).
+    hits = demo.client.get("/api/v1/search", params={"campaign_id": str(demo.campaign), "q": question}).json()
+    source = hits[0]["resource_id"]
     model.replies = [answer(None)]
-    out = ask(demo, "What do customers say about exports?", source_ids=[str(source)])
-    assert model.offered == [False] and out["refused"]
+    out = ask(demo, question, source_ids=[source])
+    assert model.offered == [False] and out["refused"] and out["reason"] == "not_in_sources"
 
 
 def test_tools_can_be_switched_off(demo, model, monkeypatch):
