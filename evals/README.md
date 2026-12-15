@@ -10,6 +10,7 @@ Scripts that measure Synapsed's search and chat against labelled questions. The 
 | `metrics.py` | hit@k, MRR and the summary for questions with no answer |
 | `build_eval_embeddings.py` | Embeds the questions once and caches them in `query_embeddings.json.gz`, so runs make no model calls |
 | `eval_bigcorpus.py` | The same comparison on 361 passages from 60 package READMEs, with 120 generated questions |
+| `eval_chunking.py` | Re-chunks both corpora at 600 / 1,200 / 2,000 characters with 0 and 150 overlap and compares retrieval; passage vectors are cached in `chunking_vectors.json.gz` |
 | `eval_grounding.py` | Sends questions through the app's real answer code and checks answers, refusals and citations |
 | `eval_chat_tools.py` | Sends aggregate questions (counts, segments, the roadmap) and the grounding questions through the real chat route with tools off and on; scores correct answers, tool choice and call validity, lookups, tokens and time |
 | `chat_tool_questions.json` | The aggregate questions: the facts a correct answer contains, the tools that can answer it, and the tool call that proves each fact |
@@ -37,6 +38,9 @@ cd backend
 
 # Larger corpus: the first run builds big_cache.json.gz (model calls), later runs reuse it
 .venv/Scripts/python ../evals/eval_bigcorpus.py --json results/big.json
+
+# Chunk size and overlap: the first run embeds about 2,000 new passages (paced, about 35 minutes), later runs reuse them
+.venv/Scripts/python ../evals/eval_chunking.py --json results/chunking.json
 
 # Grounding and prompt injection: real model calls, paced for free tiers
 .venv/Scripts/python ../evals/eval_grounding.py --json results/grounding.json
