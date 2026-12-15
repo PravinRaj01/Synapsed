@@ -81,12 +81,13 @@ def _trim(text: str, start: int, end: int) -> Span | None:
 
 
 def merge_spans(text: str, spans: list[Span]) -> list[Span]:
-    """Trim punctuation, then join spans that overlap or are separated only by whitespace
-    or a comma, so "Encik Lim" or "Siti Aminah" becomes a single name."""
+    """Trim punctuation, then join spans that overlap or are separated only by spaces or a comma, so "Encik Lim" or
+    "Siti Aminah" becomes a single name. Never across a line break: two lines are two rows or two turns (issue #331)."""
     trimmed = sorted(s for s in (_trim(text, a, b) for a, b in spans) if s)
     merged: list[Span] = []
     for start, end in trimmed:
-        if merged and not text[merged[-1][1] : start].strip(" \t\r\n,"):
+        gap = text[merged[-1][1] : start] if merged else ""
+        if merged and "\n" not in gap and not gap.strip(" \t\r,"):
             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
         else:
             merged.append((start, end))
