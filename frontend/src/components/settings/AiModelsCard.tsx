@@ -158,7 +158,7 @@ function Endpoint({ workspaceId, settings }: { workspaceId: string; settings: Mo
   const step = !filled ? 1 : test?.passed ? 3 : 2
   const busy = settings.reembed_state === 'running'
 
-  // An error here is shown by the app-wide mutation toast; the settings hooks replace that toast, so they call fail().
+  // An error here is shown by the app-wide toast for failed changes (lib/queryClient).
   const runTest = () => tester.mutate(toBody(form), { onSuccess: (t) => setResult({ for: signature, test: t }) })
   const doSwitch = () => switcher.mutate(toBody(form), {
     onSuccess: (s) => { setConfirming(false); setResult(null); set('api_key', ''); toast.success(s.reembed_state === 'running' ? 'Switched. Your sources are being re-read with your model.' : 'Switched to your endpoint.') },
