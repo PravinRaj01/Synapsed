@@ -66,6 +66,7 @@
 | **Laboratory** | A workflow builder for the analysis pipeline, with run history and replay. Like dashboards, workflows are tabs (up to 20 per campaign) with versions, and export to and import from `.synfl` files. |
 | **Teams** | Workspaces with the roles owner, PM, researcher and viewer. Owners and PMs invite people by an emailed link (valid 7 days, works once; if the email fails the link is shown once to copy) and change or remove members from Settings, Members. Also notifications, an opt-in weekly email, and per-workspace Jira and Notion connections. |
 | **English and Malay** | Sources are language-detected, Malay names are found with a local model, and non-English text goes down a different provider chain that includes a Malay and Tamil specialist model (SEA-LION). |
+| **Your own models** | An owner can point a workspace at any OpenAI-compatible endpoint from Settings, AI models. Synapsed tests it first (chat, JSON, tool calls, 768-number embeddings, and optionally images and transcription), re-reads the stored sources with the new embedding model, and then sends that workspace's model calls nowhere else. |
 | **Demo sandbox** | A finished sample campaign loaded from files with no model calls, in English and Malay. |
 
 ### A closer look
@@ -197,7 +198,7 @@ The model is used where language is the job, and kept out of the numbers.
 | Persona quotes and PRD evidence | Real stored quotes attached in code | The model only picks evidence numbers |
 | Search | Vectors plus Postgres full text over passage text and source titles, merged with Reciprocal Rank Fusion. Keywords are used only for words that are rare in the campaign, the vector search keeps looking past other campaigns' passages, and if the question can't be embedded it falls back to keywords alone | Embeddings blur feature names and short Malay words, keywords catch them; common words ("install", "using") match everything and would push the right source down |
 
-A request goes down a provider chain (`groq-fast, gemini, sealion` for English, `gemini, sealion, groq-fast` otherwise). A provider is skipped when it is not configured, cooling down after a rate limit, or would have to wait too long, and is abandoned for the next one on errors or an empty reply.
+A request goes down a provider chain (`groq-fast, gemini, sealion` for English, `gemini, sealion, groq-fast` otherwise). A provider is skipped when it is not configured, cooling down after a rate limit, or would have to wait too long, and is abandoned for the next one on errors or an empty reply. A workspace that uses its own endpoint has no chain: the endpoint answers or the request fails with its error, so its research never reaches a shared provider.
 
 ### Chunking and search
 
@@ -347,7 +348,7 @@ Backend (`backend/.env`, names only; `backend/.env.example` has the defaults):
 | `PII_MALAY_MODEL`, `PII_WARMUP`, `PII_MALAY_INT8` | No | The Malay name model: which one, when to load it, whether to compress it |
 | `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI` | No | Jira connections |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`, `NOTION_REDIRECT_URI` | No | Notion connections |
-| `INTEGRATIONS_SECRET_KEY` | With Jira or Notion | Fernet key that encrypts stored connection tokens |
+| `INTEGRATIONS_SECRET_KEY` | With Jira, Notion or own models | Fernet key that encrypts stored connection tokens and workspaces' own model API keys |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER`, `SMTP_SENDER_NAME` | No | The mailbox that sends the weekly email and invitations. Blank means nothing is sent (an invite then shows its link once, to copy) |
 | `CRON_SECRET` | With the weekly email | Authorises the scheduled call and signs unsubscribe links |
 
@@ -440,7 +441,7 @@ Order for a first deploy:
 ## Security and privacy
 
 - **What is stored:** the text of the sources you add, after the personal-detail scrub, with its embeddings, plus the pain points, themes, roadmap items and the quotes that support them. Uploaded files sit in object storage, and browsers upload to it with presigned URLs.
-- **What leaves the server:** scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. Everything after those steps works on scrubbed text.
+- **What leaves the server:** scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. Everything after those steps works on scrubbed text. A workspace that uses its own models sends all of this to its endpoint instead; scanned PDFs are then refused, and images and recordings are read only if the owner turned that on. The endpoint must be a public `https` address, checked before every call, and its API key is stored encrypted and shown only by its last 4 characters.
 - **Isolation:** row-level security on every tenant table, with the API connecting as a non-owner role. The owner connection string is for migrations and tests and is not set on the server.
 - **Secrets:** Jira and Notion tokens are encrypted in the database and never returned by an endpoint. Share links and invitations store only the SHA-256 of the token.
 - **Abuse limits:** per-user rate limits on the expensive actions (uploads, research, analysis, chat, PRDs, charts, personas, forecasts), and a Cloudflare Turnstile check on sign-in when configured.
@@ -458,6 +459,7 @@ The privacy policy and terms are part of the app, at `/privacy` and `/terms` (so
 - **Scrubbing is best effort.** Names, emails and phone numbers are found by a model and a regex pass, so some personal details can be missed. Check sources before approving them.
 - **Estimates are estimates.** The forecast refuses to run on fewer than 4 complete weeks of data, and themes are only flagged as changed when there are at least two earlier weeks to compare against.
 - **Languages.** English and Malay are supported and tested; other languages are detected but have no specific handling.
+- **Own models** must be reachable from the internet over `https` (private networks are refused) and give 768-number embeddings, or accept a `dimensions` setting. Switching pauses chat, search and analysis while the sources are re-read, which runs in about 40-second steps while an owner has Settings open. Data is still stored in Synapsed's database.
 - **Jira and Notion** each need their own OAuth app registered by whoever runs the server.
 - **Invitations** are emailed only when SMTP is configured. Otherwise the link is shown once when it is made and cannot be shown again; sending it again makes a new link and ends the old one.
 - **The landing examples** are a frozen sample of the demo sandbox. If the sandbox changes, rebuild it with `scripts/build_landing_sample.py` (run from `backend/`).

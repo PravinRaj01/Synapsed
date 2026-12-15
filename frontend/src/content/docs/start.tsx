@@ -220,7 +220,7 @@ export const COLLECT: DocGroup = {
         {
           id: 'leaves',
           title: 'What leaves the server',
-          body: <p>Scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini for OCR before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. The privacy policy has the full list.</p>,
+          body: <p>Scrubbed text goes to the model providers to be analysed or embedded. Images and scanned PDFs go to Gemini for OCR before scrubbing, because scrubbing needs text first, and audio goes to Groq for transcription. If an owner has set the workspace to use its own models, these calls go to that endpoint instead, and scanned PDFs are refused because the endpoint cannot read them. The privacy policy has the full list.</p>,
         },
       ],
     },
