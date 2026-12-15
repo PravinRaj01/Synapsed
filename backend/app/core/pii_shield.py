@@ -84,6 +84,25 @@ def _blocks(text: str) -> list[str]:
     return pieces
 
 
+def _within_one_line(block: str, found: list) -> list:
+    """Cut each finding at its first line break. spaCy reads a line break as a space, so a name at the end of one
+    table row ran on into the next ("Sarah Lim\\nRow") and the two rows were joined into one line (issue #331)."""
+    kept = []
+    for r in found:
+        piece = block[r.start : r.end]
+        if "\n" in piece:
+            head = piece.split("\n", 1)[0].rstrip()
+            if not head:  # the line break came first: the finding is on the next line
+                tail = piece.lstrip()
+                r.start += len(piece) - len(tail)
+                head = tail.split("\n", 1)[0].rstrip()
+            if not head:
+                continue
+            r.end = r.start + len(head)
+        kept.append(r)
+    return kept
+
+
 def _presidio_scrub(text: str, counts: Counter) -> str:
     analyzer, anonymizer = _engines()  # first: it imports Presidio without torch
     from presidio_anonymizer.entities import OperatorConfig
@@ -91,7 +110,7 @@ def _presidio_scrub(text: str, counts: Counter) -> str:
     operators = {e: OperatorConfig("replace", {"new_value": f"<{e}>"}) for e in ENTITIES}
     out = []
     for block in _blocks(text):
-        found = analyzer.analyze(text=block, entities=ENTITIES, language="en", score_threshold=0.5)
+        found = _within_one_line(block, analyzer.analyze(text=block, entities=ENTITIES, language="en", score_threshold=0.5))
         counts.update(r.entity_type for r in found)
         out.append(anonymizer.anonymize(text=block, analyzer_results=found, operators=operators).text)
     return "".join(out)

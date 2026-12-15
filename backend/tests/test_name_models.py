@@ -32,6 +32,11 @@ def test_names_separated_by_a_comma_are_merged_but_not_across_words():
     assert nm.merge_spans(text, [(0, 3), (15, 20)]) == [(0, 3), (15, 20)]
 
 
+def test_names_on_two_lines_stay_two_names():
+    text = "Tanya Siti\r\nAhmad kata eksport lambat"  # two rows, or two turns: issue #331
+    assert nm.merge_spans(text, [(6, 10), (12, 17)]) == [(6, 10), (12, 17)]
+
+
 def test_punctuation_only_spans_are_dropped():
     assert nm.merge_spans("a ... b", [(2, 5)]) == []
 

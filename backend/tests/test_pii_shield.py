@@ -20,6 +20,23 @@ def test_redacts_name_email_and_phone():
     assert result.engine == "presidio"
 
 
+def test_a_name_at_the_end_of_a_row_stays_on_its_row():
+    """Issue #331: the name took the line break and the next row's "Row" with it, joining two rows into one."""
+    text = "Row 3: Approvals are slow ask Sarah Lim\nRow 4: Exports time out\n"
+    lines = scrub_pii(text).text.splitlines()
+    assert lines == ["Row 3: Approvals are slow ask <PERSON>", "Row 4: Exports time out"]
+
+
+def test_a_finding_is_cut_at_its_line_break_on_either_side():
+    class Found:
+        def __init__(self, start, end):
+            self.start, self.end = start, end
+
+    block = "ask Sarah Lim\nRow 4\n\nBob"
+    kept = pii_shield._within_one_line(block, [Found(4, 17), Found(19, 24), Found(20, 21)])
+    assert [block[f.start : f.end] for f in kept] == ["Sarah Lim", "Bob"]  # the one with only line breaks is dropped
+
+
 def test_ordinary_text_is_untouched():
     text = "The dashboard takes eight seconds to load on the reports page."
     result = scrub_pii(text)
