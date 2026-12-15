@@ -837,3 +837,41 @@ alter table insights add column if not exists occurred_at timestamptz;
 update insights set occurred_at = created_at where occurred_at is null;
 alter table insights alter column occurred_at set default timezone('utc', now());
 alter table insights alter column occurred_at set not null;
+
+-- 33. Bring your own model (issue #306). A workspace can send all of its AI work (chat, analysis, embeddings, and
+-- optionally images and audio) to its own OpenAI-compatible endpoint; while `enabled`, nothing from it goes to the
+-- shared providers. The key is encrypted like the Jira and Notion tokens and is never sent back to the browser.
+-- `embedded_with` names the model the workspace's stored vectors came from; when the model in use differs, a re-embed
+-- runs in time-boxed steps (`reembed_*`), and chat search and analysis wait for it, because vectors from two
+-- models cannot be compared.
+create table if not exists workspace_models (
+    workspace_id uuid primary key references workspaces(id) on delete cascade,
+    enabled boolean not null default false,
+    base_url text check (base_url is null or base_url ~ '^https://'),
+    api_key text,                               -- encrypted
+    chat_model text,
+    embed_model text,
+    embed_dimensions boolean not null default false,  -- send dimensions=768 with each embedding request
+    vision boolean not null default false,
+    transcribe_model text,
+    json_mode boolean not null default false,
+    version int not null default 1,
+    test_report jsonb,
+    tested_at timestamptz,
+    embedded_with text not null default 'shared',
+    reembed_state text not null default 'idle' check (reembed_state in ('idle', 'running', 'failed')),
+    reembed_cursor jsonb,
+    reembed_done int not null default 0,
+    reembed_total int not null default 0,
+    reembed_error text,
+    updated_by uuid,
+    updated_at timestamptz not null default now(),
+    check (not enabled or (base_url is not null and api_key is not null and chat_model is not null and embed_model is not null))
+);
+alter table workspace_models enable row level security;
+do $$ begin
+    if not exists (select 1 from pg_policies where tablename = 'workspace_models' and policyname = 'workspace_models_member') then
+        create policy workspace_models_member on workspace_models for all using (is_member(workspace_id)) with check (is_member(workspace_id));
+    end if;
+end $$;
+grant select, insert, update, delete on workspace_models to synapsed_app;
