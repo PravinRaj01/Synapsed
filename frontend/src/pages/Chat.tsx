@@ -15,6 +15,7 @@ import { useExtraWide } from '@/lib/useWide'
 import { useSources } from '@/lib/vault'
 import { useCampaign } from '@/stores/campaign'
 import { DocumentSkeleton, FadeIn, Loading, RowsSkeleton, Skeleton, SkeletonCard } from '@/components/ui/Skeleton'
+import { ReembedNotice } from '@/components/settings/ReembedProgress'
 
 type Pane = 'chat' | 'doc' | 'sources'
 
@@ -117,6 +118,7 @@ export default function Chat() {
   return (
     <>
       {header}
+      <ReembedNotice workspaceId={campaign.workspace_id} className="mb-4" />
       {wide ? (
         <FadeIn>
         <Card className="grid h-[calc(100dvh-12rem)] min-h-[34rem] grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)] divide-x divide-line overflow-hidden p-0">

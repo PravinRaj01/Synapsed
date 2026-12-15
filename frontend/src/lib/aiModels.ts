@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import type { components } from '@/api/schema'
 import { api, unwrap } from './api'
 
@@ -16,8 +17,6 @@ export function useAiModels(workspaceId: string | null) {
     queryKey: key(workspaceId),
     enabled: !!workspaceId,
     queryFn: () => unwrap(api.GET('/api/v1/workspaces/{workspace_id}/models', path(workspaceId!))),
-    // An owner's page moves a re-embed along and gets the progress back with each step; anyone else looks again now and then.
-    refetchInterval: (query) => (query.state.data?.reembed_state === 'running' && !query.state.data.can_manage ? 30_000 : false),
   })
 }
 
@@ -48,10 +47,37 @@ export function useUseSharedModels(workspaceId: string) {
   return useSettingsMutation(workspaceId, () => unwrap(api.DELETE('/api/v1/workspaces/{workspace_id}/models', path(workspaceId))))
 }
 
-/** One re-embed step (about 40 seconds on the server). Call again while the state is 'running'. */
+/** One re-embed step (about 40 seconds on the server). Call again while the state is 'running'. Any member may. */
 export function useContinueReembed(workspaceId: string) {
   return useSettingsMutation(workspaceId, () => unwrap(api.POST('/api/v1/workspaces/{workspace_id}/models/reembed', path(workspaceId))))
 }
 
 export const percentDone = (s: Pick<ModelSettings, 'reembed_done' | 'reembed_total'>) =>
   s.reembed_total ? Math.min(100, Math.floor(((s.reembed_done ?? 0) * 100) / s.reembed_total)) : 0
+
+/** How long to wait when another browser is running the current step, before asking again. */
+export const BUSY_WAIT_MS = 15_000
+
+/**
+ * While the workspace's sources are being re-read, ask for the next step as soon as the last one ends (#341).
+ * Any member's open page does this, so the people waiting on chat and search keep it moving. Each step comes back with
+ * the progress. When another page holds the step, wait a while instead of asking again at once; after an error, stop
+ * (the app-wide toast says why) until the page opens again or an owner continues by hand.
+ */
+export function useKeepReembedMoving(workspaceId: string, settings: Pick<ModelSettings, 'reembed_state'> | undefined) {
+  const step = useContinueReembed(workspaceId)
+  const { mutate, isPending, isError, submittedAt, data } = step
+  const running = settings?.reembed_state === 'running'
+  const busy = !!data?.reembed_busy
+  // `submittedAt` changes with every step, so the next one is asked for even if no render showed the last one pending.
+  useEffect(() => {
+    if (!running || isPending || isError) return
+    if (!busy) {
+      mutate()
+      return
+    }
+    const later = setTimeout(() => mutate(), BUSY_WAIT_MS)
+    return () => clearTimeout(later)
+  }, [running, isPending, isError, busy, submittedAt, mutate])
+  return step
+}

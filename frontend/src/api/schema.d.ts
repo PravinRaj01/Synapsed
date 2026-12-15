@@ -1849,6 +1849,9 @@ export interface paths {
         /**
          * Continue Reembed
          * @description Re-embed for up to about 40 seconds, then report progress. Call again until the state is 'idle'.
+         *
+         *     Any member may move a running re-embed along: it is paused work an owner already chose, and everyone in the workspace
+         *     is waiting on it (#341). Starting again after a failure stays with owners, who can also fix the endpoint.
          */
         post: operations["continue_reembed_api_v1_workspaces__workspace_id__models_reembed_post"];
         delete?: never;
@@ -3462,6 +3465,11 @@ export interface components {
             reembed_total: number;
             /** Reembed Error */
             reembed_error?: string | null;
+            /**
+             * Reembed Busy
+             * @default false
+             */
+            reembed_busy: boolean;
             /**
              * Can Manage
              * @default false

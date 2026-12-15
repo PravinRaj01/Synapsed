@@ -21,6 +21,7 @@ import { useCanContribute, useCanManage } from '@/lib/workspaces'
 import { awaitingAnalysis, canDelete, channelCounts, countByStatus, filterSources, NO_FILTER, type SourceFilter } from '@/lib/vaultLogic'
 import { useCampaign } from '@/stores/campaign'
 import { ListCardSkeleton, Loading } from '@/components/ui/Skeleton'
+import { ReembedNotice } from '@/components/settings/ReembedProgress'
 
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`
@@ -182,6 +183,7 @@ export default function Vault() {
     <>
       {header}
       <div className="space-y-4">
+        <ReembedNotice workspaceId={campaign.workspace_id} />
         {counts.approved > 0 && canContribute && <AnalysisPanel run={run} waiting={waiting} locked={!!job} />}
 
         {sources.isLoading ? (
