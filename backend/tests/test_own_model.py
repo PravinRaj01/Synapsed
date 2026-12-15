@@ -369,6 +369,20 @@ def test_a_re_embed_that_fails_part_way_continues_from_where_it_stopped(world):
     assert embedded == done["reembed_total"]  # nothing embedded twice, nothing skipped
 
 
+@needs_db
+def test_an_owner_whose_endpoint_died_mid_re_embed_can_go_back_and_every_vector_is_redone(world, monkeypatch):
+    c, w = world.client, world.workspace
+    assert c.put(f"/api/v1/workspaces/{w}/models", json=settings_body()).status_code == 200
+    world.endpoint.fail = 503
+    assert c.post(f"/api/v1/workspaces/{w}/models/reembed").json()["reembed_state"] == "failed"
+    monkeypatch.setattr(embedder, "_embed_batch", lambda texts, task: [[0.2] * 768 for _ in texts])  # the shared model
+    back = c.delete(f"/api/v1/workspaces/{w}/models")
+    assert back.status_code == 200, back.text
+    # Some vectors may already be the endpoint's, so all are redone even though `embedded_with` still says shared.
+    assert back.json()["reembed_state"] == "running" and back.json()["reembed_total"] > 0
+    assert finish_reembed(world)["reembed_state"] == "idle"
+
+
 def test_the_api_never_returns_the_key():
     from app.api.workspace_models import ModelSettingsOut
 

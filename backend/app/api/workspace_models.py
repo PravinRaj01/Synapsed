@@ -124,9 +124,12 @@ def _candidate(workspace_id: UUID, body: ModelSettingsIn, stored: dict | None) -
                     version=(stored["version"] if stored else 0) + 1)
 
 
-def _start_reembed(conn, workspace_id: UUID, identity: str, embedded_with: str) -> None:
-    """Start re-embedding when the vectors were made by a different model than the one now in use."""
-    if identity == embedded_with:
+def _start_reembed(conn, workspace_id: UUID, identity: str, embedded_with: str, mixed: bool = False) -> None:
+    """Start re-embedding when the vectors were made by a different model than the one now in use.
+
+    `mixed`: an earlier re-embed stopped part way, so some vectors already come from another model and all are redone.
+    """
+    if identity == embedded_with and not mixed:
         conn.execute("update workspace_models set reembed_state = 'idle', reembed_cursor = null where workspace_id = %s", (workspace_id,))
         return
     total = own_model_setup.count_vectors(conn, workspace_id)
@@ -162,7 +165,7 @@ def use_own_models(workspace_id: UUID, body: ModelSettingsIn, user: AuthUser = D
     with user_tx(user.id) as conn:
         require_role(conn, workspace_id, user.id, OWNER_ROLES, "change the workspace's AI models")
         stored = _row(conn, workspace_id)
-    if stored and stored["reembed_state"] != "idle":
+    if stored and stored["reembed_state"] == "running":
         raise HTTPException(409, "Wait for the re-embed to finish before changing the models again.")
     model, checks = own_model_setup.run_checks(_candidate(workspace_id, body, stored))
     if not own_model_setup.passed(checks):
@@ -186,7 +189,7 @@ def use_own_models(workspace_id: UUID, body: ModelSettingsIn, user: AuthUser = D
              "audio": model.transcribe_model, "json": model.json_mode, "report": Jsonb(report), "user": user.id},
         )
         row = _row(conn, workspace_id)
-        _start_reembed(conn, workspace_id, model.embed_identity, row["embedded_with"])
+        _start_reembed(conn, workspace_id, model.embed_identity, row["embedded_with"], mixed=row["reembed_state"] == "failed")
         logger.info("Workspace %s now uses its own models at %s", workspace_id, model.base_url)
         return _out(_row(conn, workspace_id), "owner")
 
@@ -199,14 +202,14 @@ def use_shared_models(workspace_id: UUID, user: AuthUser = Depends(current_user)
         row = _row(conn, workspace_id)
         if row is None:
             return _out(None, "owner")
-        if row["reembed_state"] != "idle":
+        if row["reembed_state"] == "running":
             raise HTTPException(409, "Wait for the re-embed to finish before changing the models again.")
         conn.execute(
             """update workspace_models set enabled = false, api_key = null, version = version + 1, test_report = null,
                    tested_at = null, updated_by = %s, updated_at = now() where workspace_id = %s""",
             (user.id, workspace_id),
         )
-        _start_reembed(conn, workspace_id, SHARED, row["embedded_with"])
+        _start_reembed(conn, workspace_id, SHARED, row["embedded_with"], mixed=row["reembed_state"] == "failed")
         logger.info("Workspace %s is back on the shared models", workspace_id)
         return _out(_row(conn, workspace_id), "owner")
 
