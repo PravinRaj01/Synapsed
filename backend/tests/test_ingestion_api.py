@@ -325,6 +325,18 @@ def test_stored_upload_is_scrubbed_and_staged_without_a_second_copy(client, camp
     assert client.uploads == [] and client.deletes == [] and key in bucket
 
 
+def test_a_stored_spreadsheet_s_date_column_dates_its_rows_and_a_wrong_one_is_explained(client, campaign, who, bucket):
+    key = ask_for_upload(client, campaign.id, "survey.csv").json()["key"]
+    bucket[key] = b"said on,comment\n2025-01-06,Reports time out on big accounts\n14/02/2025,Onboarding was confusing\n"
+    r = ingest_stored(client, campaign.id, key, text_column="comment", date_column="said on")
+    assert r.status_code == 200, r.text
+    content = fetch(who, "select content from resources where id = %s", r.json()["resources"][0]["id"])[0]["content"]
+    assert content.splitlines() == ["Row 2 (6 Jan 2025): Reports time out on big accounts",
+                                    "Row 3 (14 Feb 2025): Onboarding was confusing"]
+    wrong = ingest_stored(client, campaign.id, key, text_column="comment", date_column="comment")
+    assert wrong.status_code == 422 and "no dates" in wrong.text
+
+
 def test_a_key_from_another_campaign_is_refused(client, campaign, bucket):
     other = f"{uuid4()}/abc/notes.txt"
     bucket[other] = NOTE.encode()

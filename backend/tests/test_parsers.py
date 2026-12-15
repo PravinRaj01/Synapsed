@@ -1,5 +1,6 @@
 import io
 import json
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -127,6 +128,48 @@ def test_xlsx_survey():
 def test_table_needs_data_rows():
     with pytest.raises(IngestError):
         parsers.parse_table(b"only,a,header\n", "x.csv")
+
+
+def test_dates_read_in_every_common_form_and_numbers_are_not_dates():
+    assert parsers.parse_dates(["2025-01-06", "2025-01-06 14:30:00", "6 Jan 2025", "January 7, 2025", "12", "", "soon"]) == [
+        date(2025, 1, 6), date(2025, 1, 6), date(2025, 1, 6), date(2025, 1, 7), None, None, None,
+    ]
+
+
+def test_day_and_month_order_is_decided_for_the_whole_column():
+    assert parsers.parse_dates(["03/04/2025", "25/04/2025"]) == [date(2025, 4, 3), date(2025, 4, 25)]  # 25 cannot be a month
+    assert parsers.parse_dates(["03/04/2025", "04/25/2025"]) == [date(2025, 3, 4), date(2025, 4, 25)]  # so read month first
+
+
+DATED = (
+    "when,plan,comment\n"
+    "2025-01-06,Free,The export is painfully slow\n"
+    "not yet,Free,Search misses old tickets\n"
+    "2025-02-14,Free,SSO login keeps failing\n"
+).encode()
+
+
+def test_a_date_column_puts_each_row_s_date_in_its_label():
+    text = parsers.parse_table(DATED, "survey.csv", "comment", None, "when")[0].text
+    assert text.splitlines() == [
+        "Row 2 (6 Jan 2025): The export is painfully slow",
+        "Row 3: Search misses old tickets",
+        "Row 4 (14 Feb 2025): SSO login keeps failing",
+    ]
+    assert parsers.row_date_at(text, text.index("painfully")) == date(2025, 1, 6)
+    assert parsers.row_date_at(text, text.index("Search")) is None  # an undated row does not take the row before's date
+    assert parsers.row_date_at(text, text.index("SSO")) == date(2025, 2, 14)
+    assert parsers.row_date_at("No labels here", 5) is None
+
+
+def test_a_row_date_is_still_found_when_scrubbing_took_the_line_break():
+    text = "Row 2 (6 Jan 2025): Ask <PERSON>3 (14 Feb 2025): SSO login keeps failing"
+    assert parsers.row_date_at(text, text.index("SSO")) == date(2025, 2, 14)
+
+
+def test_a_date_column_with_no_dates_is_a_user_error():
+    with pytest.raises(IngestError, match="'plan' has no dates"):
+        parsers.parse_table(DATED, "survey.csv", "comment", None, "plan")
 
 
 def test_image_is_sent_to_gemini_with_its_mime_type(monkeypatch):

@@ -3,7 +3,9 @@
 import csv
 import io
 import json
+import re
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import PurePath
 
 TEXT_EXT = {".txt", ".md", ".markdown"}
@@ -110,7 +112,7 @@ def parse_image(data: bytes, filename: str) -> str:
 @dataclass
 class TableGroup:
     segment: str | None  # value of the segment column, if one was chosen
-    text: str  # "Row N: ..." lines
+    text: str  # "Row N: ..." lines, or "Row N (6 Jan 2025): ..." when a date column was chosen
     ticket_like: bool = False  # the file's columns look like a support ticket export
 
 
@@ -165,8 +167,68 @@ def _pick_column(headers: list[str], wanted: str | None, rows: list[list[str]]) 
     return max(range(len(headers)), key=lambda i: averages[i])
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# A row's label. The date is written in words, not as 2025-01-06: the phone-number scrubber takes "2 (2025-01-06" for a
+# phone number. The label is found without "Row" too, because a name at the end of the row before can take the line
+# break and "Row" with it when it is scrubbed.
+_ROW_LABEL = re.compile(r"\b\d+ \((\d{1,2}) (%s) (\d{4})\): |\bRow \d+: " % "|".join(MONTHS))
+_NUMERIC_DATE = re.compile(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})")
+
+
+def _day_first(values: list[str]) -> bool:
+    """Whether "03/04/2025" in this column means 3 April: true unless only month-first reading works for some value."""
+    firsts, seconds = [], []
+    for value in values:
+        m = _NUMERIC_DATE.match(value)
+        if m:
+            firsts.append(int(m[1]))
+            seconds.append(int(m[2]))
+    if any(f > 12 for f in firsts):
+        return True
+    return not any(s > 12 for s in seconds)
+
+
+def parse_dates(values: list[str]) -> list[date | None]:
+    """The date in each cell, or None where there is none. Day and month order is decided once for the column."""
+    from dateutil import parser as date_parser
+
+    day_first = _day_first(values)
+    out: list[date | None] = []
+    for value in values:
+        value = value.strip()
+        if not value or value.isdigit():  # a bare number is not a date (dateutil would read "12" as the 12th of this month)
+            out.append(None)
+            continue
+        try:
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}([ T].*)?", value):  # ISO, and how a spreadsheet cell's datetime prints
+                out.append(datetime.fromisoformat(value.replace("Z", "+00:00")).date())
+            else:
+                out.append(date_parser.parse(value, dayfirst=day_first, fuzzy=False).date())
+        except (ValueError, OverflowError):
+            out.append(None)
+    return out
+
+
+def row_label(number: int, day: date | None) -> str:
+    return f"Row {number} ({day.day} {MONTHS[day.month - 1]} {day.year})" if day else f"Row {number}"
+
+
+def row_date_at(text: str, offset: int) -> date | None:
+    """The date of the table row that holds `offset`, when the rows were stored with one ("Row 4 (14 Mar 2025): ...")."""
+    last = None
+    for last in _ROW_LABEL.finditer(text, 0, offset):
+        pass
+    if last is None or last[1] is None:
+        return None
+    try:
+        return date(int(last[3]), MONTHS.index(last[2]) + 1, int(last[1]))
+    except ValueError:
+        return None
+
+
 def parse_table(
-    data: bytes, filename: str, text_column: str | None = None, segment_column: str | None = None
+    data: bytes, filename: str, text_column: str | None = None, segment_column: str | None = None,
+    date_column: str | None = None,
 ) -> list[TableGroup]:
     """Survey or ticket export -> one group per segment value (or one group overall)."""
     rows = [r for r in _read_rows(data, filename) if any(r)]
@@ -175,14 +237,20 @@ def parse_table(
     headers, body = rows[0], rows[1:MAX_TABLE_ROWS + 1]
     text_idx = _pick_column(headers, text_column, body)
     seg_idx = _pick_column(headers, segment_column, body) if segment_column else None
+    dates: list[date | None] = [None] * len(body)
+    if date_column:
+        date_idx = _pick_column(headers, date_column, body)
+        dates = parse_dates([row[date_idx] if date_idx < len(row) else "" for row in body])
+        if not any(dates):
+            raise IngestError(f"Column '{headers[date_idx]}' has no dates that could be read")
 
     groups: dict[str | None, list[str]] = {}
-    for number, row in enumerate(body, start=2):
+    for number, (row, day) in enumerate(zip(body, dates), start=2):
         text = row[text_idx] if text_idx < len(row) else ""
         if not text:
             continue
         segment = (row[seg_idx] if seg_idx is not None and seg_idx < len(row) else "") or None
-        groups.setdefault(segment, []).append(f"Row {number}: {text}")
+        groups.setdefault(segment, []).append(f"{row_label(number, day)}: {text}")
     if not groups:
         raise IngestError(f"Column '{headers[text_idx]}' has no text")
     tickets = looks_like_tickets(headers)
