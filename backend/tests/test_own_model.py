@@ -439,6 +439,77 @@ def test_an_owner_whose_endpoint_died_mid_re_embed_can_go_back_and_every_vector_
     assert finish_reembed(world)["reembed_state"] == "idle"
 
 
+def notes(world):
+    with psycopg.connect(settings.database_url_admin) as admin:
+        return {r[0]: (r[1], r[2]) for r in admin.execute(
+            "select dedupe_key, title, link from notifications where campaign_id = %s and kind = 'info'", (world.campaign,))}
+
+
+def set_role(world, role):
+    with psycopg.connect(settings.database_url_admin) as admin:
+        admin.execute("update workspace_members set role = %s where workspace_id = %s", (role, world.workspace))
+
+
+@needs_db
+def test_any_member_moves_a_running_re_embed_along_but_only_an_owner_restarts_a_failed_one(world, monkeypatch):
+    c, w = world.client, world.workspace
+    monkeypatch.setattr(own_model_setup, "STEP_SECONDS", 0.01)  # one small batch a step, so it is still running after one
+    monkeypatch.setattr(own_model_setup, "BATCH", 5)
+    assert c.put(f"/api/v1/workspaces/{w}/models", json=settings_body()).status_code == 200
+    set_role(world, "viewer")  # #341: the people waiting on chat and search can keep it going
+    step = c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    assert step.status_code == 200 and step.json()["can_manage"] is False
+    assert step.json()["reembed_state"] == "running" and step.json()["reembed_done"] == 5
+    world.endpoint.fail = 503
+    assert c.post(f"/api/v1/workspaces/{w}/models/reembed").json()["reembed_state"] == "failed"
+    world.endpoint.fail = None
+    refused = c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    assert refused.status_code == 403 and "owner" in refused.json()["detail"]
+    set_role(world, "owner")
+    monkeypatch.setattr(own_model_setup, "STEP_SECONDS", 40)
+    assert finish_reembed(world)["reembed_state"] == "idle"
+
+
+@needs_db
+def test_a_step_already_running_elsewhere_is_not_run_twice(world):
+    c, w = world.client, world.workspace
+    assert c.put(f"/api/v1/workspaces/{w}/models", json=settings_body()).status_code == 200
+    with psycopg.connect(settings.database_url_admin) as admin:  # another browser's step holds the row
+        admin.execute("update workspace_models set reembed_lease_until = now() + interval '1 minute' where workspace_id = %s", (w,))
+    before = len(world.endpoint.calls)
+    busy = c.post(f"/api/v1/workspaces/{w}/models/reembed").json()
+    assert busy["reembed_busy"] is True and busy["reembed_done"] == 0 and len(world.endpoint.calls) == before
+    with psycopg.connect(settings.database_url_admin) as admin:  # that step died: its lease lapses
+        admin.execute("update workspace_models set reembed_lease_until = now() - interval '1 second' where workspace_id = %s", (w,))
+    moved = c.post(f"/api/v1/workspaces/{w}/models/reembed").json()
+    assert moved["reembed_busy"] is False and moved["reembed_done"] > 0
+    with psycopg.connect(settings.database_url_admin) as admin:
+        lease = admin.execute("select reembed_lease_until from workspace_models where workspace_id = %s", (w,)).fetchone()[0]
+    assert lease is None  # released when the step ended
+
+
+@needs_db
+def test_the_workspace_is_told_when_its_models_change_and_when_re_reading_ends(world, monkeypatch):
+    c, w = world.client, world.workspace
+    monkeypatch.setattr(embedder, "_embed_batch", lambda texts, task: [[0.2] * 768 for _ in texts])  # the shared model
+    version = c.put(f"/api/v1/workspaces/{w}/models", json=settings_body())
+    assert version.status_code == 200
+    world.endpoint.fail = 503
+    c.post(f"/api/v1/workspaces/{w}/models/reembed")
+    world.endpoint.fail = None
+    finish_reembed(world)
+    c.delete(f"/api/v1/workspaces/{w}/models")
+    finish_reembed(world)
+    titles = {key: title for key, (title, link) in notes(world).items()}
+    assert all(link == "/settings/ai-models" for _title, link in notes(world).values())
+    assert titles["models:1"] == "This workspace now uses its own AI models"
+    assert titles["reembed:1:failed"] == "Re-reading sources with the new AI models stopped"
+    assert titles["reembed:1:done"] == "Sources re-read with the new AI models"
+    assert titles["models:2"] == "This workspace is back on the shared AI models"
+    assert titles["reembed:2:done"] == "Sources re-read with the new AI models"
+    assert len(titles) == 5  # once each, however many steps it took
+
+
 def test_the_api_never_returns_the_key():
     from app.api.workspace_models import ModelSettingsOut
 

@@ -8,6 +8,7 @@ starts a re-embed, which the browser moves along by calling /reembed until it is
 import logging
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 from ai_pipeline import own_model, own_model_setup
 from ai_pipeline.own_model import SHARED, OwnModel
 from app.api.common import OWNER_ROLES, require_role
+from app.api.notifications import notify_workspace
 from app.core.auth import AuthUser, current_user
 from app.core.config import get_settings
 from app.core.database import user_tx
@@ -24,6 +26,7 @@ from app.integrations import secrets as vault
 
 logger = logging.getLogger("synapsed.own_model")
 router = APIRouter(prefix="/api/v1", tags=["ai-models"])
+MODELS_LINK = "/settings/ai-models"
 ALL_ROLES = ("owner", "pm", "researcher", "viewer")
 
 ModelName = Field(min_length=1, max_length=200)
@@ -60,6 +63,7 @@ class ModelSettingsOut(BaseModel):
     reembed_done: int = 0
     reembed_total: int = 0
     reembed_error: str | None = None
+    reembed_busy: bool = False  # another browser is running the current step: wait before asking again
     can_manage: bool = False
 
 
@@ -81,7 +85,7 @@ def _role(conn, workspace_id: UUID, user_id: UUID) -> str:
                         (workspace_id, user_id)).fetchone()["role"]
 
 
-def _out(row: dict | None, role: str) -> ModelSettingsOut:
+def _out(row: dict | None, role: str, busy: bool = False) -> ModelSettingsOut:
     can_manage = role in OWNER_ROLES
     if row is None:
         return ModelSettingsOut(mode="shared", can_manage=can_manage)
@@ -99,7 +103,7 @@ def _out(row: dict | None, role: str) -> ModelSettingsOut:
         tested_at=row["tested_at"] if row["enabled"] else None,
         test_report=(row["test_report"] or []) if row["enabled"] else [],
         reembed_state=row["reembed_state"], reembed_done=row["reembed_done"], reembed_total=row["reembed_total"],
-        reembed_error=row["reembed_error"], can_manage=can_manage,
+        reembed_error=row["reembed_error"], reembed_busy=busy and row["reembed_state"] == "running", can_manage=can_manage,
     )
 
 
@@ -190,6 +194,14 @@ def use_own_models(workspace_id: UUID, body: ModelSettingsIn, user: AuthUser = D
         )
         row = _row(conn, workspace_id)
         _start_reembed(conn, workspace_id, model.embed_identity, row["embedded_with"], mixed=row["reembed_state"] == "failed")
+        row = _row(conn, workspace_id)
+        rereading = " Sources are being re-read with its embedding model; chat, search and analysis pause until that finishes." \
+            if row["reembed_state"] == "running" else ""
+        notify_workspace(
+            conn, workspace_id, f"models:{row['version']}",
+            "This workspace now uses its own AI models" if not (stored and stored["enabled"]) else "This workspace's AI models were changed",
+            f"Chat, analysis and embeddings go to {urlparse(model.base_url).hostname} only.{rereading}", MODELS_LINK,
+        )
         logger.info("Workspace %s now uses its own models at %s", workspace_id, model.base_url)
         return _out(_row(conn, workspace_id), "owner")
 
@@ -210,20 +222,28 @@ def use_shared_models(workspace_id: UUID, user: AuthUser = Depends(current_user)
             (user.id, workspace_id),
         )
         _start_reembed(conn, workspace_id, SHARED, row["embedded_with"], mixed=row["reembed_state"] == "failed")
+        if row["enabled"]:
+            notify_workspace(conn, workspace_id, f"models:{row['version'] + 1}", "This workspace is back on the shared AI models",
+                             "Its own endpoint is no longer called, and its stored key was deleted.", MODELS_LINK)
         logger.info("Workspace %s is back on the shared models", workspace_id)
         return _out(_row(conn, workspace_id), "owner")
 
 
 @router.post("/workspaces/{workspace_id}/models/reembed", response_model=ModelSettingsOut)
 def continue_reembed(workspace_id: UUID, user: AuthUser = Depends(current_user)):
-    """Re-embed for up to about 40 seconds, then report progress. Call again until the state is 'idle'."""
+    """Re-embed for up to about 40 seconds, then report progress. Call again until the state is 'idle'.
+
+    Any member may move a running re-embed along: it is paused work an owner already chose, and everyone in the workspace
+    is waiting on it (#341). Starting again after a failure stays with owners, who can also fix the endpoint."""
     with user_tx(user.id) as conn:
-        require_role(conn, workspace_id, user.id, OWNER_ROLES, "re-embed the workspace's sources")
+        role = _role(conn, workspace_id, user.id)
         row = _row(conn, workspace_id)
     if row is None or row["reembed_state"] == "idle":
-        return _out(row, "owner")
+        return _out(row, role)
+    if row["reembed_state"] == "failed" and role not in OWNER_ROLES:
+        raise HTTPException(403, "Only an owner can continue re-reading after it stopped.")
     target = own_model.from_row(row) if row["enabled"] else None
     identity = target.embed_identity if target else SHARED
-    own_model_setup.reembed_step(lambda: user_tx(user.id), str(workspace_id), target, identity)
+    step = own_model_setup.reembed_step(lambda: user_tx(user.id), str(workspace_id), target, identity)
     with user_tx(user.id) as conn:
-        return _out(_row(conn, workspace_id), "owner")
+        return _out(_row(conn, workspace_id), role, busy=step["state"] == "busy")

@@ -875,3 +875,7 @@ do $$ begin
     end if;
 end $$;
 grant select, insert, update, delete on workspace_models to synapsed_app;
+
+-- 34. A re-embed step holds the row for a short lease, so two browsers (any member may move a re-embed along, #341)
+-- never run a step at the same time. A step that dies part way lets it lapse.
+alter table workspace_models add column if not exists reembed_lease_until timestamptz;

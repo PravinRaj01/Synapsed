@@ -64,6 +64,15 @@ def notify_after_run(user_id: UUID, campaign_id: UUID) -> int:
     return made
 
 
+def notify_workspace(conn, workspace_id, key: str, title: str, body: str | None = None, link: str | None = None) -> int:
+    """An 'info' notification in every campaign of the workspace (the bell is per campaign), once per key."""
+    return conn.execute(
+        """insert into notifications (campaign_id, kind, title, body, link, dedupe_key)
+           select id, 'info', %s, %s, %s, %s from campaigns where workspace_id = %s
+           on conflict (campaign_id, dedupe_key) do nothing""",
+        (title[:200], body, link, key, workspace_id)).rowcount
+
+
 def notify_quietly(user_id: UUID, campaign_id: UUID) -> None:
     """notify_after_run for a background thread: a failure here must never fail the analysis that just succeeded."""
     try:
