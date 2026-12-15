@@ -33,6 +33,13 @@ _BLOCK_CHARS = 50_000  # keep each Presidio call well under spaCy's length limit
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
 _PHONE = re.compile(r"(?<![\w.])\+?\d[\d\-\s().]{7,}\d(?![\w])")
+# Product and interface words that spaCy's small English model tags as a person's name ("Dashboard is slow"). Found by
+# running it over 151 common product words in three sentences each (issue #334); none is a common given name. A
+# finding that is exactly one of these is kept as text. Extend it when another one turns up.
+NOT_NAMES = frozenset(w.lower() for w in (
+    "Dashboard", "Admin", "Gantt", "Calendar", "Filters", "Chatbot", "Alert", "Jira", "Gmail", "Roadmap", "Scheduler",
+    "Composer", "Wizard", "Safari", "Firefox", "Mentions", "Labels", "Graphs", "Feed",
+))
 _DATE_LIKE = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$")
 
 
@@ -84,6 +91,11 @@ def _blocks(text: str) -> list[str]:
     return pieces
 
 
+def _not_product_words(block: str, found: list) -> list:
+    """Drop name findings that are a known product word (NOT_NAMES), so "Dashboard is slow" keeps its subject."""
+    return [r for r in found if not (r.entity_type == "PERSON" and block[r.start : r.end].strip().lower() in NOT_NAMES)]
+
+
 def _within_one_line(block: str, found: list) -> list:
     """Cut each finding at its first line break. spaCy reads a line break as a space, so a name at the end of one
     table row ran on into the next ("Sarah Lim\\nRow") and the two rows were joined into one line (issue #331)."""
@@ -110,7 +122,8 @@ def _presidio_scrub(text: str, counts: Counter) -> str:
     operators = {e: OperatorConfig("replace", {"new_value": f"<{e}>"}) for e in ENTITIES}
     out = []
     for block in _blocks(text):
-        found = _within_one_line(block, analyzer.analyze(text=block, entities=ENTITIES, language="en", score_threshold=0.5))
+        found = analyzer.analyze(text=block, entities=ENTITIES, language="en", score_threshold=0.5)
+        found = _not_product_words(block, _within_one_line(block, found))
         counts.update(r.entity_type for r in found)
         out.append(anonymizer.anonymize(text=block, analyzer_results=found, operators=operators).text)
     return "".join(out)

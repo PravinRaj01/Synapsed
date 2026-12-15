@@ -37,6 +37,19 @@ def test_a_finding_is_cut_at_its_line_break_on_either_side():
     assert [block[f.start : f.end] for f in kept] == ["Sarah Lim", "Bob"]  # the one with only line breaks is dropped
 
 
+@pytest.mark.parametrize("word", sorted(pii_shield.NOT_NAMES))
+def test_a_product_word_the_name_model_mistakes_is_kept(word):
+    """Issue #334: spaCy tagged "Dashboard" in "Row 4: Dashboard is slow" as a name, so the row lost its subject."""
+    word = word.capitalize()
+    for text in (f"Row 4: {word} is slow", f"The {word} keeps crashing", f"I asked about {word} yesterday"):
+        assert scrub_pii(text).text == text
+
+
+def test_a_real_name_in_the_same_place_is_still_scrubbed():
+    result = scrub_pii("Row 4: Sarah is slow to reply\nRow 5: Dashboard is slow")
+    assert result.text == "Row 4: <PERSON> is slow to reply\nRow 5: Dashboard is slow"
+
+
 def test_ordinary_text_is_untouched():
     text = "The dashboard takes eight seconds to load on the reports page."
     result = scrub_pii(text)
