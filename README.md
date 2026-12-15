@@ -140,6 +140,7 @@ flowchart LR
 | `backend/app/ingestion/` | Inside the API | Parsing, cleaning, chunking, OCR, transcription, web research, quality scoring |
 | `schema.sql` | Neon Postgres | All tables and the row-level security policies, in numbered sections |
 | `.github/workflows/weekly-digest.yml` | GitHub Actions | Calls the API every Monday 01:00 UTC to send the opt-in weekly email |
+| `.github/workflows/prune-api-deployments.yml` | GitHub Actions | Daily, deletes all but the newest two API deployments and their container images, so they stay under the 10 GB storage limit |
 
 ### An analysis run
 

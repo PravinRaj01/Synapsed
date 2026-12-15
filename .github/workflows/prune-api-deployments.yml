@@ -1,0 +1,42 @@
+name: Prune old API deployments
+
+# Each API deployment stores a ~580 MB container image against the Hobby plan's 10 GB of Functions and Images Storage,
+# and Vercel can block deploys above that. Daily at 03:30 UTC this deletes all but the newest two ready production
+# deployments of synapsed-api (never the one synapsed-api.vercel.app points at) and their images.
+# Needs the repository secret VERCEL_TOKEN (a token for the team that owns the project) and the repository variable
+# VERCEL_TEAM_ID. Run it by hand with "dry run" ticked to see what it would delete.
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what would be deleted, delete nothing
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@60
+      - name: Prune
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_TEAM_ID" ]; then
+            echo "Set the VERCEL_TOKEN secret and the VERCEL_TEAM_ID variable for this repository"; exit 1
+          fi
+          python3 .github/scripts/prune_api_deployments.py $([ "$DRY_RUN" = true ] && echo --dry-run)
