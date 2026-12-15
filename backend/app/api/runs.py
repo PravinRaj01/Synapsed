@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ai_pipeline import own_model
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from app.api.common import CONTRIBUTOR_ROLES, require_campaign, require_campaign_role
@@ -145,6 +146,7 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
         raise HTTPException(422, str(exc)) from exc
     if _run_in_progress(user.id, req.campaign_id):
         raise HTTPException(409, "An analysis is already running for this campaign")
+    model = own_model.use_for_campaign(user.id, req.campaign_id, needs_search=True)
 
     run_id = str(uuid4())
     sink: queue.Queue = queue.Queue()
@@ -159,6 +161,7 @@ def analyze(req: AnalyzeRequest, user: AuthUser = Depends(limited("analyze"))) -
         marker["origin"] = {"workflow_id": str(req.origin.workflow_id), "node_id": req.origin.node_id}
 
     def work() -> None:
+        own_model.use(model)  # a new thread starts without this request's context variables
         deps.trace(RUN_NODE, "running", input=marker)
         try:
             state = run_analysis(

@@ -14,8 +14,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pgvector import Vector
 from pydantic import BaseModel, Field
 
+from ai_pipeline import own_model
 from ai_pipeline.analysis.theme_nodes import refresh_scores
 from ai_pipeline.embedder import embed_texts
+from ai_pipeline.providers import failure_message
 from app.api.common import CONTRIBUTOR_ROLES, require_campaign_manager, require_campaign_role, require_campaign_roles, require_role_for_row
 from app.core import storage
 from app.core.rate_limit import limited
@@ -139,6 +141,7 @@ def _stage(
 
     `default_segment` tags every source from the file; a row's own value in the segment column wins over it.
     """
+    own_model.use_for_campaign(user.id, campaign_id)  # images and recordings are read by the workspace's own model, if it has one
     try:
         kind = parsers.detect_kind(filename)
         resolve_source_type(kind, source_type)  # refuse a type this file can't have before any parsing
@@ -341,11 +344,12 @@ def approve_resource(resource_id: UUID, user: AuthUser = Depends(limited("approv
     if row["status"] != "staged":
         raise HTTPException(409, f"Resource is already {row['status']}")
 
+    own_model.use_for_campaign(user.id, row["campaign_id"])
     chunks = chunk_text(row["content"])
     try:  # embed outside any transaction: the API call can take a while
         vectors = embed_texts([c.content for c in chunks])
     except Exception as exc:
-        raise HTTPException(502, "The embedding service is unavailable. Try again shortly.") from exc
+        raise HTTPException(502, failure_message(exc, "The embedding service is unavailable. Try again shortly.")) from exc
 
     with user_tx(user.id) as conn:
         updated = conn.execute(

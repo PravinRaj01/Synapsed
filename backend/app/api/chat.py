@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field
 
 from ai_pipeline import chat as chat_logic
 from ai_pipeline import chat_agent
+from ai_pipeline import own_model
 from ai_pipeline.embedder import embed_texts
 from ai_pipeline.narrative import only_known_numbers
-from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, parse_json_reply
+from ai_pipeline.providers import AllProvidersFailed, Completion, chain_for, complete, failure_message, parse_json_reply
 from ai_pipeline.retrieval import Hit, hybrid_search
 from ai_pipeline.telemetry import record_completion
 from app.api.chat_tools import CampaignTools
@@ -184,6 +185,7 @@ def _record(user_id, campaign_id, completion: Completion) -> None:
 def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
     """Answer from the approved sources with [n] citations, or refuse when they do not support an answer."""
     require_campaign(user.id, req.campaign_id)
+    own_model.use_for_campaign(user.id, req.campaign_id, needs_search=True)
     persona, source_ids = None, req.source_ids
     if req.persona_id:
         persona, source_ids = _persona_sources(user.id, req.campaign_id, req.persona_id, req.source_ids)
@@ -206,7 +208,7 @@ def chat(req: ChatRequest, user: AuthUser = Depends(limited("chat"))):
         completion = call_llm(messages, question_language(req.question))
     except AllProvidersFailed as exc:
         logger.warning("Chat unavailable: %s", exc)
-        raise HTTPException(502, "The answer service is unavailable right now. Try again shortly.") from exc
+        raise HTTPException(502, failure_message(exc, "The answer service is unavailable right now. Try again shortly.")) from exc
     _record(user.id, req.campaign_id, completion)
     latency, fallbacks, retried = completion.latency_ms, list(completion.failed_before), False
     result = chat_logic.parse_answer(completion.text, hits)
@@ -307,6 +309,7 @@ def search(
 ):
     """Hybrid search over approved sources: passages that match by meaning or by exact words."""
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id, needs_search=True)
     hits, _ = _retrieve(user.id, campaign_id, q, source_ids, limit)
     return [{
         "chunk_id": h.chunk_id, "resource_id": h.resource_id, "resource_title": h.resource_title,

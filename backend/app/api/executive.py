@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from ai_pipeline import own_model
 from ai_pipeline import executive, narrative
 from ai_pipeline.providers import Completion, chain_for, complete
 from ai_pipeline.telemetry import record_completion
@@ -217,6 +218,7 @@ def build_report(user_id, campaign_id: UUID, force_summary: bool = False) -> dic
 def executive_report(campaign_id: UUID, user: AuthUser = Depends(current_user)):
     """Summary numbers, the health score, the top themes with their recommendation, the priority matrix and Now / Next / Later."""
     require_campaign(user.id, campaign_id)
+    own_model.use_for_campaign(user.id, campaign_id)
     return build_report(user.id, campaign_id)
 
 
@@ -225,4 +227,5 @@ def refresh_executive_report(campaign_id: UUID, user: AuthUser = Depends(current
     """The report rebuilt now, with the written summary written again. Owners and PMs only: it can spend a model call."""
     with user_tx(user.id) as conn:
         require_campaign_manager(conn, campaign_id, user.id, "refresh the report")
+        own_model.use_for_campaign(user.id, campaign_id, conn=conn)
     return build_report(user.id, campaign_id, force_summary=True)
