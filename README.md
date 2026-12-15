@@ -209,6 +209,8 @@ An approved source is split into passages for search and chat (`backend/app/inge
 | Where it breaks | A paragraph break, else a line break, else a sentence end, never before half the size | Passages end on whole thoughts instead of mid-sentence |
 | Offsets | Exact start and end in the stored text | A citation in chat opens the source at the quoted words |
 
+The size and overlap were measured after the fact: on the larger eval corpus, 600-character passages were no better and needed 78% more of them, while 2,000-character passages, and to a lesser degree no overlap, ranked worse in vector search, so 1,200 / 150 stays ([results](evals/results/RESULTS.md#chunk-size-and-overlap)).
+
 Each passage is embedded with `gemini-embedding-001` at 768 dimensions into an HNSW index, and its text and its source's title get stored full-text search columns. Extraction does not use these passages: it reads a whole source in one call, or in 6,000-character windows with 400 characters of overlap when the source is longer.
 
 A question is searched both ways, each list's top 12 is merged with Reciprocal Rank Fusion (k = 60), and the chat gets the top 6. Why it is built that way, and the numbers behind each choice, are under [Evaluation](#evaluation).

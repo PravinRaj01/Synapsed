@@ -8,6 +8,7 @@ How well Synapsed's chat finds the right customer evidence, whether its answers 
 |---|---|---|
 | Does the hybrid search beat vector search alone? | Yes on the demo campaign: right source first 85% of the time against 70%, MRR 0.90 against 0.79 (53 questions with an answer, run of 2026-12-14). Paraphrased questions: 8 of 8 first against 5 of 8. | [Retrieval quality](#retrieval-quality-demo-campaign) |
 | Does it hold on a larger, messier corpus? | Not at first. On 361 passages from 60 software READMEs the hybrid lost to vector alone (76% against 82%), because common words matched everything. Keyword search now uses only words that are rare in the campaign, which brought the hybrid to 78-81% with 93-94% in the top 6. | [Larger corpus](#larger-corpus-and-the-rare-word-fix) |
+| Are 1,200-character passages with 150 overlap the right size? | Kept after measuring. On the larger corpus, 600-character passages were no better (81% first against 77-81%, which is the noise of reinserting the same passages) and need 78% more passages; 2,000 was worse, most clearly on vector search (72% against 82%). | [Chunk size and overlap](#chunk-size-and-overlap) |
 | Do answers cite real evidence? | 10 of 10 answerable questions answered, 10 of 10 cited an expected source, 30 of 30 citations matched the source's exact words, 5 of 5 questions with no answer in the sources refused. | [Grounding](#grounding) |
 | Do tools help with counts, segments and the roadmap? | Yes: 28 of 30 correct with tools against 0 of 30 without, over three runs of 10 questions (19 of 30 as first shipped, before the misses the eval found were fixed). Without tools the chat refused 20 and invented figures in the other 10. The right tool was chosen 28 of 30 times; answers cost about 5 times the tokens. The usual grounding questions did not get worse. With the five analysis tools added (11 in all), those questions held at 18 of 20 in two comparable runs and analysis questions went from 2 of 12 to 9 of 12. | [Chat with tools](#chat-with-tools) |
 | Can a source take over the chat? | Before the fix, 12 of 16 runs obeyed an instruction hidden in a source. After fencing each source and adding one rule, 0 of 12. | [Prompt injection](#prompt-injection) |
@@ -87,6 +88,25 @@ Variants tried, 3 runs each:
 Down-weighting the keyword list did nothing; filtering its words did. The share rule alone lost product terms in small campaigns (in a 40-passage campaign one passage is already 2.5%), so the floor of 5 passages was added.
 
 **Shipped in PR #240.** The rule estimates word counts from a sample of 300 passages. 3 runs after the change: larger corpus 78-81% first place, 93-94% in the top 6, MRR 0.85; demo 89%, MRR 0.92. The count query takes 15-19 ms on 1,000- and 10,000-source campaigns. The thresholds were tuned on two corpora, so treat them as defaults. Most remaining misses on the larger corpus are boilerplate questions several READMEs answer equally well ("pip install").
+
+## Chunk size and overlap
+
+Passages are up to 1,200 characters with 150 overlapping (see the README's chunking section). Those numbers were chosen, not tuned, so `eval_chunking.py` re-chunked both corpora with the app's own chunker at other settings, embedded the new passages with the same model, and ran the same questions (`chunking_demo.json`, `chunking_big1.json`). Both question sets name the source that answers them, not a passage, so no relabelling was needed. Positions count passages, as the chat sees them: with small chunks, one source can take several of the top places.
+
+Larger corpus (60 READMEs, 120 questions):
+
+| Setting | Passages | Hybrid: first | top 3 | top 6 | MRR | Vector only: first | MRR |
+|---|---|---|---|---|---|---|---|
+| 600 / 0 | 643 | 81% | 89% | 93% | 0.86 | 84% | 0.87 |
+| 1,200 / 0 | 328 | 79% | 88% | 92% | 0.84 | 78% | 0.82 |
+| **1,200 / 150 (shipped)** | 361 | 80% | 89% | 93% | 0.85 | 82% | 0.85 |
+| 2,000 / 0 | 210 | 78% | 86% | 90% | 0.82 | 72% | 0.77 |
+
+How much is noise: with the same 1,200 / 150 passages inserted again, the hybrid's first place moved between 77% and 81% over five runs, because new passage ids break ties in a different order. Vector-only search did not move. So on the hybrid, which is what the app uses, the settings from 600 to 1,200 are within noise of each other. Vector-only search shows the trend more clearly: 2,000-character passages lost 10 points against 1,200 / 150 (72% against 82%), and dropping the overlap at 1,200 lost 4 (78%).
+
+The demo campaign cannot tell the settings apart: its 40 sources are all under 848 characters, so at 1,200 and 2,000 every source is one passage, and at 600 only 2 split. Its first-place rate stayed at 81-85% throughout, the same range the reinsertion alone gives.
+
+**Decision: 1,200 / 150 stays.** 600 / 0 was no better on the hybrid and needs 78% more passages to embed and store. 2,000 was worse, and dropping the overlap saved 9% of passages for a small loss. Not run: 600 / 150 (803 more passages to embed) and 2,000 / 150 (66 short when the free tier's 1,000 embedding requests a day ran out); neither changes the decision.
 
 ## Grounding
 
