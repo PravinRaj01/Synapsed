@@ -269,7 +269,7 @@ describe('filters', () => {
     const user = setup()
     await screen.findByRole('region', { name: 'Themes by weighted pain points' })
     await chooseFilter(user, /Filter by segment/, 'Enterprise')
-    await user.type(screen.getByLabelText('Analysed from'), '2026-10-10')
+    await user.type(screen.getByLabelText('Dated from'), '2026-10-10')
     await waitFor(() => expect(posts('/charts/batch').length).toBeGreaterThan(0), { timeout: 3000 })
     await waitFor(() => expect(posts('/charts/batch').at(-1)![1].body.specs![0]).toMatchObject({ filters: [{ field: 'segment', values: ['enterprise'] }], since: '2026-10-10' }), { timeout: 3000 })
     const before = posts('/charts/batch').length

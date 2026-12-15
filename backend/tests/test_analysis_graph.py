@@ -4,6 +4,7 @@ Skipped unless DATABASE_URL and DATABASE_URL_ADMIN are set. Test workspaces are 
 """
 
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ import pytest
 from pgvector import Vector
 
 from ai_pipeline.analysis.graph import build_graph, run_analysis
+from ai_pipeline.analysis.nodes import _said_at
 from ai_pipeline.analysis.options import AnalysisOptions
 from ai_pipeline.analysis.state import Deps
 from ai_pipeline.analysis.trace import DbTrace
@@ -165,6 +167,24 @@ def test_full_run_stores_insights_with_exact_citations(world):
     chunk = q(world.user, "select start_offset, end_offset from resource_chunks where id = %s", rows[0]["chunk_id"])[0]
     assert chunk["start_offset"] <= rows[0]["s"] and rows[0]["e"] <= chunk["end_offset"]  # the whole quote is in that chunk
     assert q(world.user, "select analyzed_at from resources where id = %s", rid)[0]["analyzed_at"] is not None
+
+
+def test_a_quote_from_a_dated_spreadsheet_row_takes_that_row_s_date(world):
+    sheet = ("Row 2 (6 Jan 2025): Every month I export four CSV files and stitch them together in a spreadsheet.\n"
+             "Row 3: The export also times out whenever an account has more than ten thousand rows.")
+    world.resource(sheet)
+    run_analysis(world.user, world.campaign, deps=deps()[0])
+    rows = q(world.user, "select i.occurred_at, i.created_at from insights i join citations c on c.insight_id = i.id "
+                         "order by c.start_offset")
+    assert rows[0]["occurred_at"] == datetime(2025, 1, 6, 12, tzinfo=timezone.utc)  # what the customer said, and when
+    assert rows[1]["occurred_at"] == rows[1]["created_at"]  # an undated row is dated by the run, as before
+
+
+def test_a_row_dated_in_the_future_is_dated_by_the_run_instead():
+    text = "Row 2 (6 Jan 2052): The export times out"
+    assert _said_at(text, text.index("The")) is None
+    text = "Row 2 (6 Jan 2025): The export times out"
+    assert _said_at(text, text.index("The")) == datetime(2025, 1, 6, 12, tzinfo=timezone.utc)
 
 
 def test_invented_quotes_never_become_insights(world):

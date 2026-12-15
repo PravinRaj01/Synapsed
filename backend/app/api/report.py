@@ -698,8 +698,8 @@ def overview(campaign_id: UUID, user: AuthUser = Depends(current_user)):
                from insights i left join segments s on s.id = i.segment_id where i.campaign_id = %s
                group by 1 order by insights desc, name""", (campaign_id,)).fetchall()
         weeks = conn.execute(
-            """select to_char(date_trunc('week', created_at at time zone 'utc'), 'YYYY-MM-DD') as week, count(*) as insights
-               from insights where campaign_id = %s and created_at >= date_trunc('week', now() at time zone 'utc') - make_interval(weeks => %s)
+            """select to_char(date_trunc('week', occurred_at at time zone 'utc'), 'YYYY-MM-DD') as week, count(*) as insights
+               from insights where campaign_id = %s and occurred_at >= date_trunc('week', now() at time zone 'utc') - make_interval(weeks => %s)
                group by 1""", (campaign_id, WEEKS_SHOWN - 1)).fetchall()
         last_run = conn.execute(
             """select run_id, min(created_at) as started_at,

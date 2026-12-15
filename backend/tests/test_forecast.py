@@ -201,8 +201,8 @@ def world(monkeypatch):
             foreign_theme = conn.execute("insert into themes (campaign_id, label, color_code) values (%s, 'Foreign', '#222') returning id", (other,)).fetchone()["id"]
 
             def add(theme, segment, severity, when):
-                conn.execute("insert into insights (campaign_id, theme_id, segment_id, summary_text, severity, created_at) values (%s, %s, %s, 'x', %s, %s)",
-                             (cid, theme, segment, severity, when))
+                conn.execute("insert into insights (campaign_id, theme_id, segment_id, summary_text, severity, created_at, occurred_at) values (%s, %s, %s, 'x', %s, %s, %s)",
+                             (cid, theme, segment, severity, when, when))
 
             for week_start, count in ((7, 1), (14, 2), (21, 3), (28, 4)):  # September Mondays
                 for _ in range(count):

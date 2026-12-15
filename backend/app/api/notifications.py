@@ -27,13 +27,13 @@ def anomalies_for(conn, campaign_id: UUID, days_of_data: float | None = None) ->
     """The campaign's notable changes this week, and how many days of data they were judged against."""
     if days_of_data is None:
         days_of_data = float(conn.execute(
-            "select coalesce(extract(epoch from (now() - min(created_at))) / 86400, 0) as d from insights where campaign_id = %s",
+            "select coalesce(extract(epoch from (now() - min(occurred_at))) / 86400, 0) as d from insights where campaign_id = %s",
             (campaign_id,)).fetchone()["d"])
     rows = conn.execute(
-        """select t.id as theme_id, t.label, floor(extract(epoch from (now() - i.created_at)) / 604800)::int as w,
+        """select t.id as theme_id, t.label, floor(extract(epoch from (now() - i.occurred_at)) / 604800)::int as w,
                   count(*) as n, sum(i.severity) as severity_sum
            from insights i join themes t on t.id = i.theme_id
-           where i.campaign_id = %s and i.created_at >= now() - make_interval(weeks => %s)
+           where i.campaign_id = %s and i.occurred_at >= now() - make_interval(weeks => %s)
            group by t.id, t.label, w""", (campaign_id, anomalies.MAX_HISTORY_WEEKS + 1)).fetchall()
     by_theme: dict[str, dict] = {}
     for row in rows:

@@ -93,5 +93,6 @@ Playwright reuses a dev server that is already running on port 5173, with whatev
 - 2 GB memory and 1 vCPU per function; this API uses about 0.65 GB with both name models loaded.
 - 300 s per request, which is why analysis runs in batches (`ANALYZE_BATCH_SIZE`, four sources by default) and streams its progress. If a request is cut off anyway, the browser follows the run through `GET /api/v1/runs/{run_id}` until it ends.
 - 4.5 MB request bodies, which is why uploads go straight to storage.
+- 10 GB of Functions Storage and 10 GB of Images Storage. Every API deployment stores its ~580 MB container image in both, and over 10 GB Vercel can block deploys. `.github/workflows/prune-api-deployments.yml` runs daily and deletes all but the newest two ready production deployments and their images, never the one `synapsed-api.vercel.app` points at. It needs the repository secret `VERCEL_TOKEN` (a token for the team that owns the project) and the repository variable `VERCEL_TEAM_ID`. Run it by hand with "dry run" ticked to see what it would delete.
 - Instances scale to zero when idle. The first request after a pause starts a new instance (about 10 s); the name models load in the background so `/health` answers immediately.
 - Hobby is for personal, non-commercial use.

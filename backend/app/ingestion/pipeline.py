@@ -65,7 +65,8 @@ def resolve_source_type(kind: str, requested: str | None, items: list[ParsedItem
 
 
 def parse_upload(
-    data: bytes, filename: str, kind: str, text_column: str | None = None, segment_column: str | None = None
+    data: bytes, filename: str, kind: str, text_column: str | None = None, segment_column: str | None = None,
+    date_column: str | None = None,
 ) -> list[ParsedItem]:
     """Extract text from an upload. A spreadsheet can yield several items (one per segment)."""
     if kind == "text":
@@ -80,7 +81,7 @@ def parse_upload(
         from app.ingestion.transcribe import transcribe
 
         return [ParsedItem(filename, transcribe(data, filename))]
-    groups = parsers.parse_table(data, filename, text_column, segment_column)
+    groups = parsers.parse_table(data, filename, text_column, segment_column, date_column)
     return [
         ParsedItem(f"{filename} — {g.segment}" if g.segment else filename, g.text, g.segment, g.ticket_like) for g in groups
     ]

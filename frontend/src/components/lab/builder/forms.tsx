@@ -61,7 +61,7 @@ export function FilterForm({ campaignId, config, set }: FormProps<'filter'>) {
       <CheckList label="Severity" options={[1, 2, 3, 4, 5].map((v) => ({ value: v, label: String(v) }))} value={config.severities} onChange={(severities) => set({ ...config, severities })} />
       <CheckList label="Theme" options={(themes.data ?? []).map((t) => ({ value: t.id, label: t.label }))} value={config.theme_ids} onChange={(theme_ids) => set({ ...config, theme_ids })} empty="No themes yet: they appear after an analysis." />
       <div className="grid grid-cols-2 gap-3">
-        <DateField label="Analysed from" value={config.since} max={config.until} onChange={(since) => set({ ...config, since })} />
+        <DateField label="Dated from" value={config.since} max={config.until} onChange={(since) => set({ ...config, since })} />
         <DateField label="to" value={config.until} min={config.since} onChange={(until) => set({ ...config, until })} />
       </div>
     </div>

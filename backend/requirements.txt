@@ -18,6 +18,7 @@ presidio-anonymizer
 spacy
 pypdf
 openpyxl
+python-dateutil
 python-multipart
 trafilatura
 ddgs

@@ -70,6 +70,7 @@ class StoredIngestRequest(BaseModel):
     source_type: str | None = None
     text_column: str | None = None
     segment_column: str | None = None
+    date_column: str | None = None  # when each row was written: the forecast and trends count it then, not at upload
     segment_id: UUID | None = None  # the customer segment this source comes from
 
 
@@ -132,6 +133,7 @@ def _segment_ids(conn: psycopg.Connection, campaign_id: UUID) -> dict[str, UUID]
 def _stage(
     user: AuthUser, campaign_id: UUID, data: bytes, filename: str, key: str, source_type: str | None,
     text_column: str | None, segment_column: str | None, *, already_stored: bool, default_segment: UUID | None = None,
+    date_column: str | None = None,
 ) -> IngestResponse:
     """Parse, scrub and stage a file's content; keep the file in storage unless nothing new came of it.
 
@@ -140,7 +142,7 @@ def _stage(
     try:
         kind = parsers.detect_kind(filename)
         resolve_source_type(kind, source_type)  # refuse a type this file can't have before any parsing
-        items = parse_upload(data, filename, kind, text_column, segment_column)
+        items = parse_upload(data, filename, kind, text_column, segment_column, date_column)
         stype = resolve_source_type(kind, source_type, items)
         prepared = [(item, prepare(item.text)) for item in items]
     except ToolMissing as exc:
@@ -177,6 +179,7 @@ def ingest(
     source_type: str | None = Form(None),
     text_column: str | None = Form(None),
     segment_column: str | None = Form(None),
+    date_column: str | None = Form(None),
     segment_id: UUID | None = Form(None),
     user: AuthUser = Depends(limited("ingest")),
 ) -> IngestResponse:
@@ -194,7 +197,7 @@ def ingest(
     filename = PurePath(file.filename or "upload").name
     key = f"{campaign_id}/{uuid.uuid4().hex}/{filename}"
     return _stage(user, campaign_id, data, filename, key, source_type, text_column, segment_column,
-                  already_stored=False, default_segment=segment_id)
+                  already_stored=False, default_segment=segment_id, date_column=date_column)
 
 
 @router.post("/uploads", response_model=UploadTicket)
@@ -233,7 +236,7 @@ def ingest_stored(req: StoredIngestRequest, user: AuthUser = Depends(limited("in
     filename = PurePath(req.key).name
     return _stage(user, req.campaign_id, storage.download_bytes(req.key), filename, req.key,
                   req.source_type, req.text_column, req.segment_column, already_stored=True,
-                  default_segment=req.segment_id)
+                  default_segment=req.segment_id, date_column=req.date_column)
 
 
 class ResourceListItem(BaseModel):

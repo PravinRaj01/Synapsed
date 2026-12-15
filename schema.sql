@@ -829,3 +829,11 @@ alter table notification_prefs add column if not exists cleared_until timestampt
 alter table resource_chunks add column if not exists search_tsv tsvector generated always as (to_tsvector('simple', content)) stored;
 alter table resources add column if not exists title_tsv tsvector generated always as (to_tsvector('simple', title)) stored;
 create index if not exists resource_chunks_resource_idx on resource_chunks (resource_id);
+
+-- 32. When the customer said it. A pain point quoted from a dated spreadsheet row carries that row's date; any other
+-- carries the time it was found, as before. The forecast, the weekly trend and "changed lately" count by it, so an
+-- export of a year of tickets spreads over that year instead of landing in the week it was uploaded.
+alter table insights add column if not exists occurred_at timestamptz;
+update insights set occurred_at = created_at where occurred_at is null;
+alter table insights alter column occurred_at set default timezone('utc', now());
+alter table insights alter column occurred_at set not null;

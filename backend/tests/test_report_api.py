@@ -231,8 +231,8 @@ def test_trend_compares_this_week_with_the_week_before(world):
     w = world.world
     with psycopg.connect(settings.database_url_admin) as admin:  # backdate rows: two insights to last week, one to long ago
         ids = [r[0] for r in admin.execute("select id from insights where campaign_id = %s order by id", (w.campaign,)).fetchall()]
-        admin.execute("update insights set created_at = now() - interval '10 days' where id = any(%s)", (ids[:2],))
-        admin.execute("update insights set created_at = now() - interval '40 days' where id = %s", (ids[2],))
+        admin.execute("update insights set created_at = now() - interval '10 days', occurred_at = now() - interval '10 days' where id = any(%s)", (ids[:2],))
+        admin.execute("update insights set created_at = now() - interval '40 days', occurred_at = now() - interval '40 days' where id = %s", (ids[2],))
     trend = world.get(f"/api/v1/campaigns/{w.campaign}/overview").json()["trend"]
     assert trend["insights"] == {"current": 1, "previous": 2}  # the 40-day-old one is in neither window
 
@@ -241,8 +241,8 @@ def test_a_theme_mentioned_far_more_than_usual_is_flagged(world):
     w = world.world
     with psycopg.connect(settings.database_url_admin) as admin:
         ids = [r[0] for r in admin.execute("select id from insights where campaign_id = %s order by id", (w.campaign,)).fetchall()]
-        admin.execute("update insights set created_at = now() - interval '25 days' where id = %s", (ids[3],))  # the campaign has weeks of history now
-        admin.execute("update insights set created_at = now() - interval '10 days' where id = %s", (ids[2],))
+        admin.execute("update insights set created_at = now() - interval '25 days', occurred_at = now() - interval '25 days' where id = %s", (ids[3],))  # the campaign has weeks of history now
+        admin.execute("update insights set created_at = now() - interval '10 days', occurred_at = now() - interval '10 days' where id = %s", (ids[2],))
         for _ in range(4):  # four more about Slow export in the last 7 days
             admin.execute("insert into insights (campaign_id, theme_id, summary_text, severity) values (%s, %s, 'again', 3)", (w.campaign, w.t_export))
     o = world.get(f"/api/v1/campaigns/{w.campaign}/overview").json()

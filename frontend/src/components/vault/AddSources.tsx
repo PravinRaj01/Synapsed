@@ -70,6 +70,7 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
   const [chosenType, setChosenType] = useState<ChosenType>('')
   const [textColumn, setTextColumn] = useState('')
   const [segmentColumn, setSegmentColumn] = useState('')
+  const [dateColumn, setDateColumn] = useState('')
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const patch = (id: string, p: Partial<Item>) => setItems((list) => list.map((i) => (i.id === id ? { ...i, ...p } : i)))
@@ -86,7 +87,7 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
   }
 
   const sendable = items.filter((i) => i.state === 'ready' && !i.refused)
-  const dirty = items.length > 0 || !!(segmentId || chosenType || textColumn || segmentColumn)
+  const dirty = items.length > 0 || !!(segmentId || chosenType || textColumn || segmentColumn || dateColumn)
   useEffect(() => {
     onDirty(dirty)
   }, [dirty, onDirty])
@@ -99,7 +100,7 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
     for (const item of sendable) {
       patch(item.id, { state: 'sending', progress: 0 })
       try {
-        const out = await uploadSource(item.file, { campaignId, segmentId: segmentId || null, textColumn, segmentColumn, sourceType: sourceTypeFor(item.file.name, chosenType) }, (progress) => patch(item.id, { progress }))
+        const out = await uploadSource(item.file, { campaignId, segmentId: segmentId || null, textColumn, segmentColumn, dateColumn, sourceType: sourceTypeFor(item.file.name, chosenType) }, (progress) => patch(item.id, { progress }))
         patch(item.id, { state: 'done', progress: 1, results: out.resources })
         results.push(...out.resources)
       } catch (e) {
@@ -185,14 +186,21 @@ function UploadTab({ campaignId, segments, onDirty, onDone }: TabProps) {
         <TypeSelect value={chosenType} onChange={setChosenType} />
       </div>
       {hasTable && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Text column" hint="Spreadsheets only. Leave blank to use the column with the longest answers.">
-            <input className={inputClass} value={textColumn} onChange={(e) => setTextColumn(e.target.value)} placeholder="Feedback" />
-          </Field>
-          <Field label="Segment column" hint="Optional: a column naming each row's segment.">
-            <input className={inputClass} value={segmentColumn} onChange={(e) => setSegmentColumn(e.target.value)} placeholder="Plan" />
-          </Field>
-        </div>
+        <fieldset className="rounded-inner border border-line p-4">
+          <legend className="px-1 text-sm font-medium text-ink">Spreadsheet columns</legend>
+          <p className="mb-3 text-xs text-muted">Type a column's header to use it. Leave a box blank and Synapsed picks for you.</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Text column" hint="Blank: the column with the longest answers.">
+              <input className={inputClass} value={textColumn} onChange={(e) => setTextColumn(e.target.value)} placeholder="Feedback" />
+            </Field>
+            <Field label="Date column" hint="When each row was said. Blank: the day it is analysed.">
+              <input className={inputClass} value={dateColumn} onChange={(e) => setDateColumn(e.target.value)} placeholder="Date" />
+            </Field>
+            <Field label="Segment column" hint="A column naming each row's segment.">
+              <input className={inputClass} value={segmentColumn} onChange={(e) => setSegmentColumn(e.target.value)} placeholder="Plan" />
+            </Field>
+          </div>
+        </fieldset>
       )}
       <div className="flex justify-end">
         <Button type="button" loading={busy} disabled={sendable.length === 0} onClick={send}>

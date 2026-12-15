@@ -137,6 +137,17 @@ def test_only_the_first_of_several_tool_calls_is_used():
     assert decision.action == "join"
 
 
+def test_geminis_signature_goes_back_with_the_call_it_belongs_to():
+    signed = {"google": {"thought_signature": "sig-123"}}
+    first = ToolCall("a", "search_existing_clusters", {"query": "export"}, '{"query": "export"}', extra=signed)
+    llm = Script(reply(first), reply(call("append_pain_point", theme_id="t-export")))
+    run([EXPORT], llm)
+    replayed = [m for m in llm.seen[1] if m["role"] == "assistant"][-1]["tool_calls"][0]
+    assert replayed["extra_content"] == signed
+    unsigned = ToolCall("b", "search_existing_clusters", {"query": "x"}, '{"query": "x"}')
+    assert "extra_content" not in cl._assistant_turn(reply(unsigned), unsigned)["tool_calls"][0]
+
+
 def test_a_reply_without_a_tool_call_gets_a_nudge():
     llm = Script(reply(text="I think they are the same."), reply(call("append_pain_point", theme_id="t-export")))
     decision, _ = run([EXPORT], llm)
