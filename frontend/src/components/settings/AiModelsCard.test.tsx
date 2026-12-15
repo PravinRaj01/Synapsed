@@ -156,6 +156,28 @@ describe('re-reading sources after a switch', () => {
   })
 })
 
+describe('a member who is not an owner', () => {
+  it('sees the re-embed move on by looking again every 30 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      http.GET
+        .mockResolvedValueOnce({ data: { ...OWN, can_manage: false, reembed_state: 'running', reembed_done: 10, reembed_total: 100 } })
+        .mockResolvedValue({ data: { ...OWN, can_manage: false, reembed_state: 'running', reembed_done: 60, reembed_total: 100 } })
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <AiModelsCard workspaceId="w1" />
+        </QueryClientProvider>,
+      )
+      expect(await screen.findByRole('progressbar', { name: 'Re-reading progress' })).toHaveAttribute('aria-valuenow', '10')
+      await vi.advanceTimersByTimeAsync(30_000)
+      await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Re-reading progress' })).toHaveAttribute('aria-valuenow', '60'))
+      expect(http.POST).not.toHaveBeenCalled() // only an owner moves it along
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('percentDone', () => {
   it('rounds down, caps at 100 and is 0 with nothing to do', () => {
     expect(percentDone({ reembed_done: 1, reembed_total: 3 })).toBe(33)

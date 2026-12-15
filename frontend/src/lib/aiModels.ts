@@ -16,6 +16,8 @@ export function useAiModels(workspaceId: string | null) {
     queryKey: key(workspaceId),
     enabled: !!workspaceId,
     queryFn: () => unwrap(api.GET('/api/v1/workspaces/{workspace_id}/models', path(workspaceId!))),
+    // An owner's page moves a re-embed along and gets the progress back with each step; anyone else looks again now and then.
+    refetchInterval: (query) => (query.state.data?.reembed_state === 'running' && !query.state.data.can_manage ? 30_000 : false),
   })
 }
 
