@@ -283,7 +283,11 @@ def _call(
     provider.budget.record(estimate)
     started = time.monotonic()
     try:
-        response = _post(f"{provider.base_url}/chat/completions", body, provider.api_key)
+        url = f"{provider.base_url}/chat/completions"
+        if provider.name == "workspace":  # at the address that was checked (#343)
+            response = own_model.post(url, provider.api_key, json=body)
+        else:
+            response = _post(url, body, provider.api_key)
     except httpx.HTTPError as exc:
         raise ProviderUnavailable(f"{type(exc).__name__}") from exc
     latency_ms = int((time.monotonic() - started) * 1000)
@@ -324,7 +328,6 @@ def complete(
     own = own_model.current()
     if own is not None:  # the workspace's own endpoint, and nothing else
         try:
-            own_model.check_endpoint(own.base_url)
             return _call(_own_provider(own), messages, max_tokens, json_mode, settings.llm_max_wait_seconds, tools)
         except (ProviderUnavailable, own_model.OwnModelError) as exc:
             logger.warning("Workspace model %s failed: %s", own.workspace_id, exc)

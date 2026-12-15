@@ -55,14 +55,13 @@ def _embed_batch(texts: list[str], task_type: str) -> list[list[float]]:
 
 def embed_own(model: own_model.OwnModel, texts: list[str]) -> list[list[float]]:
     """One batch through the workspace's endpoint. Raises OwnModelFailed with a reason the user can act on."""
-    from ai_pipeline.providers import OwnModelFailed, _post
+    from ai_pipeline.providers import OwnModelFailed
 
     body: dict = {"model": model.embed_model, "input": texts}
     if model.embed_dimensions:
         body["dimensions"] = DIMENSIONS
     try:
-        own_model.check_endpoint(model.base_url)
-        response = _post(f"{model.base_url}/embeddings", body, model.api_key)
+        response = own_model.post(f"{model.base_url}/embeddings", model.api_key, json=body)
     except own_model.OwnModelError as exc:
         raise OwnModelFailed([f"workspace: {exc}"]) from exc
     except Exception as exc:  # httpx errors: the endpoint did not answer

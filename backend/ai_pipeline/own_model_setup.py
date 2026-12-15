@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from ai_pipeline import own_model
 from ai_pipeline.embedder import DIMENSIONS, embed_own, embed_texts
 from ai_pipeline.own_model import OwnModel
-from ai_pipeline.providers import AllProvidersFailed, _http, complete, parse_json_reply
+from ai_pipeline.providers import AllProvidersFailed, complete, parse_json_reply
 
 STEP_SECONDS = 40
 BATCH = 50
@@ -137,13 +137,15 @@ def run_checks(model: OwnModel) -> tuple[OwnModel, list[Check]]:
         if model.transcribe_model:
             audio = Check("transcription", "Transcribes recordings", False)
             try:
-                response = _http().post(
-                    f"{model.base_url}/audio/transcriptions", files={"file": ("silence.wav", _silence_wav())},
+                response = own_model.post(
+                    f"{model.base_url}/audio/transcriptions", model.api_key,
+                    files={"file": ("silence.wav", _silence_wav())},
                     data={"model": model.transcribe_model, "response_format": "text"},
-                    headers={"Authorization": f"Bearer {model.api_key}"},
                 )
                 audio.ok = response.status_code == 200
                 audio.detail = f"{model.transcribe_model} answered." if audio.ok else f"HTTP {response.status_code}"
+            except own_model.OwnModelError as exc:
+                audio.detail = exc.message
             except Exception as exc:  # httpx errors
                 audio.detail = type(exc).__name__
             checks.append(audio)
